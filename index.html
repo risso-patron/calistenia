@@ -40,14 +40,16 @@ nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
 </div></header>
 
 <style>
-.fig{width:100%;height:auto;display:block;--fk:light-dark(#262a31,#ebe7df);--fs:var(--hot);--fp:light-dark(#3d4555,#8e97aa);--fb:light-dark(#0b8058,#4fd1a0)}
+.fig{width:100%;height:auto;display:block;--fk:light-dark(#22262d,#f1ede6);--fs:#ff5b2e;--fp:light-dark(#2a63e8,#6f9dff);--fb:light-dark(#0b8058,#4fd1a0)}
 .fig line{stroke-linecap:round}
 .fig .fk{stroke:var(--fk)}.fig .fs{stroke:var(--fs)}.fig .fp{stroke:var(--fp)}
 .fig .far{opacity:.5}.fig .hd,.fig .hn{fill:var(--fk)}
 .fig .mat{fill:var(--fk);opacity:.12}.fig .sh{fill:var(--fk);opacity:.16}
 .fig .bd{stroke:var(--fb);stroke-width:3}.fig .anc{fill:var(--fb)}
 .fig .bx{fill:var(--fk);fill-opacity:.08;stroke:var(--fk);stroke-opacity:.45;stroke-width:2}
-.hero .fig{--fk:#1b0c05;--fs:#fff;--fp:#5a2410;--fb:#fff}
+.hero{background:var(--hot);color:var(--on)}
+.hero .fig{--fk:#1b0c05;--fs:#fff;--fp:#1f47c4;--fb:#fff}
+.hero .mat,.hero .sh{fill:#1b0c05}
 .hg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:center;padding-block:36px}
 .hero .k{font-weight:600;margin:0 0 8px}
 .hero h1{font-size:clamp(34px,6vw,52px)}
@@ -219,7 +221,7 @@ const fig=(d,cls='',v='')=>`<svg class="fig ${cls}" data-d="${d}"${v?' data-v="f
 const dual=(d,cls='')=>FRONT[d]?`<div class="dual ${cls}"><figure>${fig(d)}<figcaption>De costado</figcaption></figure><figure>${fig(d,'','f')}<figcaption>${FRONT[d].lab}</figcaption></figure></div>`:fig(d,cls);
 function buildFig(svg){
   const fr=svg.dataset.v==='f',d=svg.dataset.d,pr=fr?{}:(PROP[d]||{}),parts=fr?PARTSF:PARTS;
-  let h=fr&&FRONT[d].lab==='Desde arriba'?'<rect class="mat" x="52" y="-10" width="56" height="114" rx="6"/>':'<rect class="mat" x="6" y="101.5" width="148" height="4" rx="2"/><ellipse class="sh" cy="102" ry="3"/>';
+  let h=fr&&FRONT[d].lab==='Desde arriba'?'<rect class="mat" x="52" y="-10" width="56" height="114" rx="6"/>':'<rect class="mat" x="-60" y="101.5" width="280" height="4" rx="2"/><ellipse class="sh" cy="102" ry="3"/>';
   if(pr.box)h+=`<rect class="bx" x="${pr.box[0]}" y="${pr.box[1]}" width="${pr.box[2]}" height="${pr.box[3]}" rx="3"/>`;
   const bands=fr?(FRONT[d].bands||[]):pr.band?[[pr.band==='f'?'fb':pr.band,'w']]:[];
   bands.forEach(b=>{h+='<line class="bd"/>';if(Array.isArray(b[0]))h+=`<circle class="anc" cx="${b[0][0]}" cy="${b[0][1]}" r="3.5"/>`});
@@ -228,6 +230,16 @@ function buildFig(svg){
     else if(p.ft||p.fo)h+=`<line class="fk${f}" stroke-width="5.5"/>`;
     else if(p.hn)h+=`<circle class="hn${f}" r="3.9"/>`;
     else h+='<circle class="hd" r="8.2"/>'});
+  const src=fr?[FRONT[d].A,FRONT[d].B]:(POSE[d]||POSE.stand),xs=[],ys=[];
+  src.forEach(P=>Object.values(P).forEach(([x,y])=>{xs.push(x);ys.push(y)}));
+  bands.forEach(b=>{if(Array.isArray(b[0])){xs.push(b[0][0]);ys.push(b[0][1])}});
+  if(pr.box){xs.push(pr.box[0],pr.box[0]+pr.box[2]);ys.push(pr.box[1])}
+  const top=fr&&FRONT[d].lab==='Desde arriba';
+  let x0=Math.min(...xs)-12,x1=Math.max(...xs)+12,y0=Math.min(...ys)-14,y1=top?Math.max(...ys)+12:108;
+  let w=Math.max(x1-x0,118),hh=y1-y0;const R=160/122;
+  if(w/hh>R)hh=w/R;else w=hh*R;
+  const cx=(Math.min(...xs)+Math.max(...xs))/2;
+  svg.setAttribute('viewBox',`${(cx-w/2).toFixed(1)} ${(y1-hh).toFixed(1)} ${w.toFixed(1)} ${hh.toFixed(1)}`);
   svg.innerHTML=h;svg._b=1;svg._e=[...svg.children].slice(-parts.length);svg._bd=[...svg.querySelectorAll('.bd')];svg._bands=bands;svg._parts=parts;
 }
 function drawFig(svg,t){
