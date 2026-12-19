@@ -10,7 +10,7 @@ App web de calistenia diaria de 15 minutos, pensada para entrenar en casa con ba
 | Sesión | Calentamiento · 3 ejercicios × 3 rondas con descansos guiados · vuelta a la calma |
 | Progresión | Sube de nivel tras completar el máximo de repeticiones en las 3 series **dos sesiones seguidas** |
 | Seguridad | Pregunta por las muñecas al terminar: con molestia no sube niveles de ejercicios con manos; con dolor baja uno |
-| Demos | Figuras SVG animadas o tus propios videos/fotos por ejercicio |
+| Demos | Figuras SVG animadas con vista de costado y de frente (o desde arriba) |
 | Progreso | Racha, calendario de 28 días, volumen por sesión, niveles e historial |
 | Meditación | Respiración cuadrada, 4-6 y escaneo corporal (3/5/10 min) |
 
@@ -45,7 +45,6 @@ python3 -m http.server 8000
 1. En la versión de claude.ai: **Progreso → Copia de seguridad → Copiar mis datos**.
 2. En la versión desplegada: **Progreso → Importar una copia** → pegar → Importar.
 
-Los videos propios viven en cada navegador y no se migran.
 
 ## Roadmap
 
