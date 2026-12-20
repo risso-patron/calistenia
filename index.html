@@ -148,6 +148,41 @@ details ul{margin-top:0}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60}#toast.on{opacity:1}
 .toggle{display:flex;align-items:center;gap:10px;min-height:44px}
 .toggle input{width:22px;height:22px}
+
+/* Meditar · la escena se carga solo al abrir esta vista */
+body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:#ffcf98;--card:#242541}
+.sakura{background:#0d1125;color:#fff6ec;isolation:isolate;position:relative;min-height:calc(100svh - 61px);display:grid;align-items:center}
+.sakura::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0d1125 0%,#0d1125f5 22%,#0d1125bd 39%,transparent 67%),url("assets/sakura.webp") 69% center/cover no-repeat}
+.sakura .wrap{width:100%;padding-block:44px}
+.tea{max-width:min(440px,45vw);color:#fff6ec}
+.tea h1,.tea h2{font:normal clamp(36px,4vw,62px)/1.1 Georgia,serif;letter-spacing:-.035em;text-wrap:balance}
+.tea .kicker{display:flex;align-items:center;gap:12px;color:#ffcf98;font-size:13px;letter-spacing:.16em;text-transform:uppercase;font-weight:600;margin-bottom:16px}
+.tea .kicker span{font:22px serif;letter-spacing:.15em;border-right:1px solid #ffd4a270;padding-right:10px}
+.tea .intro{color:#e4deef;max-width:37ch;margin:12px 0 24px;line-height:1.5}
+.tea .group{font-weight:600;color:#ddd5ed;font-size:14px;margin:18px 0 8px}
+.tea button{background:#171a34e0;color:#f8f4ff;border:1px solid #77728f;border-radius:24px;font-size:15px;padding:9px 16px}
+.tea button:hover{border-color:#ffcf98}
+.tea .seg button[aria-pressed=true]{background:#e1d2ff;border-color:#e1d2ff;color:#241a3e}
+.tea button[data-a=medGo],.tea button[data-a=toggleAudio],.tea button[data-a=medBack]{background:#ffcf98;color:#241724;border-color:transparent;padding-inline:24px}
+.tea button[data-a=medGo]{display:flex;align-items:center;justify-content:center;gap:12px;min-height:52px;margin-top:24px;font-size:17px}
+.tea .pr{font-size:18px;color:#e4deef}
+.tea #remaining,.tea #tot{display:block;font:normal 36px/1.4 Georgia,serif;font-variant-numeric:tabular-nums;margin:10px 0 20px}
+.tea progress{accent-color:#ffcf98;width:100%;height:9px}
+.tea #audioStatus{min-height:1.55em;color:#e1d2ff}
+.tea .orb{margin:auto;background:radial-gradient(circle at 35% 35%,#fff6e3,#ffdbb0 40%,#ceb1f6 90%)}
+.tea.breath{text-align:center}
+@media(max-width:850px){
+ .sakura{display:block;min-height:0}
+ .sakura::before{position:relative;display:block;aspect-ratio:16/9;background:linear-gradient(transparent 75%,#0d1125),url("assets/sakura.webp") center/cover no-repeat}
+ .sakura .wrap{padding-block:6px 24px}
+ .tea{max-width:500px;margin:auto}
+ .tea .kicker{margin-bottom:8px}
+ .tea .intro{margin-bottom:14px}
+ .tea button{padding-inline:12px;font-size:14px}
+ .tea button[data-a=medGo]{width:100%;margin-top:16px}
+ .tea .orb{width:min(42vw,180px)}
+ .sakura:has(.breath)::before{height:16svh;aspect-ratio:auto;background-position:70% 65%}
+}
 </style>
 
 <script>
@@ -652,7 +687,7 @@ function vHoy(){
 <div class="st"><div class="n">${week7}<span class="mut" style="font-size:.5em">/7</span></div>entrenos en 7 días<div class="week">${wk.map(d=>`<i class="${ds[d]&&ds[d].train?'on':ds[d]&&ds[d].med?'med':''}" title="${d}"></i>`).join('')}</div></div>
 <div class="st"><div class="n">${mins}</div>minutos en total</div>
 </div></section>
-<section class="blk wrap"><div class="medcard"><div><h2 style="margin:0 0 6px">Cierra el día respirando</h2><p style="margin:0">15 minutos con Octavio y Marea suave, o una práctica breve.</p></div><button data-go="meditar">Ir a meditar</button></div></section>
+<section class="blk wrap"><div class="medcard"><div><h2 style="margin:0 0 6px">Cierra el día respirando</h2><p style="margin:0">Elige una meditación guiada, música o una práctica breve.</p></div><button data-go="meditar">Ir a meditar</button></div></section>
 <section class="blk wrap"><p class="note small"><b>Muñecas.</b> El programa evita apoyar la palma con la muñeca doblada: las flexiones van sobre puños y el resto se hace con bandas, pierna y core. No sustituye la valoración de un fisioterapeuta; confirma con tu profesional qué apoyos tienes permitidos y para si algo duele.</p>
 <p class="small mut">Rotación: A → B → C → D. Cada ejercicio sube de nivel solo cuando completas el máximo de repeticiones en las 3 series dos sesiones seguidas.</p></section>`;
 }
@@ -696,7 +731,7 @@ const chRO=new ResizeObserver(()=>drawChart());
 
 /* ---------- Meditación ---------- */
 const MED={
-guided:{n:'Un momento para ti · elevenlabs.io',file:'octavio-095',pr:['Preparación','Respiración consciente','Relajación corporal','Calma mental','Regreso gradual']},
+guided:{n:'Un momento para ti',file:'meditacion-guiada',pr:['Preparación','Respiración consciente','Relajación corporal','Calma mental','Regreso gradual']},
 music:{n:'Marea suave',file:'marea-suave'},
 box:{n:'Respiración cuadrada',ph:[['Inhala',4,'in'],['Sostén',4,'hold'],['Exhala',4,'out'],['Sostén',4,'hold']],pr:['Siéntate cómodo, espalda alta y hombros sueltos. Sigue el círculo.','Inhala por la nariz en cuatro tiempos, sostén cuatro, exhala cuatro y sostén cuatro.','Si la mente se va a otra cosa, vuelve a contar sin juzgarte.','Nota cómo el ritmo regular calma el cuerpo.','Últimas respiraciones. Al terminar, quédate quieto un momento antes de moverte.']},
 calm:{n:'Respiración 4-6',ph:[['Inhala',4,'in'],['Exhala',6,'out']],pr:['Siéntate o túmbate y deja caer los hombros.','Inhala cuatro tiempos por la nariz y exhala seis, lento, como si empañaras un cristal.','La exhalación larga le indica al cuerpo que puede bajar el ritmo.','Afloja la mandíbula y el entrecejo.','Sigue así. Cuando suene la campana, abre los ojos despacio.']},
@@ -705,23 +740,25 @@ scan:{n:'Escaneo corporal',ph:[['Inhala',4,'in'],['Exhala',6,'out']],pr:['Cierra
 const MS={type:'guided',min:5};
 function vMed(){
   const m=ST.med;
-  if(m&&m.done)return `<section class="blk wrap"><div class="medstage"><h2>Sesión completada</h2><p class="pr">${m.min} minutos de ${MED[m.type].n.toLowerCase()}. ${storageIssue?'Sin guardar en el dispositivo. Copia tus datos antes de cerrar.':'Guardado en tu progreso.'}</p><button data-a="medBack">Volver</button></div></section>`;
-  if(m&&m.audio)return `<section class="blk wrap"><div class="medstage">
-<h2>${MED[m.type].n}</h2><p class="pr" id="chapter" aria-live="polite"></p>
+  const scene=(content,breath=false)=>`<section class="sakura" aria-label="Meditar"><div class="wrap"><div class="tea${breath?' breath':''}">
+<div class="kicker"><span lang="ja" aria-hidden="true">静寂</span> Meditar</div>${content}</div></div></section>`;
+  if(m?.done)return scene(`<h2>Sesión completada</h2><p class="pr">${MED[m.type].n} · ${m.min} min</p>
+<p>${storageIssue?'Sin guardar en el dispositivo. Copia tus datos antes de cerrar.':'Guardado en tu progreso.'}</p><button data-a="medBack">Volver</button>`);
+  if(m?.audio)return scene(`<h2>${MED[m.type].n}</h2><p class="pr" id="chapter" aria-live="polite"></p>
 <progress id="elapsed" max="900" value="0" aria-label="Tiempo transcurrido"></progress>
 <span id="remaining">15:00</span>
 <div class="seg"><button data-a="toggleAudio">Pausar</button><button data-a="medStop">Terminar</button></div>
-<p id="audioStatus" role="status">Cargando audio…</p></div></section>`;
-  if(m)return `<section class="blk wrap"><div class="medstage"><div class="orb" id="orb"><span id="phs">Prepárate</span></div><p id="tot" class="small">${fmt(m.total/1000)}</p><p class="pr" id="pr">${MED[m.type].pr[0]}</p><button data-a="medStop">Terminar</button></div></section>`;
+<p id="audioStatus" role="status">Cargando audio…</p>`);
+  if(m)return scene(`<div class="orb" id="orb"><span id="phs">Prepárate</span></div><p id="tot">${fmt(m.total/1000)}</p><p class="pr" id="pr">${MED[m.type].pr[0]}</p><button data-a="medStop">Terminar</button>`,true);
   const choice=MED[MS.type];
-  const options=keys=>keys.map(k=>`<button data-mt="${k}" aria-pressed="${MS.type===k}">${k==='guided'?'Guía con Octavio':k==='music'?'Solo música':MED[k].n}</button>`).join('');
-  return `<section class="blk wrap two"><div><h2>Meditar</h2>
-<p><b>Con audio · 15 min</b></p><div class="seg">${options(['guided','music'])}</div>
-<p><b>Prácticas breves</b></p><div class="seg">${options(['calm','box','scan'])}</div>
-${choice.file?'':`<p><b>Duración</b></p><div class="seg">${[3,5,10].map(n=>`<button data-mm="${n}" aria-pressed="${MS.min===n}">${n} min</button>`).join('')}</div>
+  const options=keys=>keys.map(k=>`<button data-mt="${k}" aria-pressed="${MS.type===k}">${k==='guided'?'Meditación guiada':k==='music'?'Solo música':MED[k].n}</button>`).join('');
+  const intro=MS.type==='guided'?'Una voz te guía paso a paso entre respiraciones y pausas, con Marea suave de fondo.':MS.type==='music'?'Cierra los ojos y respira a tu ritmo con música sin voz.':choice.pr[0];
+  return scene(`<h1>${choice.n}</h1><p class="intro">${intro}</p>
+<p class="group">Con audio · 15 min</p><div class="seg">${options(['guided','music'])}</div>
+<p class="group">Prácticas breves</p><div class="seg">${options(['calm','box','scan'])}</div>
+${choice.file?'':`<p class="group">Duración</p><div class="seg">${[3,5,10].map(n=>`<button data-mm="${n}" aria-pressed="${MS.min===n}">${n} min</button>`).join('')}</div>
 ${ST.tts?`<label class="toggle"><input type="checkbox" id="voice" ${ST.voice?'checked':''}> Guía por voz</label>`:''}`}
-<p><button class="prim" data-a="medGo">Empezar</button></p></div>
-<div class="medstage" style="min-height:320px">${choice.file?`<h3>${choice.n}</h3><p class="pr">${MS.type==='guided'?'Octavio te acompaña paso a paso con música de Marea suave.':'Quince minutos de música sin voz para respirar a tu ritmo.'}</p>`:`<div class="orb" style="transform:scale(.8)">Respira</div><p class="pr">${choice.pr[0]}</p>`}</div></section>`;
+<button data-a="medGo"><svg aria-hidden="true" width="14" height="16" viewBox="0 0 14 16"><path fill="currentColor" d="M1 1v14l12-7z"/></svg>Empezar · ${choice.file?15:MS.min} min</button>`);
 }
 let medT=null;
 function startTrack(type){
