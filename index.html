@@ -153,6 +153,42 @@ section.blk{padding-block:28px}
 .stage-tools{display:flex;align-items:center;justify-content:space-between;background:#090e20cf;padding:0 12px 0 16px;min-height:36px;gap:4px}
 .stage-tools strong{letter-spacing:.1em;font-size:13px;text-transform:uppercase;color:#ffcf98}
 .stage-tools button{background:transparent;border:0;font-size:14px;padding:0 6px;text-decoration:underline;text-underline-offset:4px}
+/* El agua y el farol comparten el encuadre centrado de sus fondos. */
+#run:is([data-scenery=cascada],[data-scenery=sakura]) .tatami::before{background-position:center}
+.tatami::before{z-index:-2}
+.ambient{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;clip-path:inset(0 0 29% 0)}
+.ambient svg{position:absolute;inset:0;width:100%;height:100%}
+.ambient i{position:absolute;top:0;left:var(--x);height:71%;width:var(--size);animation:driftDown var(--time) linear var(--delay) infinite}
+.ambient i::before{content:"";display:block;width:100%;aspect-ratio:1;background:var(--tint);border-radius:90% 8% 85% 15%;animation:turnLeaf 4s ease-in-out var(--delay) infinite alternate}
+.ambient.maple i::before{border-radius:0;clip-path:polygon(50% 0,61% 32%,85% 12%,74% 46%,100% 40%,78% 74%,56% 78%,52% 100%,48% 78%,21% 72%,0 39%,26% 46%,16% 12%,40% 32%)}
+.ambient.petals i::before{border-radius:55% 90% 50% 90%;clip-path:polygon(0 0,24% 11%,26% 0,100% 0,100% 100%,0 100%)}
+.ambient.snow i::before,.ambient.motes i::before{border-radius:50%;box-shadow:0 0 5px var(--tint);animation:none}
+.ambient.motes i{animation-direction:reverse}
+.ambient.bamboo i::before{aspect-ratio:3.5;border-radius:100% 0}
+.ambient .stream{stroke:#e0ffff;stroke-linecap:round;stroke-dasharray:23 49 8 65;opacity:.46;animation:waterFlow 1.7s linear infinite}
+.ambient .spray{transform-origin:396px 298px;animation:waterMist 5s ease-in-out infinite alternate}
+.ambient .lantern-glow{animation:lanternGlow 4.5s ease-in-out infinite alternate}
+.ambient .cloud{position:absolute;top:48%;left:-20%;width:100%;height:25%;background:radial-gradient(ellipse,#fff0d352,transparent 70%);animation:passCloud 23s ease-in-out infinite alternate}
+.ambient .cloud:nth-child(2){top:38%;left:20%;animation-duration:31s;animation-direction:alternate-reverse}
+@keyframes driftDown{
+  0%{transform:translate(0,-6%);opacity:0}
+  25%{transform:translate(var(--wind),21%);opacity:.8}
+  60%{transform:translate(0,57%);opacity:.68}
+  100%{transform:translate(var(--wind),100%);opacity:0}
+}
+@keyframes turnLeaf{from{transform:rotate(-55deg) scaleX(.6)}to{transform:rotate(155deg)}}
+@keyframes waterFlow{to{stroke-dashoffset:-145}}
+@keyframes waterMist{from{opacity:.18;transform:scale(.85)}to{opacity:.52;transform:translate(7px,-6px) scale(1.15)}}
+@keyframes lanternGlow{from{opacity:.18}to{opacity:.62}}
+@keyframes passCloud{from{transform:translateX(-25%);opacity:.35}to{transform:translateX(32%);opacity:.9}}
+.stage-tools button[data-a=ambient]{margin-left:auto;text-decoration:none;display:flex;gap:5px;align-items:center;font-size:13px}
+.stage-tools [data-a=ambient]::before{content:"";width:9px;height:9px;border:1px solid currentColor;border-radius:50%}
+.stage-tools [data-a=ambient][aria-pressed=true]::before{background:#9de7c9;border-color:#9de7c9}
+.stage-tools{flex-wrap:wrap}
+.tatami[data-paused] .ambient *, .tatami[data-paused] .ambient *::before,
+body:has(dialog[open]) .ambient *,body:has(dialog[open]) .ambient *::before{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){.ambient,.stage-tools button[data-a=ambient]{display:none}}
+@media(max-width:400px){.stage-tools{padding-inline:7px;gap:2px}.stage-tools strong{letter-spacing:0;font-size:12px}.stage-tools button{font-size:13px;padding-inline:4px}}
 #run .rin>.ren{padding:10px 14px;gap:12px;font-size:15px;line-height:1.35;background:linear-gradient(110deg,#302338e6,#171f34)}
 #run .rin>.ren .portrait{width:54px;height:54px}
 #run .rin>.ren strong{font-size:14px}
@@ -1149,14 +1185,50 @@ function logVal(s,v){
 }
 function peek(){const st=R().steps;for(let j=R().i+1;j<st.length;j++)if(st[j].k==='t'||st[j].k==='set')return st[j];return null}
 let animatedStep,stepStart,stageView='both';
+const ambientKey='mi-dojo-ambient';
+let ambientOn=true;
+try{ambientOn=localStorage.getItem(ambientKey)!=='off'}catch{}
+// Las partículas se distribuyen de forma estable al cambiar de vista o pausar.
+const weather={
+  patio:['bamboo',6,12,11,'#bbdf80','#d1b85c'],
+  sendero:['leaves',8,8,10,'#ffaf57','#f86846'],
+  pagoda:['maple',9,13,12,'#ff7944','#ffc163'],
+  sakura:['petals',9,8,11,'#ffbedf','#ffe3ec'],
+  monasterio:['snow',22,3,9,'#fff','#d4ebff'],
+  fuji:['motes',8,3,17,'#ffd582','#fff9cc']
+};
+function atmosphere(id){
+  if(id==='cascada'){
+    const streams=Array.from({length:11},(_,i)=>{
+      const x=369+i*14;
+      return `<path class="stream" stroke-width="${1+i%3}" style="animation-delay:-${i*.37}s;animation-duration:${1.45+(i%4)*.23}s" d="M${x} ${52-i*1.5} Q${x-15} 121 ${x-23} 177 T${x-41} 296"/>`;
+    }).join('');
+    return `<div class="ambient waterfall" aria-hidden="true"><svg viewBox="0 0 764 508" preserveAspectRatio="xMidYMid slice" fill="none">
+      <defs><radialGradient id="spray"><stop stop-color="#edffff"/><stop offset="1" stop-color="#d4faff" stop-opacity="0"/></radialGradient></defs>
+      ${streams}<ellipse class="spray" cx="396" cy="298" rx="135" ry="31" fill="url(#spray)"/></svg></div>`;
+  }
+  const [kind,count,size,time,light,dark]=weather[id];
+  const particles=Array.from({length:count},(_,i)=>{
+    const wind=(i%2?-1:1)*(12+i%5*5);
+    return `<i style="--x:${4+i*37%92}%;--size:${size*(.75+i%3*.25)}px;--time:${time+i%4}s;--delay:-${(i*3.71+1).toFixed(2)}s;--wind:${wind}px;--tint:${i%2?dark:light}"></i>`;
+  }).join('');
+  const glow=id==='sakura'?`<svg viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid slice">
+    <defs><radialGradient id="street-lamp"><stop stop-color="#ffde88"/><stop offset="1" stop-color="#ff922e" stop-opacity="0"/></radialGradient></defs>
+    <circle class="lantern-glow" cx="1427" cy="313" r="168" fill="url(#street-lamp)"/></svg>`:'';
+  const clouds=id==='fuji'?'<span class="cloud"></span><span class="cloud"></span>':'';
+  return `<div class="ambient ${kind}" aria-hidden="true">${clouds}${glow}${particles}</div>`;
+}
+
 function viewLabel(view,d){
   if(view==='both')return 'Ver de costado';
   return view==='side'?'Ver '+FRONT[d].lab.toLowerCase():'Ver ambas vistas';
 }
-function trainingStage(s,paused){
+function trainingStage(s,paused,scene='patio'){
   const d=demoOf(s),angles=FRONT[d],view=angles?stageView:'side';
-  return `<section class="tatami" data-view="${view}" aria-label="Demostración de ${pupil==='aki'?'Aki':'Kai'}">
+  return `<section class="tatami"${paused?' data-paused':''} data-view="${view}" aria-label="Demostración de ${pupil==='aki'?'Aki':'Kai'}">
+    ${ambientOn?atmosphere(scene):''}
     <div class="stage-tools"><strong>${pupil==='aki'?'Aki':'Kai'}${paused?' · Pausa':''}</strong>
+    <button data-a="ambient" aria-label="Efectos del escenario" aria-pressed="${ambientOn}">Efectos</button>
     ${angles?`<button data-a="view">${viewLabel(view,d)}</button>`:''}</div>
     ${demo(d,keyOf(s))}</section>`;
 }
@@ -1183,7 +1255,7 @@ function renderRun(){
   let body='',act='';
   if(s.k==='t'){
     const it=MOB[s.m],nx=peek();
-    body=`${trainingStage(s,run.paused)}<h2>${it.n}</h2>${s.side?`<div class="side">${s.side}</div>`:''}<div class="clock" id="clk" aria-live="off">${fmt(run.rem/1000)}</div>${trainingGuide(s,run)}${nx?`<p class="small mut">Después: ${nameOf(nx)}</p>`:''}`;
+    body=`${trainingStage(s,run.paused,place.id)}<h2>${it.n}</h2>${s.side?`<div class="side">${s.side}</div>`:''}<div class="clock" id="clk" aria-live="off">${fmt(run.rem/1000)}</div>${trainingGuide(s,run)}${nx?`<p class="small mut">Después: ${nameOf(nx)}</p>`:''}`;
     act=`<button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button data-a="skip">Saltar</button>`;
   }else if(s.k==='rest'){
     const nx=peek();
@@ -1191,7 +1263,7 @@ function renderRun(){
     act=`<button data-a="add">+15 s</button><button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button class="prim" data-a="skip">Empezar ya</button>`;
   }else if(s.k==='set'){
     const T=TR[s.tr],L=Lof(s);
-    body=`${run.stage==='log'?'':trainingStage(s,run.paused)}<h2>${L.n}</h2>${s.side?`<div class="side">${s.side}</div>`:''}<div class="tgt">Objetivo: ${tgt(L)}</div>`;
+    body=`${run.stage==='log'?'':trainingStage(s,run.paused,place.id)}<h2>${L.n}</h2>${s.side?`<div class="side">${s.side}</div>`:''}<div class="tgt">Objetivo: ${tgt(L)}</div>`;
     if(run.stage!=='log')body+=trainingGuide(s,run);
     if(run.stage==='do'){body+=`<ul class="cues">${trainingCues(s).filter((_,i)=>i!==s.r-1).map(c=>`<li>${c}</li>`).join('')}</ul>`;act=`<button class="prim" data-a="done">Serie hecha</button>`}
     else if(run.stage==='log'){
@@ -1741,6 +1813,15 @@ document.addEventListener('click',e=>{
       break;
     }
     case 'start':startRun();break;
+    case 'ambient':{
+      ambientOn=!ambientOn;
+      const stage=b.closest('.tatami');
+      if(ambientOn)stage.insertAdjacentHTML('afterbegin',atmosphere($('#run').dataset.scenery));
+      else stage.querySelector('.ambient')?.remove();
+      b.setAttribute('aria-pressed',ambientOn);
+      try{localStorage.setItem(ambientKey,ambientOn?'on':'off')}catch{toast('Esta preferencia solo durará durante esta visita.')}
+      break;
+    }
     case 'view':{
       stageView=stageView==='both'?'side':stageView==='side'?'front':'both';
       const stage=b.closest('.tatami');
