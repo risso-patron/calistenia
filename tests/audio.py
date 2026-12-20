@@ -353,4 +353,39 @@ with sync_playwright() as pw:
     p.reload()
     click('start')
     assert effects.get_attribute('aria-pressed')=='false' and ambient.count()==0
+    # Ascenso de cuatro a cinco entrenamientos en el perfil temporal.
+    ev("localStorage.setItem('f15-recs',JSON.stringify(records().slice(0,4)));localStorage.setItem('mi-dojo-ambient','on')")
+    p.reload()
+    p.click('[data-day="D"]')
+    click('start')
+    for _ in range(20):
+        if p.locator('[data-pain=no]').count():
+            break
+        click('skip')
+    p.click('[data-pain=no]')
+    click('finish')
+    ceremony=p.locator('dialog.promotion')
+    ceremony.wait_for()
+    assert 'Discípulo' in ceremony.inner_text()
+    assert 'Cinturón amarillo' in ceremony.inner_text()
+    assert 'Cascada de jade' in ceremony.inner_text()
+    assert 'Uniforme Bambú' in ceremony.inner_text()
+    assert ceremony.locator('.sash .ends').evaluate("el=>getComputedStyle(el).animationName")=='tieEnds'
+    for width in (320,375,1280):
+        p.set_viewport_size({'width':width,'height':640})
+        assert ceremony.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+    ceremony.locator('button').click()
+    ceremony.wait_for(state='detached')
+    click('close')
+    assert ev('records().length===5')
+    previous=ev('JSON.stringify(records())')
+    p.click('nav a[href="#progreso"]')
+    p.click('.ranks summary')
+    assert p.locator('[data-ritual]').count()==1
+    p.emulate_media(reduced_motion='reduce')
+    p.click('[data-ritual="5"]')
+    assert ceremony.locator('.sash .ends').evaluate("el=>getComputedStyle(el).animationName")=='none'
+    p.keyboard.press('Escape')
+    ceremony.wait_for(state='detached')
+    assert ev('JSON.stringify(records())')==previous
     br.close()

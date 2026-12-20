@@ -348,3 +348,30 @@ test('evolution and scenery are awarded together at every training threshold',()
     assert.equal(save(rank.min+1).length,0);
   }
 });
+
+test('each promotion presents the earned belt, scene, outfit and a distinct message',()=>{
+  const c=context(),words=new Set();
+  for(const rank of c.run('RANKS.slice(1)')){
+    const count=rank.min;
+    const award=c.run("earnedPromotion("+(count-1)+","+count+",'no','')");
+    assert.equal(award.rank.name,rank.name);
+    assert.equal(award.place.rank.belt,rank.belt);
+    assert.equal(award.gear.length,1);
+    assert.ok(c.run("renFinish("+count+",'no')").includes(award.gear[0].split(' ')[1]));
+    const message=c.run('promotionWords(promotionAt('+count+').rank)');
+    assert.ok(message);
+    words.add(message);
+  }
+  assert.equal(words.size,6);
+  assert.equal(c.records().length,0);
+});
+
+test('promotion dialogs require a new saved threshold and preserve care priority',()=>{
+  const {run}=context();
+  for(const args of [[0,1,'no',''],[5,5,'no',''],[3,5,'no',''],[5,6,'no',''],
+    [4,5,'leve',''],[4,5,'dolor',''],[4,5,'no','write'],[199,200,'no','read']]){
+    assert.equal(run('earnedPromotion(...'+JSON.stringify(args)+')'),null);
+  }
+  assert.equal(run('promotionAt(0)'),null);
+  assert.equal(run('promotionAt(201)'),null);
+});
