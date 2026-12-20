@@ -97,6 +97,24 @@ with sync_playwright() as pw:
         p.set_viewport_size({'width':375,'height':800})
         if view=='ejercicios':
             assert p.locator('.tk .cur').count()==8
+            assert p.locator('.inspect').count()==p.locator('.lvl').count()
+            assert p.locator('.lvl .head').count()==p.locator('.lvl svg.fig').count()
+            original=p.locator('.lvl .head').first.inner_html()
+            p.click('button[data-pupil=aki]')
+            assert original!=p.locator('.lvl .head').first.inner_html()
+            p.reload()
+            p.wait_for_selector('button[data-pupil=aki][aria-pressed=true]')
+            p.locator('#group-push .inspect').first.click()
+            p.click('dialog [data-angle=front]')
+            assert p.locator('dialog .fig[data-v=f]').count()==1
+            head=p.locator('dialog .head')
+            start=head.get_attribute('transform')
+            p.locator('dialog input').press('End')
+            assert start!=head.get_attribute('transform')
+            assert 'NaN' not in p.locator('dialog .fig').inner_html()
+            p.click('dialog form button')
+            p.wait_for_selector('dialog',state='detached')
+            assert ev('records().length===1')
             p.select_option('#groupJump','core')
             assert ev("document.activeElement.id==='group-core'")
             assert p.locator('#group-core').bounding_box()['y']>=60
