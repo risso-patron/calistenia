@@ -134,14 +134,14 @@ section.blk{padding-block:28px}
 .nxt{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:center;text-align:left;background:var(--card);border-radius:16px;padding:12px;max-width:460px;margin:0 auto}
 
 /* El patio comparte las figuras, el vestuario y el reloj del entrenamiento. */
-#run.on{background:linear-gradient(#0b1021df,#0b1021 78%),url('assets/patio.webp') center top/cover,#0b1021;color-scheme:dark;--ink:#fff8eb;--mut:#ced3e4;--card:#192138;--line:#414861;--acc:#9de7c9;color:var(--ink)}
+#run.on{background:linear-gradient(#0b1021df,#0b1021 78%),var(--scenery) center top/cover,#0b1021;color-scheme:dark;--ink:#fff8eb;--mut:#ced3e4;--card:#192138;--line:#414861;--acc:#9de7c9;color:var(--ink)}
 #run .rtop,#run .ract{background:#0b1021ed}
 #run .rin{gap:12px;grid-template-columns:minmax(0,1fr)}
 #run .rin p{margin-block:0}
 #run .rin h2{font-size:clamp(23px,4vw,34px);line-height:1.12}
 #run .rin .clock{font-size:clamp(56px,11svh,104px)}
 .tatami{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;border:1px solid #ffd3994d;background:#152438}
-.tatami::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#070c20b3,#08122b70 52%,#130e21aa 82%,#090f20 100%),url('assets/patio.webp') center 75%/cover}
+.tatami::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#070c20b3,#08122b70 52%,#130e21aa 82%,#090f20 100%),var(--scenery) center 75%/cover}
 .tatami::after{content:"";position:absolute;inset:71% 0 0;z-index:-1;background:linear-gradient(170deg,#ffe19326,transparent 52%),repeating-linear-gradient(#23162566 0 1px,transparent 1px 13px),linear-gradient(#764736e0,#1d1727);border-top:2px solid #ffcc8755}
 .tatami .fig{height:clamp(160px,31svh,320px);filter:drop-shadow(0 1px 1px #090c23) drop-shadow(0 0 3px #fff4c755)}
 .tatami .fig .sh{fill:#170d1d;opacity:.65}
@@ -172,6 +172,35 @@ section.blk{padding-block:28px}
 <div id="run" role="dialog" aria-modal="true" aria-label="Entrenamiento en curso"></div>
 
 <style>
+.adventure .quest-heading h2{margin:0}
+.adventure .quest-heading b{flex:none}
+.adventure>p{margin:8px 0 15px}
+.atlas{height:clamp(270px,35vw,410px);border-radius:20px 20px 0 0;overflow:hidden;position:relative;background:#191e30}
+.atlas img,.atlas::after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.atlas::after{content:"";background:linear-gradient(transparent 25%,#0b102136 40%,#0b1021e8 92%)}
+.route{position:absolute;inset:auto 16px 38px;height:114px;z-index:1}
+.route svg{width:100%;height:100%;overflow:visible}
+.route polyline{fill:none;stroke:#fff1d6;stroke-width:2;stroke-dasharray:4 6;vector-effect:non-scaling-stroke}
+.route .travelled{stroke:#ffb56c;stroke-dasharray:none;stroke-width:4}
+.route button{position:absolute;transform:translate(-50%,-50%);border:0;background:none;padding:0;width:48px;height:48px;display:grid;place-items:center}
+.route button span{display:grid;place-items:center;border:2px solid #a2acc5;background:#141a2d;color:#d7ddec;width:36px;height:36px;border-radius:50%;box-shadow:0 3px 12px #090f24}
+.route button.open span{background:var(--seal);border-color:#fff2d6;color:#17152a}
+.route button[aria-pressed=true] span{outline:3px solid #ffae6b;outline-offset:3px}
+.route button small{position:absolute;top:100%;white-space:nowrap;min-width:max-content;text-shadow:0 1px 4px #08091a;color:white}
+.destination{background:linear-gradient(120deg,#252138,#151d35);padding:18px 22px;border-radius:0 0 20px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.destination h3{font:normal clamp(24px,3vw,34px)/1.2 Georgia,serif;margin:3px 0}
+.destination small{color:#ffcb94}
+.destination span{color:var(--mut);font-size:14px}
+.destination strong{color:#9de7c9}
+.destination button{background:#ffcb94;color:#141a2d}
+.destination progress{width:min(30%,280px);accent-color:#ffb96e}
+@media(max-width:700px){
+ .route{inset:auto 12px 14px;height:120px}
+ .route button small{display:none}
+ .destination{align-items:stretch;flex-direction:column;padding:15px;gap:10px}
+ .destination progress{width:100%}
+ .adventure .quest-heading{flex-wrap:wrap}
+}
 .missions{margin-top:24px}
 .quest-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .quest-heading h2,.achievements .quest-heading h2{font-size:clamp(21px,3vw,27px);margin:0}
@@ -933,6 +962,10 @@ function recordPractice(record){
   after.goals.forEach((goal,i)=>{
     if(goal.earned&&!before.goals[i].earned)rewards.push('Logro desbloqueado · '+goal.title);
   });
+  if(record.kind==='train'){
+    const count=trains().length,place=PLACES.find(p=>p.rank.min===count);
+    if(place)rewards.push('Nuevo escenario en Progreso · '+place.name);
+  }
   return rewards;
 }
 function daySet(){const m={};ST.recs.forEach(r=>{if(r.kind==='train'||r.kind==='med'){m[r.date]=m[r.date]||{};m[r.date][r.kind]=1}});return m}
@@ -949,6 +982,22 @@ const RANKS=[
   {name:'Sensei',min:100,seal:'道',belt:'rojo',color:'#ff4556'},
   {name:'Leyenda',min:200,seal:'龍',belt:'dorado',color:'#ffaf26'}
 ];
+// El orden de las paradas sigue el de los cinturones. Solo se guarda la elección.
+const PLACES=[
+  {id:'patio',name:'Patio de bambú',short:'Patio'},
+  {id:'cascada',name:'Cascada de jade',short:'Cascada'},
+  {id:'sendero',name:'Sendero del torii',short:'Sendero'},
+  {id:'pagoda',name:'Pagoda de los arces',short:'Pagoda'},
+  {id:'sakura',name:'Calle de los cerezos',short:'Cerezos'},
+  {id:'monasterio',name:'Monasterio de nieve',short:'Monasterio'},
+  {id:'fuji',name:'Amanecer en el Fuji',short:'Fuji'}
+].map((place,i)=>({...place,rank:RANKS[i],number:i+1}));
+const placeKey='mi-dojo-place';
+let preferredPlace;
+try{preferredPlace=localStorage.getItem(placeKey)}catch{}
+function activePlace(count=trains().length,id=preferredPlace){
+  return PLACES.find(p=>p.id===id&&count>=p.rank.min)||PLACES[0];
+}
 // Las prendas de cada discípulo son preferencias locales, separadas del historial.
 const CLOSET={
   gi:[
@@ -1126,6 +1175,9 @@ function trainingGuide(s,run){
 }
 function renderRun(){
   const run=R(),el=$('#run');if(!run){el.classList.remove('on');el.innerHTML='';document.body.style.overflow='';return}
+  const place=activePlace();
+  el.style.setProperty('--scenery',`url("assets/${place.id}.webp")`);
+  el.dataset.scenery=place.id;
   const s=step(),n=run.steps.length;
   const ph=s.k==='t'?s.ph:s.k==='set'?`Ronda ${s.r} de 3 · Día ${run.day}`:s.k==='rest'?s.lab:'Sesión terminada';
   let body='',act='';
@@ -1265,7 +1317,8 @@ function vHoy(){
 </div><img class="dawn" src="assets/${pupil}.webp" width="1248" height="832" fetchpriority="high" alt="${pupil==='aki'?'Aki':'Kai'} se prepara para entrenar al amanecer."></div></section>
 <div class="wrap welcome">${renWelcome(day)}</div>
 ${dailyMissions()}
-<section class="blk wrap"><h2>La sesión de hoy</h2><p>${beltLabel(dojoRank().rank)}</p><div class="grid3">${items}</div></section>
+<section class="blk wrap"><h2>La sesión de hoy</h2><p>${beltLabel(dojoRank().rank)}</p>
+<button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button><div class="grid3">${items}</div></section>
 <section class="blk wrap"><div class="stats">
 <div class="st"><div class="n hot">${streak()}</div>días seguidos</div>
 <div class="st"><div class="n">${week7}<span class="mut" style="font-size:.5em">/7</span></div>entrenos en 7 días<div class="week">${wk.map(d=>`<i class="${ds[d]&&ds[d].train?'on':ds[d]&&ds[d].med?'med':''}" title="${d}"></i>`).join('')}</div></div>
@@ -1420,6 +1473,45 @@ ${ORDER.map(tr=>{const T=TR[tr];return `<article class="tk" tabindex="-1" id="gr
 <details><summary>Técnica y errores comunes</summary><ul>${T.cue.map(c=>`<li>${c}</li>`).join('')}</ul><p><b>Evita</b></p><ul>${T.err.map(c=>`<li>${c}</li>`).join('')}</ul></details></article>`}).join('')}
 <article class="tk" tabindex="-1" id="group-mob"><header><h3>Movilidad y calentamiento</h3></header><div class="lvls">${Object.entries(MOB).map(([k,m])=>`<div class="lvl">${demo(m.d,'m:'+k)}<div><b>${m.n}</b><p>${m.c}</p></div>${inspectButton(m.n)}</div>`).join('')}</div></article></section>`;
 }
+function placeDetail(place,count){
+  const {rank,id,name,number}=place,remaining=rank.min-count;
+  const active=activePlace(count).id===id;
+  const status=remaining>0
+    ? (remaining===1?'Falta 1 entrenamiento':`Faltan ${remaining} entrenamientos`)+` de ${rank.min} para desbloquear`
+    : rank.min?`Desbloqueado al alcanzar ${rank.min} entrenamientos`:'Disponible desde el primer día';
+  return `<div><small>Etapa ${number} · Cinturón ${rank.belt}</small><h3>${name}</h3>
+    <span>${status}</span></div>
+    ${remaining>0?`<progress aria-label="Entrenamientos para desbloquear ${name}" value="${count}" max="${rank.min}"></progress>`:
+    active?'<strong>✓ Escenario activo</strong>':`<button data-place="${id}">Usar este escenario</button>`}`;
+}
+function adventureMap(count){
+  const current=activePlace(count),unlocked=PLACES.filter(p=>p.rank.min<=count);
+  const next=PLACES[unlocked.length];
+  const points=PLACES.map((_,i)=>[6+i*88/6,i%2?24:76]);
+  return `<section class="wrap blk adventure" aria-labelledby="map-title">
+    <div class="quest-heading"><h2 id="map-title" tabindex="-1">Mapa de aventura</h2><b>${unlocked.length} de ${PLACES.length}</b></div>
+    <p class="mut">${next?`Próximo destino · ${next.name} (${count}/${next.rank.min} entrenos)`:'¡Has abierto todos los destinos!'} · Selecciona una parada para explorar.</p>
+    <div class="atlas">
+      <img src="assets/${current.id}.webp" alt="">
+      <div class="route">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <polyline points="${points.join(' ')}"/>
+          <polyline class="travelled" points="${points.slice(0,unlocked.length).join(' ')}"/>
+        </svg>
+        ${PLACES.map((p,i)=>`<button data-stop="${p.id}" style="left:${points[i][0]}%;top:${points[i][1]}%;--seal:${p.rank.color}" aria-label="${p.number}. ${p.name}, ${count<p.rank.min?'bloqueado':p===current?'activo':'disponible'}" aria-pressed="${p===current}" class="${count>=p.rank.min?'open':''}"><span>${p.number}</span><small>${p.short}</small></button>`).join('')}
+      </div>
+    </div>
+    <div class="destination" aria-live="polite">${placeDetail(current,count)}</div>
+  </section>`;
+}
+function previewPlace(id){
+  const place=PLACES.find(p=>p.id===id);
+  if(!place)return;
+  const map=$('.adventure');
+  map.querySelector('img').src='assets/'+place.id+'.webp';
+  map.querySelectorAll('[data-stop]').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.stop===id));
+  map.querySelector('.destination').innerHTML=placeDetail(place,trains().length);
+}
 function vProg(){
   const lv=levels(),ds=daySet(),cal=lastDays(28),tr=trains();
   const medMin=ST.recs.filter(r=>r.kind==='med').reduce((a,r)=>a+(Number(r.mins)||0),0);
@@ -1431,6 +1523,7 @@ function vProg(){
 <div class="st"><div class="n">${tr.reduce((a,r)=>a+(Number(r.mins)||0),0)}</div>minutos entrenando</div>
 <div class="st"><div class="n">${medMin}</div>minutos meditando</div></div></section>
 ${ranksPanel(tr)}
+${adventureMap(tr.length)}
 ${achievementPanel()}
 <section class="blk wrap two"><div><h2>Últimos 28 días</h2><div class="cal">${cal.map(d=>{const x=ds[d]||{};return `<i class="${x.train&&x.med?'both':x.train?'on':x.med?'med':''}" title="${d}">${Number(d.slice(8))}</i>`}).join('')}</div><p class="small mut">Naranja: entreno · Lavanda: meditación</p></div>
 <div><h2>Niveles</h2>${ORDER.map(k=>`<div class="lvrow"><span>${TR[k].n}</span><div class="tr"><i style="width:${lv[k]/TR[k].lv.length*100}%"></i></div><span class="small">${lv[k]}/${TR[k].lv.length}</span></div>`).join('')}</div></section>
@@ -1603,6 +1696,17 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,[data-go]');if(!b)return;const a=b.dataset.a,run=R();
+  if(b.dataset.stop){previewPlace(b.dataset.stop);return}
+  if(b.dataset.place){
+    const chosen=activePlace(trains().length,b.dataset.place);
+    if(chosen.id!==b.dataset.place)return;
+    preferredPlace=chosen.id;
+    try{localStorage.setItem(placeKey,chosen.id)}catch{toast('El escenario solo se conservará durante esta visita.')}
+    const map=$('.adventure');
+    map.outerHTML=adventureMap(trains().length);
+    $('.adventure [aria-pressed=true]').focus({preventScroll:true});
+    return;
+  }
   if(b.dataset.go){location.hash=b.dataset.go;return}
   if(b.dataset.pupil){
     pupil=b.dataset.pupil;
@@ -1622,6 +1726,14 @@ document.addEventListener('click',e=>{
   switch(a){
     case 'wardrobe':openWardrobe();break;
     case 'inspect':inspectExercise(b.closest('.lvl'));break;
+    case 'openMap':{
+      addEventListener('hashchange',()=>{
+        const title=$('#map-title');
+        if(title){title.focus({preventScroll:true});$('.adventure').scrollIntoView({block:'center'})}
+      },{once:true});
+      location.hash='progreso';
+      break;
+    }
     case 'chooseTraining':{
       const selected=$('.chips [data-day][aria-pressed=true]');
       selected.focus({preventScroll:true});

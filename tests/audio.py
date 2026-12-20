@@ -236,6 +236,22 @@ with sync_playwright() as pw:
     p.click('nav a[href="#progreso"]')
     assert p.locator('.rank-summary .belt-label').inner_text()=='Cinturón amarillo'
     assert p.locator('.ranks li.earned').count()==2
+    assert p.locator('.route button.open').count()==2
+    assert p.locator('.route button').count()==7
+    for stop in ['patio','cascada','sendero','pagoda','sakura','monasterio','fuji']:
+        p.click('[data-stop='+stop+']')
+        p.locator('.atlas img').evaluate('img=>img.decode()')
+        assert p.locator('.atlas img').get_attribute('src')=='assets/'+stop+'.webp'
+    assert p.locator('.destination progress').get_attribute('max')=='200'
+    assert p.locator('.destination button').count()==0
+    p.click('[data-stop=cascada]')
+    p.click('[data-place=cascada]')
+    p.reload()
+    p.wait_for_selector('[data-stop=cascada][aria-pressed=true]')
+    assert 'activo' in p.locator('.destination').inner_text()
+    p.click('nav a[href="#hoy"]')
+    click('openMap')
+    p.wait_for_function("document.activeElement.id==='map-title'")
     assert ev('records().length===6')
     p.click('nav a[href="#ejercicios"]')
     previous=ev('JSON.stringify(records())')
@@ -271,6 +287,7 @@ with sync_playwright() as pw:
     p.click('nav a[href="#hoy"]')
     p.click('[data-day="A"]')
     click('start')
+    assert 'cascada.webp' in stage.evaluate("el=>getComputedStyle(el,'::before').backgroundImage")
     assert p.locator('#run .gi path').first.evaluate('el=>getComputedStyle(el).fill')=='rgb(140, 215, 120)'
     for _ in range(4):
         click("skip")
