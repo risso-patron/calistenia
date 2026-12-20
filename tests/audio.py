@@ -85,4 +85,28 @@ with sync_playwright() as pw:
     p.click('[data-mt=guided]');click('medGo')
     p.wait_for_selector('#toast.on')
     assert ev('records().length===1')
+    assert p.locator('nav svg').count()==4
+    for view in ('ejercicios','progreso'):
+        p.click(f'nav a[href="#{view}"]')
+        p.locator('.landscape img').evaluate('img => img.decode()')
+        assert p.locator('nav [aria-current=page]').get_attribute('href')=='#'+view
+        for width in (320,375,768,1280):
+            p.set_viewport_size({'width':width,'height':800})
+            assert ev("document.documentElement.scrollWidth <= innerWidth")
+            assert ev("Array.from(document.querySelectorAll('nav a')).every(a=>a.clientHeight>=44 && a.scrollWidth<=a.clientWidth)")
+        p.set_viewport_size({'width':375,'height':800})
+        if view=='ejercicios':
+            assert p.locator('.tk .cur').count()==8
+            p.select_option('#groupJump','core')
+            assert ev("document.activeElement.id==='group-core'")
+            assert p.locator('#group-core').bounding_box()['y']>=60
+            p.click('#group-core summary')
+            assert p.locator('#group-core details').evaluate('d => d.open')
+        else:
+            assert p.locator('.journey .n').all_text_contents()[-1]=='15'
+            assert p.locator('.cal i').count()==28
+            p.click('[data-tr=core]')
+            assert p.locator('[data-tr=core]').get_attribute('aria-pressed')=='true'
+            assert p.locator('#ch').is_visible()
+    assert ev('records().length===1')
     br.close()
