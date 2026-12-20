@@ -112,6 +112,17 @@ with sync_playwright() as pw:
             p.locator('dialog input').press('End')
             assert start!=head.get_attribute('transform')
             assert 'NaN' not in p.locator('dialog .fig').inner_html()
+            p.click('dialog [data-slow]')
+            assert p.locator('dialog [data-slow]').get_attribute('aria-pressed')=='true'
+            p.click('dialog [data-play]')
+            p.wait_for_function("document.querySelector('dialog input').valueAsNumber<95")
+            p.click('dialog [data-play]')
+            pos=p.locator('dialog input').input_value()
+            p.click('dialog [data-angle=side]')
+            assert p.locator('dialog input').input_value()==pos
+            p.click('dialog [data-play]')
+            p.locator('dialog input').press('Home')
+            assert p.locator('dialog [data-play]').inner_text()=='Reproducir'
             p.click('dialog form button')
             p.wait_for_selector('dialog',state='detached')
             assert ev('records().length===1')

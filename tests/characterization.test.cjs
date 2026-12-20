@@ -167,3 +167,54 @@ test('each rank unlocks its wardrobe reward without altering the history',()=>{
   assert.equal(c.run("resolveOutfit(null,0).band.id"),'classic');
   assert.equal(c.state.writes,0);
 });
+
+function movement(){
+  const ctx=vm.createContext({});
+  return vm.runInContext(html.slice(html.indexOf('const S={h:'),html.indexOf('let pupil='))+
+    html.slice(html.indexOf('const tempos='),html.indexOf('function drawFig('))+
+    '\n;({poseAt,motionAt,POSE,FRONT})',ctx);
+}
+
+test('all projections stay finite and planted supports remain fixed',()=>{
+  const {poseAt,POSE,FRONT}=movement();
+  for(const fr of [false,true])for(const d of Object.keys(fr?FRONT:POSE)){
+    const start=poseAt(d,fr,0);
+    for(let i=0;i<=100;i++){
+      const pose=poseAt(d,fr,i/100);
+      assert.ok(Object.values(pose).flat().every(Number.isFinite),d);
+      if(d.startsWith('push'))for(const k of fr?['wl','wr']:['w',d==='pushKnee'?'k':'f'])assert.deepEqual(pose[k],start[k]);
+      if(d==='squat'||d.startsWith('bridge'))for(const k of fr?['fl','fr']:['f'])assert.deepEqual(pose[k],start[k]);
+    }
+  }
+});
+
+test('side view retains limb lengths throughout each arc',()=>{
+  const {poseAt}=movement();
+  const distance=(p,[a,b])=>Math.hypot(p[a][0]-p[b][0],p[a][1]-p[b][1]);
+  for(const d of ['push','pushKnee','pushInc','bridge','bridge1','squat','press','pulldown','row','arms','dislocate','fold']){
+    const start=poseAt(d,false,0);
+    for(let i=1;i<=100;i++){
+      const p=poseAt(d,false,i/100);
+      for(const segment of ['ne','ew','np','pk','kf']){
+        assert.ok(Math.abs(distance(p,segment)-distance(start,segment))<1e-6,d+' '+segment);
+      }
+      if(d.startsWith('push')&&i===100)assert.ok(Math.abs(p.e[0]-p.w[0])<5);
+    }
+  }
+});
+
+test('specific exercise levels respect holds and repeat smoothly',()=>{
+  const {motionAt,poseAt}=movement();
+  for(const [d,key,out,hold,end] of [['push','push:4',3,1,5],['squat','legs:2',2,3,6.5],
+    ['press','shoulder:2',1.5,2,5.5],['row','pull:2',1.5,2,5.5],['bridge','hinge:2',1.5,3,6],
+    ['stand','m:breathe',4,0,10],['squat','m:sqact',3,0,6]]){
+    assert.equal(motionAt(d,key,out),1);
+    assert.equal(motionAt(d,key,out+hold),1);
+    assert.equal(motionAt(d,key,end),0);
+  }
+  for(const [d,key] of [['press','shoulder:3'],['pulldown','vertical:3']]){
+    const a=poseAt(d,true,0,key),b=poseAt(d,true,1,key);
+    assert.deepEqual(a.wl,b.wl);
+    assert.notDeepEqual(a.wr,b.wr);
+  }
+});
