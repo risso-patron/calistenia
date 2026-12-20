@@ -137,8 +137,12 @@ section.blk{padding-block:28px}
 <style>
 .welcome{padding-top:18px}
 .ren,.rank-summary{background:linear-gradient(110deg,#29243b,#141b31);border:1px solid #45405a;border-radius:18px;display:flex;align-items:center;gap:20px;padding:18px 22px;text-align:left;color:#fff8eb}
-.ren img,.rank-summary img{border-radius:50%;border:2px solid #ffbc79;flex:none;object-fit:cover}
-.ren img{width:80px;height:80px}
+.portrait{position:relative;overflow:hidden;display:block;flex:none;width:112px;height:112px;border-radius:50%;border:2px solid #ffbc79}
+.ren .portrait{width:80px;height:80px}
+.portrait img{position:absolute;top:0;left:0;width:100%;height:100%;max-width:none}
+.portrait:not([data-mood=welcome]) img{width:200%;height:200%}
+.portrait:is([data-mood=proud],[data-mood=care]) img{left:-100%}
+.portrait:is([data-mood=calm],[data-mood=care]) img{top:-100%}
 .ren strong,.rank-label{color:#ffcb94;font-weight:700}
 .ren p,.rank-summary p{margin:4px 0;line-height:1.45}
 .ren a{margin-left:auto;color:#ffcb94;padding-block:12px;white-space:nowrap;font-weight:600;text-underline-offset:4px}
@@ -157,7 +161,7 @@ section.blk{padding-block:28px}
 @media(max-width:600px){
  .ren,.rank-summary{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:start;padding:14px}
  .ren a{grid-column:2;margin:0;padding:10px 0 2px;min-height:44px}
- .ren img,.rank-summary img{width:64px;height:64px}
+ .ren .portrait,.rank-summary .portrait{width:64px;height:64px}
  .rank-summary progress{width:55%}
  .rank-summary h2{font-size:27px}
 }
@@ -635,9 +639,21 @@ function dojoRank(count=trains().length){
   const rank=RANKS[index],next=RANKS[index+1];
   return {rank,next,count,remaining:next?next.min-count:0};
 }
-function renGreeting(training,today,day){
+function renMood(training,today,day){
+  const recent=training.filter(r=>r.date===today);
+  if(recent.some(r=>r.pain==='leve'||r.pain==='dolor'))return 'care';
+  if(recent.length||day==='D')return 'calm';
+  return training.length?'focus':'welcome';
+}
+function renResult(count,pain){
+  if(pain!=='no')return 'care';
+  if(!count)return 'welcome';
+  return count===1||count===dojoRank(count).rank.min?'proud':'calm';
+}
+function renGreeting(training,today,day,mood=renMood(training,today,day)){
+  if(mood==='care')return 'Hoy registraste una molestia. Gracias por escuchar a tu cuerpo. Tu progreso sigue aquí.';
   if(training.some(r=>r.date===today))return 'Ya entrenaste hoy. Tómate un momento para disfrutar lo que hiciste.';
-  if(!training.length)return 'Soy Ren. Vamos paso a paso. Por ahora, solo piensa en el primer movimiento.';
+  if(!training.length&&day!=='D')return 'Soy Ren. Vamos paso a paso. Por ahora, solo piensa en el primer movimiento.';
   return {
     A:'Vuelve al dojo a tu ritmo. Empieza por el calentamiento y deja el resto para después.',
     B:'Hoy elige un movimiento y fíjate en cómo lo haces. La técnica también es progreso.',
@@ -759,7 +775,7 @@ function renderRun(){
     body+=`<p class="wn"><b>Muñecas:</b> ${T.wr}</p>`;
   }else{
     if(run.done){
-      body=`<h2>${storageIssue?'Sesión completada; sin guardar en el dispositivo':'¡Sesión guardada!'}</h2><p class="tgt">${run.done.mins} min · Día ${run.day}</p>${renCard(renFinish(trains().length,run.pain))}${run.done.msgs.map(m=>`<p class="msg">${esc(m)}</p>`).join('')}`;
+      body=`<h2>${storageIssue?'Sesión completada; sin guardar en el dispositivo':'¡Sesión guardada!'}</h2><p class="tgt">${run.done.mins} min · Día ${run.day}</p>${renCard(renFinish(run.done.count,run.pain),renResult(run.done.count,run.pain))}${run.done.msgs.map(m=>`<p class="msg">${esc(m)}</p>`).join('')}`;
       act=`<button class="prim" data-a="close">Cerrar</button>`;
     }else{
       const rows=Object.entries(run.log).map(([tr,sets])=>{const L=TR[tr].lv[levels()[tr]-1];return `<div><span>${L.n}</span><b>${sets.filter(v=>v!=null).join(' · ')} ${L.u==='s'?'s':'reps'}</b></div>`}).join('');
@@ -797,21 +813,33 @@ function finishRun(){
   if(run.pain==='leve')msgs.push('Molestia leve: mantenemos los niveles de los ejercicios que usan las manos hasta que entrenes sin molestias.');
   const mins=Math.max(1,Math.round((Date.now()-run.t0)/60000));
   addRec({id:'s'+Date.now(),kind:'train',ts:Date.now(),date:todayS(),day:run.day,mins,ex,pain:run.pain,levels:lv});
-  ST.over=null;run.done={mins,msgs};renderRun();
+  ST.over=null;run.done={mins,msgs,count:trains().length};renderRun();
 }
 
 /* ---------- Vistas ---------- */
-function renCard(message,link=false){
+function portrait(mood){
+  // La ilustración original ocupa el cuadro completo. Las otras cuatro comparten una cuadrícula 2 × 2.
+  const asset=mood==='welcome'?'ren':'ren-gestos';
+  return `<span class="portrait" data-mood="${mood}"><img src="assets/${asset}.webp" alt=""></span>`;
+}
+function renWelcome(day){
+  const training=trains(),today=todayS(),mood=renMood(training,today,day);
+  return renCard(renGreeting(training,today,day,mood),mood,true);
+}
+function renCard(message,mood,link=false){
   return `<aside class="ren" aria-label="Sensei Ren">
-<img src="assets/ren.webp" width="96" height="96" alt="">
+${portrait(mood)}
 <div><strong>Sensei Ren</strong><p>${esc(message)}</p></div>
 ${link?'<a href="#progreso">Ver mi rango →</a>':''}</aside>`;
 }
-function ranksPanel(count){
+function ranksPanel(training){
+  const count=training.length;
+  const mood=renMood(training,todayS());
+  const celebrating=renResult(count,'no')==='proud'&&count>0&&mood!=='care';
   const {rank,next,remaining}=dojoRank(count);
   const message=next?`${remaining===1?'Te falta 1 entrenamiento':'Te faltan '+remaining+' entrenamientos'} para alcanzar el rango de ${next.name}.`:'Alcanzaste el rango más alto del dojo. ¡Los siete sellos son tuyos!';
   return `<section class="wrap ranks" aria-label="Rangos del dojo">
-<div class="rank-summary"><img src="assets/ren.webp" width="112" height="112" alt="Sensei Ren">
+<div class="rank-summary">${portrait(celebrating?'proud':mood)}
 <div><span class="rank-label">Tu rango</span><h2>${rank.name}</h2>
 <p>${message}</p>
 ${next?`<progress aria-label="Entrenamientos para llegar a ${next.name}" value="${count}" max="${next.min}"></progress> <b>${count}/${next.min}</b>`:''}</div></div>
@@ -831,7 +859,7 @@ function vHoy(){
 <button class="big" data-a="start">Empezar entreno</button>
 <div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
 </div><img class="dawn" src="assets/dojo.webp" width="1536" height="1024" fetchpriority="high" alt="Un practicante se estira en el dojo frente a las montañas al amanecer."></div></section>
-<div class="wrap welcome">${renCard(renGreeting(trains(),todayS(),day),true)}</div>
+<div class="wrap welcome">${renWelcome(day)}</div>
 <section class="blk wrap"><h2>La sesión de hoy</h2><div class="grid3">${items}</div></section>
 <section class="blk wrap"><div class="stats">
 <div class="st"><div class="n hot">${streak()}</div>días seguidos</div>
@@ -870,7 +898,7 @@ function vProg(){
 <div class="st"><div class="n">${tr.length}</div>entrenos completados</div>
 <div class="st"><div class="n">${tr.reduce((a,r)=>a+(Number(r.mins)||0),0)}</div>minutos entrenando</div>
 <div class="st"><div class="n">${medMin}</div>minutos meditando</div></div></section>
-${ranksPanel(tr.length)}
+${ranksPanel(tr)}
 <section class="blk wrap two"><div><h2>Últimos 28 días</h2><div class="cal">${cal.map(d=>{const x=ds[d]||{};return `<i class="${x.train&&x.med?'both':x.train?'on':x.med?'med':''}" title="${d}">${Number(d.slice(8))}</i>`}).join('')}</div><p class="small mut">Naranja: entreno · Lavanda: meditación</p></div>
 <div><h2>Niveles</h2>${ORDER.map(k=>`<div class="lvrow"><span>${TR[k].n}</span><div class="tr"><i style="width:${lv[k]/TR[k].lv.length*100}%"></i></div><span class="small">${lv[k]}/${TR[k].lv.length}</span></div>`).join('')}</div></section>
 <section class="blk wrap"><h2>Volumen por sesión</h2><div class="tchips">${ORDER.map(k=>`<button data-tr="${k}" aria-pressed="${k===ST.track}">${TR[k].n}</button>`).join('')}</div><svg id="ch" role="img" aria-label="Gráfica de volumen"></svg><p class="small mut">Suma de repeticiones (o segundos) de las 3 series. La etiqueta N indica el nivel usado.</p></section>
