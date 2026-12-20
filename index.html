@@ -378,7 +378,7 @@ function validRecord(r){
   if(own(r,'levels')&&!validLevels(r.levels))return false;
   if(r.kind==='adj')return validLevels(r.levels);
   if(!Number.isSafeInteger(r.mins)||r.mins<1)return false;
-  if(r.kind==='med')return ['box','calm','scan'].includes(r.type);
+  if(r.kind==='med')return ['box','calm','scan','beginner'].includes(r.type);
   return ['A','B','C','D'].includes(r.day)&&['no','leve','dolor'].includes(r.pain)&&
     Array.isArray(r.ex)&&r.ex.every(e=>isObject(e)&&validLevel(e.tr,e.lv)&&Array.isArray(e.sets)&&
       e.sets.every(n=>Number.isFinite(n)&&n>=0));
@@ -488,8 +488,31 @@ function streak(){const m=daySet(),d=new Date();if(!m[dstr(d)])d.setDate(d.getDa
 function lastDays(n){const out=[],d=new Date();d.setDate(d.getDate()-n+1);for(let i=0;i<n;i++){out.push(dstr(d));d.setDate(d.getDate()+1)}return out}
 
 /* ---------- Sonido ---------- */
-let ac;
-function beep(f=880,d=.12,v=.25){if(!ST.sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+let ac=null;
+async function unlockAudio(){
+  try{
+    const Context=window.AudioContext||window.webkitAudioContext;
+    if(!Context)return false;
+    if(!ac||ac.state==='closed')ac=new Context();
+    if(ac.state!=='running')await ac.resume();
+    return ac.state==='running';
+  }catch(e){return false}
+}
+function beep(f=880,d=.12,v=.14){
+  if(!ST.sound||!ac||ac.state!=='running')return false;
+  try{
+    const o=ac.createOscillator(),g=ac.createGain(),now=ac.currentTime;
+    o.type='sine';o.frequency.value=f;
+    g.gain.setValueAtTime(.001,now);g.gain.exponentialRampToValueAtTime(v,now+.015);
+    g.gain.exponentialRampToValueAtTime(.001,now+d);o.connect(g).connect(ac.destination);o.start(now);o.stop(now+d);
+    o.onended=()=>{o.disconnect();g.disconnect()};return true;
+  }catch(e){return false}
+}
+async function testSound(){
+  if(!ST.sound)return;
+  const ok=await unlockAudio();
+  if(ST.sound&&(!ok||!beep(660,.26,.14)))toast('No se pudo activar el audio. Comprueba el volumen y vuelve a pulsar Sonido.');
+}
 const chime=()=>{beep(660,.6,.2);setTimeout(()=>beep(880,.6,.18),250);setTimeout(()=>beep(990,.9,.15),500)};
 let wake=null;
 async function keepAwake(on){try{if(on&&navigator.wakeLock&&!wake)wake=await navigator.wakeLock.request('screen');if(!on&&wake){wake.release();wake=null}}catch(e){wake=null}}
@@ -631,7 +654,7 @@ function startRun(){
   if(draftRaw!==null&&!draftBlocked){const recovered=loadDraft();if(recovered){ST.run=recovered;$('#run').classList.add('on');document.body.style.overflow='hidden';renderRun();return}}
   const day=nextDay(),lv=levels();
   ST.run={id:newRunId(),day,lv,steps:buildSteps(day,lv),i:-1,log:{},t0:Date.now(),paused:false,rem:0,endAt:0,stage:'',pain:'',done:null,reps:null};
-  beep(0,0.01,0.001);keepAwake(true);
+  testSound();keepAwake(true);
   $('#run').classList.add('on');document.body.style.overflow='hidden';
   go(0);
 }
@@ -651,6 +674,7 @@ function logVal(s,v){
 function peek(){const st=R().steps;for(let j=R().i+1;j<st.length;j++)if(st[j].k==='t'||st[j].k==='set')return st[j];return null}
 function renderRun(){
   const run=R(),el=$('#run');if(!run){el.classList.remove('on');el.innerHTML='';document.body.style.overflow='';return}
+  if(run.exitPrompt){el.innerHTML='<div class="rtop"><span class="ph">Entrenamiento pausado</span></div><div class="rbody"><div class="rin"><h2>¿Quieres salir?</h2><p>Guarda el entrenamiento para continuarlo más tarde, o descártalo sin registrarlo.</p><p id="draftRunNotice" role="alert" hidden style="color:var(--warn)"></p></div></div><div class="ract"><button data-a="exitYes">Descartar sin registrar</button><button data-a="exitNo">Seguir entrenando</button><button class="prim" data-a="saveExit">Guardar y salir</button></div>';showDraftNotice();return}
   if(run.recovering){el.innerHTML='<div class="rtop"><span class="ph">Entrenamiento interrumpido</span></div><div class="rbody"><div class="rin"><p id="draftRunNotice" role="alert" hidden style="color:var(--warn)"></p><h2>¿Continuar tu entrenamiento?</h2><p class="tgt">Día '+run.day+' · paso '+(run.i+1)+' de '+run.steps.length+'</p><p>Se conservarán las series registradas. El temporizador no se iniciará automáticamente.</p></div></div><div class="ract"><button data-a="discardRun">Descartar entrenamiento</button><button class="prim" data-a="resumeRun">Continuar entrenamiento</button></div>';showDraftNotice();return}
   const s=step(),n=run.steps.length;
   const ph=s.k==='t'?s.ph:s.k==='set'?`Ronda ${s.r} de 3 · Día ${run.day}`:s.k==='rest'?s.lab:'Sesión terminada';
@@ -690,7 +714,7 @@ function renderRun(){
   hookFigs(el);showDraftNotice();
 }
 function tick(){
-  const run=R();if(!run||run.paused||run.recovering||run.done)return;if(document.visibilityState==='hidden'){if(draftTimed(run))freezeDraft();return}const s=step();
+  const run=R();if(!run||run.paused||run.recovering||run.done||run.exitPrompt)return;if(document.visibilityState==='hidden'){if(draftTimed(run))freezeDraft();return}const s=step();
   const timedNow=s.k==='t'||s.k==='rest'||(s.k==='set'&&run.stage==='hold');if(!timedNow){if(Date.now()-lastCheckpoint>=5000)saveDraft();return}
   run.rem=run.endAt-Date.now();const sec=Math.ceil(run.rem/1000);
   const c=$('#clk');if(c)c.textContent=fmt(run.rem/1000);
@@ -787,26 +811,79 @@ const chRO=new ResizeObserver(()=>drawChart());
 
 /* ---------- Meditación ---------- */
 const MED={
+beginner:{n:'Meditación guiada para empezar',ph:[['Respira a tu ritmo',10,'hold']],pr:['Busca una postura cómoda. Puedes cerrar los ojos o bajar la mirada. No necesitas hacer nada perfecto.','Nota el aire al entrar y salir, sin intentar cambiar tu respiración.','Si aparecen pensamientos, deja que estén ahí. Vuelve con suavidad al aire.','Siente el contacto de tu cuerpo con la silla o el suelo. Deja caer los hombros.','Regresa lentamente al entorno. Si cerraste los ojos, ábrelos cuando te apetezca.']},
 box:{n:'Respiración cuadrada',ph:[['Inhala',4,'in'],['Sostén',4,'hold'],['Exhala',4,'out'],['Sostén',4,'hold']],pr:['Siéntate cómodo, espalda alta y hombros sueltos. Sigue el círculo.','Inhala por la nariz en cuatro tiempos, sostén cuatro, exhala cuatro y sostén cuatro.','Si la mente se va a otra cosa, vuelve a contar sin juzgarte.','Nota cómo el ritmo regular calma el cuerpo.','Últimas respiraciones. Al terminar, quédate quieto un momento antes de moverte.']},
 calm:{n:'Respiración 4-6',ph:[['Inhala',4,'in'],['Exhala',6,'out']],pr:['Siéntate o túmbate y deja caer los hombros.','Inhala cuatro tiempos por la nariz y exhala seis, lento, como si empañaras un cristal.','La exhalación larga le indica al cuerpo que puede bajar el ritmo.','Afloja la mandíbula y el entrecejo.','Sigue así. Cuando suene la campana, abre los ojos despacio.']},
 scan:{n:'Escaneo corporal',ph:[['Inhala',4,'in'],['Exhala',6,'out']],pr:['Cierra los ojos y respira con calma. Vamos a recorrer el cuerpo.','Lleva la atención a los pies: el peso, la temperatura, el contacto con el suelo.','Sube a las piernas y las rodillas. Si notas tensión, exhala hacia ella.','Cadera y abdomen: deja que el abdomen se mueva libre con la respiración.','Pecho y espalda. Nota cómo se expanden al inhalar.','Hombros, brazos y manos. Observa tus muñecas con curiosidad, sin moverlas ni juzgar lo que sientes.','Cuello, mandíbula, ojos y frente. Suelta lo que puedas.','Siente el cuerpo entero respirando a la vez.','Prepárate para terminar. Mueve los dedos de manos y pies y abre los ojos.']}
 };
-const MS={type:'calm',min:5};
+const MS={type:'beginner',min:5,voice:true,music:true};
+let ambient=null,musicFile=null,voiceFile=null,medMusic=null,medIntro=null,medAudioEpoch=0;
+function stopAmbient(){
+  if(!ambient)return;const a=ambient;ambient=null;
+  try{const t=ac.currentTime;a.gain.gain.cancelScheduledValues(t);a.gain.gain.setTargetAtTime(.001,t,.08);
+    a.osc.forEach(o=>{o.stop(t+.35);o.onended=()=>o.disconnect()});setTimeout(()=>a.gain.disconnect(),500);
+  }catch(e){}
+}
+async function startAmbient(epoch){
+  if(ambient)return true;
+  if(!await unlockAudio()||epoch!==medAudioEpoch||!ST.med||ST.med.done||!ST.med.music)return false;
+  if(ambient)return true;
+  const gain=ac.createGain(),t=ac.currentTime;gain.gain.setValueAtTime(.001,t);gain.gain.setTargetAtTime(.025,t,.8);gain.connect(ac.destination);
+  const osc=[130.81,196,261.63].map(f=>{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.value=.24;o.connect(g).connect(gain);o.start(t);return o});ambient={gain,osc};return true;
+}
+function medAudioStatus(t){const el=$('#medAudioStatus');if(el)el.textContent=t}
+function stopMedMusic(){if(medMusic){medMusic.pause();medMusic=null}stopAmbient()}
+async function startMedMusic(){
+  const epoch=medAudioEpoch,session=ST.med;if(!session||!session.music)return;
+  if(musicFile){const a=new Audio(musicFile);a.loop=true;a.volume=.20;medMusic=a;
+    try{await a.play();if(epoch!==medAudioEpoch||medMusic!==a||!ST.med?.music)a.pause();return}catch(e){if(medMusic===a)medMusic=null}}
+  try{if(!await startAmbient(epoch)&&epoch===medAudioEpoch&&ST.med?.music)medAudioStatus('No se pudo activar el ambiente sonoro. Puedes continuar en silencio.')}catch(e){medAudioStatus('Audio no disponible. Puedes continuar en silencio.')}
+}
+function stopMedVoice(){
+  if(medIntro){medIntro.pause();medIntro=null}
+  if(window.speechSynthesis)window.speechSynthesis.cancel();
+  if(ST.tts)try{ST.tts.stop()}catch(e){}
+}
+function speakMed(text){
+  if(!ST.med?.voice||ST.med.done||medIntro)return;
+  if(window.speechSynthesis&&window.SpeechSynthesisUtterance){
+    try{const u=new SpeechSynthesisUtterance(text),voices=window.speechSynthesis.getVoices();
+      const voice=voices.find(v=>/^es[-_]((419)|(MX)|(US)|(AR)|(CO)|(PA))/i.test(v.lang))||voices.find(v=>/^es/i.test(v.lang));
+      u.lang='es';if(voice)u.voice=voice;u.rate=.85;u.volume=.9;
+      u.onerror=e=>{if(e.error!=='interrupted'&&e.error!=='canceled')medAudioStatus('No se pudo reproducir la voz. Sigue la guía escrita.')};
+      window.speechSynthesis.cancel();window.speechSynthesis.speak(u);return;
+    }catch(e){}
+  }
+  if(ST.tts){try{Promise.resolve(ST.tts.speak(text,{language:'es',rate:.85})).catch(()=>medAudioStatus('Voz no disponible. Sigue la guía escrita.'));return}catch(e){}}
+  medAudioStatus('Voz no disponible en este navegador. Sigue la guía escrita.');
+}
+function beginMedVoice(){
+  if(!ST.med?.voice)return;
+  if(voiceFile&&ST.med.type==='beginner'){
+    const session=ST.med,a=new Audio(voiceFile);a.volume=.9;medIntro=a;
+    a.onended=()=>{if(medIntro===a)medIntro=null};
+    a.play().catch(()=>{if(medIntro===a){medIntro=null;if(ST.med===session)speakMed(MED[session.type].pr[session.pi<0?0:session.pi])}});
+  }else speakMed(MED[ST.med.type].pr[0]);
+}
+function stopMedAudio(){medAudioEpoch++;stopMedMusic();stopMedVoice()}
+
 function vMed(){
   const m=ST.med;
   if(m&&m.done)return `<section class="blk wrap"><div class="medstage"><h2>Sesión completada</h2><p class="pr">${m.min} minutos de ${MED[m.type].n.toLowerCase()}. ${storageIssue?'Sin guardar en el dispositivo. Copia tus datos antes de cerrar.':'Guardado en tu progreso.'}</p><button data-a="medBack">Volver</button></div></section>`;
-  if(m)return `<section class="blk wrap"><div class="medstage"><div class="orb" id="orb"><span id="phs">Prepárate</span></div><p id="tot" class="small">${fmt(m.total/1000)}</p><p class="pr" id="pr">${MED[m.type].pr[0]}</p><button data-a="medStop">Terminar</button></div></section>`;
+  if(m)return `<section class="blk wrap"><div class="medstage"><div class="orb" id="orb"><span id="phs">Prepárate</span></div><p id="tot" class="small">${fmt(Math.max(0,m.total-(Date.now()-m.t0))/1000)}</p><p class="pr" id="pr">${MED[m.type].pr[Math.max(0,m.pi)]}</p><p id="medAudioStatus" role="status" class="small"></p><div class="seg"><button data-a="medVoiceToggle" aria-pressed="${m.voice}">Voz ${m.voice?'sí':'no'}</button><button data-a="medMusicToggle" aria-pressed="${m.music}">Ambiente ${m.music?'sí':'no'}</button></div><button data-a="medStop">Terminar</button></div></section>`;
   return `<section class="blk wrap two"><div><h2>Meditar</h2><p class="mut">Elige una técnica y la duración. Sigue el círculo: crece al inhalar y se encoge al exhalar.</p>
 <p><b>Técnica</b></p><div class="seg">${Object.entries(MED).map(([k,v])=>`<button data-mt="${k}" aria-pressed="${MS.type===k}">${v.n}</button>`).join('')}</div>
 <p><b>Duración</b></p><div class="seg">${[3,5,10].map(n=>`<button data-mm="${n}" aria-pressed="${MS.min===n}">${n} min</button>`).join('')}</div>
-${ST.tts?`<label class="toggle"><input type="checkbox" id="voice" ${ST.voice?'checked':''}> Guía por voz</label>`:''}
+<p><label class="toggle"><input type="checkbox" id="voice" ${MS.voice?'checked':''}> Guía por voz en español</label></p>
+<p><label class="toggle"><input type="checkbox" id="medMusic" ${MS.music?'checked':''}> Ambiente sonoro suave</label></p>
+<details><summary>Usar tus propios audios</summary><p class="small mut">Los archivos se reproducen en este dispositivo; no se suben a internet.</p><p><label>Música instrumental (MP3)<input type="file" id="musicFile" accept="audio/*"></label> <span id="musicSelected" class="small">${musicFile?'Audio seleccionado':''}</span></p><p><label>Introducción guiada (MP3, para principiantes)<input type="file" id="voiceFile" accept="audio/*"></label> <span id="voiceSelected" class="small">${voiceFile?'Audio seleccionado':''}</span></p><button data-a="clearMedFiles">Quitar audios propios</button></details>
 <p><button class="prim" data-a="medGo">Empezar</button></p></div>
 <div class="medstage" style="min-height:320px"><div class="orb" style="transform:scale(.8)">Respira</div><p class="pr">${MED[MS.type].pr[0]}</p></div></section>`;
 }
 let medT=null;
 function medStart(){
-  ST.med={type:MS.type,min:MS.min,total:MS.min*60000,t0:Date.now(),pi:-1,ph:-1,phEnd:0};
-  beep(0,.01,.001);keepAwake(true);render();medT=setInterval(medTick,150);medTick();
+  stopMedAudio();ST.med={type:MS.type,min:MS.min,total:MS.min*60000,t0:Date.now(),pi:0,ph:-1,phEnd:0,voice:MS.voice,music:MS.music};
+  keepAwake(true);render();if(ST.med.music)startMedMusic();else if(ST.sound)unlockAudio();beginMedVoice();medT=setInterval(medTick,150);medTick();
 }
 function medTick(){
   const m=ST.med;if(!m||m.done)return;const T=MED[m.type],el=Date.now()-m.t0;
@@ -815,11 +892,11 @@ function medTick(){
     const o=$('#orb');if(o){o.style.transitionDuration=sec+'s';if(kind==='in')o.style.transform='scale(1)';if(kind==='out')o.style.transform='scale(.55)'}}
   const ps=$('#phs');if(ps)ps.textContent=m.lab+' '+Math.max(1,Math.ceil((m.phEnd-Date.now())/1000));
   const pi=Math.min(T.pr.length-1,Math.floor(el/m.total*T.pr.length));
-  if(pi!==m.pi){m.pi=pi;const p=$('#pr');if(p)p.textContent=T.pr[pi];if(ST.voice&&ST.tts)ST.tts.speak(T.pr[pi],{language:'es',rate:.9}).catch(()=>{})}
-  if(el>=m.total){clearInterval(medT);chime();keepAwake(false);m.done=true;addRec({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins:m.min});render()}
+  if(pi!==m.pi){m.pi=pi;const p=$('#pr');if(p)p.textContent=T.pr[pi];speakMed(T.pr[pi])}
+  if(el>=m.total){clearInterval(medT);stopMedAudio();chime();keepAwake(false);m.done=true;addRec({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins:m.min});render()}
 }
 function medStop(){
-  const m=ST.med;clearInterval(medT);keepAwake(false);if(ST.tts)try{ST.tts.stop()}catch(e){}
+  const m=ST.med;clearInterval(medT);keepAwake(false);stopMedAudio();
   if(m&&!m.done){const mins=Math.round((Date.now()-m.t0)/60000);if(mins>=1)addRec({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins})}
   ST.med=null;render();
 }
@@ -847,7 +924,7 @@ document.addEventListener('click',e=>{
     case 'start':startRun();break;
     case 'skip':next();break;
     case 'add':{const rem=draftRemaining(run);run.rem=Math.min(24*60*60*1000,rem+15000);if(!run.paused)run.endAt=Date.now()+run.rem;saveDraft();renderRun();break}
-    case 'pause':if(run.paused){run.paused=false;run.endAt=Date.now()+run.rem;keepAwake(true)}else{run.rem=draftRemaining(run);run.paused=true;keepAwake(false)}saveDraft();renderRun();break;
+    case 'pause':if(run.paused){run.paused=false;run.endAt=Date.now()+run.rem;if(ST.sound)unlockAudio();keepAwake(true)}else{run.rem=draftRemaining(run);run.paused=true;keepAwake(false)}saveDraft();renderRun();break;
     case 'done':run.stage='log';saveDraft();renderRun();setTimeout(()=>{const i=$('#reps');if(i)i.select()},50);break;
     case 'inc':case 'dec':{const i=$('#reps');i.value=Math.max(0,Math.min(200,Math.round(Number(i.value)||0)+(a==='inc'?1:-1)));run.reps=Number(i.value);saveDraft();break}
     case 'save':{const v=Math.max(0,Math.min(200,Math.round(Number($('#reps').value)||0)));logVal(step(),v);next();break}
@@ -857,14 +934,18 @@ document.addEventListener('click',e=>{
     case 'close':ST.run=null;renderRun();render();break;
     case 'exit':
       if(run.i===run.steps.length-1&&run.done){ST.run=null;renderRun();render();break}
-      $('#run .ract').innerHTML='<span>¿Qué quieres hacer con este entrenamiento?</span><button data-a="exitYes">Descartar</button><button data-a="saveExit">Guardar y salir</button><button class="prim" data-a="exitNo">Seguir entrenando</button>';break;
-    case 'exitYes':case 'discardRun':if(confirm('¿Descartar el entrenamiento sin registrarlo en tu historial?')){clearDraft();ST.run=null;keepAwake(false);renderRun();render()}break;
-    case 'saveExit':freezeDraft();if(!draftProblem){ST.run=null;keepAwake(false);renderRun();render()}else renderRun();break;
-    case 'resumeRun':run.t0+=Math.max(0,Date.now()-run.recoveryStarted);run.recovering=false;run.paused=draftTimed(run);if(!run.paused)keepAwake(true);saveDraft();renderRun();break;
+      run.exitPrompt=true;freezeDraft();keepAwake(false);renderRun();break;
+    case 'exitYes':{const removed=clearDraft();ST.run=null;keepAwake(false);renderRun();render();if(!removed)toast('Saliste del entrenamiento; no se pudo eliminar el borrador anterior.');break}
+    case 'discardRun':run.exitPrompt=true;renderRun();break;
+    case 'saveExit':if(run.recovering||saveDraft()){ST.run=null;keepAwake(false);renderRun();render()}else{toast('No se pudo guardar el borrador. Intenta otra vez.');renderRun()}break;
+    case 'resumeRun':run.t0+=Math.max(0,Date.now()-run.recoveryStarted);run.recovering=false;run.paused=draftTimed(run);if(!run.paused)keepAwake(true);if(ST.sound)testSound();saveDraft();renderRun();break;
     case 'discardInvalidDraft':if(confirm('¿Descartar el borrador incompatible? El historial completado no se modifica.')){discardInvalidDraft();render()}break;
-    case 'exitNo':renderRun();break;
-    case 'snd':ST.sound=!ST.sound;try{localStorage.setItem('f15-sound',ST.sound?'1':'0')}catch(x){}renderRun();break;
-    case 'medGo':{const v=$('#voice');ST.voice=!!(v&&v.checked);medStart();break}
+    case 'exitNo':run.exitPrompt=false;renderRun();break;
+    case 'snd':ST.sound=!ST.sound;try{localStorage.setItem('f15-sound',ST.sound?'1':'0')}catch(x){}if(ST.sound)testSound();renderRun();break;
+    case 'medGo':{MS.voice=!!$('#voice')?.checked;MS.music=!!$('#medMusic')?.checked;medStart();break}
+    case 'medVoiceToggle':ST.med.voice=!ST.med.voice;render();if(ST.med.voice)speakMed(MED[ST.med.type].pr[Math.max(0,ST.med.pi)]);else stopMedVoice();break;
+    case 'medMusicToggle':ST.med.music=!ST.med.music;render();if(ST.med.music)startMedMusic();else{medAudioEpoch++;stopMedMusic()}break;
+    case 'clearMedFiles':if(musicFile)URL.revokeObjectURL(musicFile);if(voiceFile)URL.revokeObjectURL(voiceFile);musicFile=voiceFile=null;render();break;
     case 'medStop':medStop();break;
     case 'medBack':ST.med=null;render();break;
     case 'copyData':navigator.clipboard.writeText(exportData()).then(()=>toast('Datos copiados. Pégalos en un archivo o en la otra versión de la app.')).catch(()=>{const t=$('#imp');if(t){t.closest('details').open=true;t.value=exportData();t.select()}toast('Copia el texto seleccionado.')});break;
@@ -873,6 +954,14 @@ document.addEventListener('click',e=>{
       const t=$('#storageCopy');t.value=a==='showOriginal'?recoveryRaw:exportData();t.hidden=false;t.focus();t.select();break;
     }
     case 'retryStorage':if(saveLocal()){if(draftPendingHistory){draftPendingHistory=false;clearDraft()}toast('Historial guardado en este dispositivo');render()}break;
+  }
+});
+document.addEventListener('change',e=>{
+  const t=e.target;if(t.id==='voice')MS.voice=t.checked;if(t.id==='medMusic')MS.music=t.checked;
+  if(t.id==='musicFile'||t.id==='voiceFile'){
+    const file=t.files?.[0];if(!file)return;
+    if(t.id==='musicFile'){if(musicFile)URL.revokeObjectURL(musicFile);musicFile=URL.createObjectURL(file);$('#musicSelected').textContent=file.name}
+    else{if(voiceFile)URL.revokeObjectURL(voiceFile);voiceFile=URL.createObjectURL(file);$('#voiceSelected').textContent=file.name}
   }
 });
 document.addEventListener('input',e=>{if(e.target.id==='reps'&&ST.run){ST.run.reps=Math.max(0,Math.min(200,Math.round(Number(e.target.value)||0)));saveDraft()}});
