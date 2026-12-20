@@ -433,7 +433,7 @@ function importData(txt){
   const list=Array.isArray(d)?d:d&&d.recs;if(!Array.isArray(list))return 'No encontré sesiones en ese texto.';
   const ok=list.filter(r=>r&&typeof r.id==='string'&&/^[sma]\d+$/.test(r.id)&&['train','med','adj'].includes(r.kind)&&typeof r.ts==='number');
   const have=new Set(ST.recs.map(r=>r.id));let n=0;
-  ok.forEach(r=>{if(!have.has(r.id)){const c=JSON.parse(JSON.stringify(r));ST.recs.push(c);n++;if(DB)DB.db.doc(DB.col+'/'+c.id).set(c).catch(()=>{})}});
+  ok.forEach(r=>{if(!have.has(r.id)){const c=JSON.parse(JSON.stringify(r));ST.recs.push(c);have.add(c.id);n++;if(DB)DB.db.doc(DB.col+'/'+c.id).set(c).catch(()=>{})}});
   ST.recs.sort((a,b)=>a.ts-b.ts);saveLocal();render();return `Importadas ${n} sesiones nuevas.`;
 }
 
