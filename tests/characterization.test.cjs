@@ -90,3 +90,76 @@ test('rapid local records with colliding IDs remain distinct',()=>{
  const c=context();c.run('addRec('+JSON.stringify(med())+')');c.run('addRec('+JSON.stringify(med())+')');
  assert.deepEqual(c.records().map(r=>r.id),['m1','m2']);
 });
+
+
+// Exercise the real catalog, checkpoint and run transitions in a fresh JS context.
+function runContext(state={data:new Map(),failDraft:false,failHistory:false}){
+  const el={classList:{add(){},remove(){}},style:{}};
+  const c=vm.createContext({localStorage:{
+    getItem:k=>state.data.get(k)??null,
+    setItem(k,v){if(k==='f15-run-v1'&&state.failDraft||k==='f15-recs'&&state.failHistory)throw Error('quota');state.data.set(k,v)},
+    removeItem:k=>state.data.delete(k)
+  },$:s=>s==='#run'?el:null,document:{body:{style:{}},visibilityState:'visible'},todayS:()=>date,
+    beep:()=>{},keepAwake:()=>{},render:()=>{},setInterval:()=>0,clearInterval:()=>{},toast:()=>{}});
+  const cut=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert.ok(i>=0&&j>i);return html.slice(i,j)};
+  vm.runInContext(cut('const TR={','/* ---------- Estado y guardado ---------- */')+
+    cut('const ST=','/* ---------- Sonido ---------- */')+
+    cut('function timed(list,ph)','const demo=(d,key,cls)')+
+    cut('/* ---------- Borrador de entrenamiento ---------- */','/* ---------- Vistas ---------- */'),c);
+  vm.runInContext('renderRun=()=>{}',c);
+  const run=code=>vm.runInContext(code,c);
+  return {state,run,checkpoint:()=>JSON.parse(state.data.get('f15-run-v1')),history:()=>JSON.parse(state.data.get('f15-recs')||'[]')};
+}
+test('draft round trip restores actual catalog, position and paused timer',()=>{
+ const c=runContext();c.run('startRun();ST.run.rem=12000;ST.run.paused=true;saveDraft()');
+ const d=c.checkpoint();assert.equal(d.rem,12000);
+ const next=runContext(c.state);next.run('ST.run=loadDraft()');
+ assert.equal(next.run('ST.run.id'),d.id);assert.equal(next.run('ST.run.i'),0);
+ assert.equal(next.run('ST.run.paused'),true);assert.equal(next.run('ST.run.recovering'),true);
+ assert.equal(next.run('ST.run.rem'),12000);
+ next.run('tick()');assert.equal(next.run('ST.run.i'),0);
+});
+test('draft preserves logged series and repetition entry',()=>{
+ const c=runContext();c.run("startRun();go(ST.run.steps.findIndex(s=>s.k==='set'));logVal(step(),7);next();go(ST.run.steps.findIndex(s=>s.k==='set'&&s.tr==='shoulder'));ST.run.stage='log';ST.run.reps=11;saveDraft()");
+ const n=runContext(c.state);n.run('ST.run=loadDraft()');assert.equal(n.run('ST.run.log.push[0]'),7);assert.equal(n.run('ST.run.reps'),11);
+});
+test('rest time does not count down while closed',()=>{
+ const c=runContext();c.run("startRun();go(ST.run.steps.findIndex(s=>s.k==='rest'));ST.run.paused=true;ST.run.rem=9000;saveDraft()");
+ const d=c.checkpoint();const n=runContext(c.state);n.run('ST.run=decodeDraft('+JSON.stringify(d)+',Date.now()+3600000)');
+ assert.equal(n.run('ST.run.rem'),9000);assert.equal(n.run('ST.run.paused'),true);
+});
+test('bad draft is preserved and cannot overwrite until discarded',()=>{
+ const state={data:new Map([['f15-run-v1','{corrupt']])};const c=runContext(state);
+ assert.equal(c.run('loadDraft()'),null);assert.equal(c.run('draftProblem'),'invalid');c.run('startRun()');assert.equal(state.data.get('f15-run-v1'),'{corrupt');
+ assert.equal(c.run('discardInvalidDraft()'),true);assert.equal(state.data.has('f15-run-v1'),false);
+});
+test('incompatible draft fields are rejected',()=>{
+ const c=runContext();c.run('startRun()');const d=c.checkpoint();
+ for(const bad of [{...d,v:2},{...d,i:999},{...d,lv:{push:99}},{...d,stage:'hold'},{...d,rem:-1},{...d,log:{push:[5]}},{...d,pain:'unknown'}]){
+   assert.equal(c.run('decodeDraft('+JSON.stringify(bad)+')'),null);
+ }
+});
+test('other tab draft changes are not overwritten or cleared',()=>{
+ const c=runContext();c.run('startRun()');const changed=JSON.stringify({...c.checkpoint(),rem:1234});c.state.data.set('f15-run-v1',changed);
+ assert.equal(c.run('saveDraft()'),false);assert.equal(c.run('draftProblem'),'changed');assert.equal(c.run('clearDraft()'),false);assert.equal(c.state.data.get('f15-run-v1'),changed);
+});
+test('draft write failures retain previous checkpoint and can retry',()=>{
+ const c=runContext();c.run('startRun()');const old=c.state.data.get('f15-run-v1');c.state.failDraft=true;
+ c.run('next()');assert.equal(c.run('draftProblem'),'write');assert.equal(c.state.data.get('f15-run-v1'),old);
+ c.state.failDraft=false;assert.equal(c.run('saveDraft()'),true);assert.equal(c.checkpoint().i,1);
+});
+test('completed workout clears draft and cannot create a second record',()=>{
+ const c=runContext();c.run("startRun();go(ST.run.steps.length-1);ST.run.pain='no';saveDraft()");const stale=c.state.data.get('f15-run-v1');const id=c.checkpoint().id;
+ c.run('finishRun();finishRun()');assert.equal(c.history().length,1);assert.equal(c.history()[0].id,id);assert.equal(c.state.data.has('f15-run-v1'),false);
+ c.state.data.set('f15-run-v1',stale);const next=runContext(c.state);assert.equal(next.run('loadDraft()'),null);assert.equal(next.history().length,1);assert.equal(c.state.data.has('f15-run-v1'),false);
+});
+test('failed history write retains draft for recovery',()=>{
+ const c=runContext();c.run("startRun();go(ST.run.steps.length-1);ST.run.pain='no';saveDraft()");c.state.failHistory=true;c.run('finishRun()');
+ assert.equal(c.history().length,0);assert.ok(c.checkpoint());assert.equal(c.run('draftPendingHistory'),true);
+ c.state.failHistory=false;const n=runContext(c.state);n.run('ST.run=loadDraft();ST.run.recovering=false;finishRun()');
+ assert.equal(n.history().length,1);assert.equal(c.state.data.has('f15-run-v1'),false);
+});
+test('hiding an active timer freezes remaining time and persists it',()=>{
+ const c=runContext();c.run('startRun();ST.run.endAt=Date.now()+8000;freezeDraft()');
+ assert.equal(c.run('ST.run.paused'),true);assert.ok(c.checkpoint().rem>7000&&c.checkpoint().rem<=8000);
+});
