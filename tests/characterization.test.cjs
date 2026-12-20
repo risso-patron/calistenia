@@ -272,3 +272,26 @@ test('all six achievements survive rest and duplicate imports without extra reco
   assert.equal(c.records().length,8);
   assert.equal(c.run('dojoRank().count'),4);
 });
+
+test('destinations follow belt thresholds and reject unavailable or unknown scenes',()=>{
+  const {run}=context();
+  assert.equal(run('PLACES.length'),7);
+  for(const [i,min] of [0,5,15,30,60,100,200].entries()){
+    const id=run('PLACES['+i+'].id');
+    assert.equal(run('activePlace('+min+',"'+id+'").id'),id);
+    if(min)assert.equal(run('activePlace('+(min-1)+',"'+id+'").id'),'patio');
+    assert.ok(fs.existsSync(require('node:path').join(__dirname,'../assets',id+'.webp')));
+  }
+  assert.equal(run("activePlace(200,'unknown').id"),'patio');
+});
+
+test('new scenery is announced once per rank, only for training',()=>{
+  const c=context();
+  c.imp([med(),adj(),...[1,2,3,4].map(i=>train('s'+i,i))]);
+  const save=r=>c.run('recordPractice('+JSON.stringify(r)+')');
+  assert.equal(save(med('m2')).length,0);
+  assert.match(save({...train('s5'),day:'D'}).join(' '),/Cascada de jade/);
+  assert.equal(save(train('s6')).length,0);
+  assert.equal(c.run("activePlace(5,'cascada').id"),'cascada');
+  assert.equal(c.records().length,9);
+});
