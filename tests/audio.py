@@ -15,6 +15,11 @@ with sync_playwright() as pw:
     p.goto(Path('index.html').resolve().as_uri()+'#meditar')
     click=lambda a:p.click('[data-a="'+a+'"]')
     ev=p.evaluate
+    assert ev("getComputedStyle(document.querySelector('.sakura'),'::before').backgroundImage.includes('sakura.webp')")
+    assert p.locator("[data-mt=guided]").inner_text()=="Meditación guiada"
+    p.set_viewport_size({"width":1280,"height":800})
+    assert ev("document.documentElement.scrollWidth<=innerWidth")
+    p.set_viewport_size({"width":375,"height":800})
     assert ev('document.documentElement.scrollWidth<=innerWidth')
     click('medGo')
     p.wait_for_function('window.track.currentTime>0')
