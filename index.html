@@ -18,7 +18,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{o
 .wrap{max-width:1240px;margin:0 auto;padding:0 20px}
 .mut{color:var(--mut)}.small{font-size:14px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
+dialog{border:0;border-radius:20px;padding:24px;max-width:min(90vw,420px)}dialog::backdrop{background:#0008}</style>
 </head>
 <body>
 <style>
@@ -377,7 +377,7 @@ function validRecord(r){
   if(own(r,'levels')&&!validLevels(r.levels))return false;
   if(r.kind==='adj')return validLevels(r.levels);
   if(!Number.isSafeInteger(r.mins)||r.mins<1)return false;
-  if(r.kind==='med')return ['box','calm','scan'].includes(r.type);
+  if(r.kind==='med')return ['box','calm','scan','guided','music'].includes(r.type);
   return ['A','B','C','D'].includes(r.day)&&['no','leve','dolor'].includes(r.pain)&&
     Array.isArray(r.ex)&&r.ex.every(e=>isObject(e)&&validLevel(e.tr,e.lv)&&Array.isArray(e.sets)&&
       e.sets.every(n=>Number.isFinite(n)&&n>=0));
@@ -488,7 +488,7 @@ function lastDays(n){const out=[],d=new Date();d.setDate(d.getDate()-n+1);for(le
 
 /* ---------- Sonido ---------- */
 let ac;
-function beep(f=880,d=.12,v=.25){if(!ST.sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+function beep(f=880,d=.12,v=.25){if(!ST.sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume().catch(()=>toast('No se pudo activar el sonido'));const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
 const chime=()=>{beep(660,.6,.2);setTimeout(()=>beep(880,.6,.18),250);setTimeout(()=>beep(990,.9,.15),500)};
 let wake=null;
 async function keepAwake(on){try{if(on&&navigator.wakeLock&&!wake)wake=await navigator.wakeLock.request('screen');if(!on&&wake){wake.release();wake=null}}catch(e){wake=null}}
@@ -547,7 +547,7 @@ let tickT=null,lastBeep=-1;
 function startRun(){
   const day=nextDay(),lv=levels();
   ST.run={day,steps:buildSteps(day,lv),i:-1,log:{},t0:Date.now(),paused:false,rem:0,endAt:0,stage:'',pain:'',done:null};
-  beep(0,0.01,0.001);keepAwake(true);
+  beep(660,.2,.18);keepAwake(true);
   $('#run').classList.add('on');document.body.style.overflow='hidden';
   go(0);
 }
@@ -652,7 +652,7 @@ function vHoy(){
 <div class="st"><div class="n">${week7}<span class="mut" style="font-size:.5em">/7</span></div>entrenos en 7 días<div class="week">${wk.map(d=>`<i class="${ds[d]&&ds[d].train?'on':ds[d]&&ds[d].med?'med':''}" title="${d}"></i>`).join('')}</div></div>
 <div class="st"><div class="n">${mins}</div>minutos en total</div>
 </div></section>
-<section class="blk wrap"><div class="medcard"><div><h2 style="margin:0 0 6px">Cierra el día respirando</h2><p style="margin:0">5 minutos de respiración guiada o escaneo corporal.</p></div><button data-go="meditar">Ir a meditar</button></div></section>
+<section class="blk wrap"><div class="medcard"><div><h2 style="margin:0 0 6px">Cierra el día respirando</h2><p style="margin:0">15 minutos con Octavio y Marea suave, o una práctica breve.</p></div><button data-go="meditar">Ir a meditar</button></div></section>
 <section class="blk wrap"><p class="note small"><b>Muñecas.</b> El programa evita apoyar la palma con la muñeca doblada: las flexiones van sobre puños y el resto se hace con bandas, pierna y core. No sustituye la valoración de un fisioterapeuta; confirma con tu profesional qué apoyos tienes permitidos y para si algo duele.</p>
 <p class="small mut">Rotación: A → B → C → D. Cada ejercicio sube de nivel solo cuando completas el máximo de repeticiones en las 3 series dos sesiones seguidas.</p></section>`;
 }
@@ -696,24 +696,73 @@ const chRO=new ResizeObserver(()=>drawChart());
 
 /* ---------- Meditación ---------- */
 const MED={
+guided:{n:'Un momento para ti · elevenlabs.io',file:'octavio-095',pr:['Preparación','Respiración consciente','Relajación corporal','Calma mental','Regreso gradual']},
+music:{n:'Marea suave',file:'marea-suave'},
 box:{n:'Respiración cuadrada',ph:[['Inhala',4,'in'],['Sostén',4,'hold'],['Exhala',4,'out'],['Sostén',4,'hold']],pr:['Siéntate cómodo, espalda alta y hombros sueltos. Sigue el círculo.','Inhala por la nariz en cuatro tiempos, sostén cuatro, exhala cuatro y sostén cuatro.','Si la mente se va a otra cosa, vuelve a contar sin juzgarte.','Nota cómo el ritmo regular calma el cuerpo.','Últimas respiraciones. Al terminar, quédate quieto un momento antes de moverte.']},
 calm:{n:'Respiración 4-6',ph:[['Inhala',4,'in'],['Exhala',6,'out']],pr:['Siéntate o túmbate y deja caer los hombros.','Inhala cuatro tiempos por la nariz y exhala seis, lento, como si empañaras un cristal.','La exhalación larga le indica al cuerpo que puede bajar el ritmo.','Afloja la mandíbula y el entrecejo.','Sigue así. Cuando suene la campana, abre los ojos despacio.']},
 scan:{n:'Escaneo corporal',ph:[['Inhala',4,'in'],['Exhala',6,'out']],pr:['Cierra los ojos y respira con calma. Vamos a recorrer el cuerpo.','Lleva la atención a los pies: el peso, la temperatura, el contacto con el suelo.','Sube a las piernas y las rodillas. Si notas tensión, exhala hacia ella.','Cadera y abdomen: deja que el abdomen se mueva libre con la respiración.','Pecho y espalda. Nota cómo se expanden al inhalar.','Hombros, brazos y manos. Observa tus muñecas con curiosidad, sin moverlas ni juzgar lo que sientes.','Cuello, mandíbula, ojos y frente. Suelta lo que puedas.','Siente el cuerpo entero respirando a la vez.','Prepárate para terminar. Mueve los dedos de manos y pies y abre los ojos.']}
 };
-const MS={type:'calm',min:5};
+const MS={type:'guided',min:5};
 function vMed(){
   const m=ST.med;
   if(m&&m.done)return `<section class="blk wrap"><div class="medstage"><h2>Sesión completada</h2><p class="pr">${m.min} minutos de ${MED[m.type].n.toLowerCase()}. ${storageIssue?'Sin guardar en el dispositivo. Copia tus datos antes de cerrar.':'Guardado en tu progreso.'}</p><button data-a="medBack">Volver</button></div></section>`;
+  if(m&&m.audio)return `<section class="blk wrap"><div class="medstage">
+<h2>${MED[m.type].n}</h2><p class="pr" id="chapter" aria-live="polite"></p>
+<progress id="elapsed" max="900" value="0" aria-label="Tiempo transcurrido"></progress>
+<span id="remaining">15:00</span>
+<div class="seg"><button data-a="toggleAudio">Pausar</button><button data-a="medStop">Terminar</button></div>
+<p id="audioStatus" role="status">Cargando audio…</p></div></section>`;
   if(m)return `<section class="blk wrap"><div class="medstage"><div class="orb" id="orb"><span id="phs">Prepárate</span></div><p id="tot" class="small">${fmt(m.total/1000)}</p><p class="pr" id="pr">${MED[m.type].pr[0]}</p><button data-a="medStop">Terminar</button></div></section>`;
-  return `<section class="blk wrap two"><div><h2>Meditar</h2><p class="mut">Elige una técnica y la duración. Sigue el círculo: crece al inhalar y se encoge al exhalar.</p>
-<p><b>Técnica</b></p><div class="seg">${Object.entries(MED).map(([k,v])=>`<button data-mt="${k}" aria-pressed="${MS.type===k}">${v.n}</button>`).join('')}</div>
-<p><b>Duración</b></p><div class="seg">${[3,5,10].map(n=>`<button data-mm="${n}" aria-pressed="${MS.min===n}">${n} min</button>`).join('')}</div>
-${ST.tts?`<label class="toggle"><input type="checkbox" id="voice" ${ST.voice?'checked':''}> Guía por voz</label>`:''}
+  const choice=MED[MS.type];
+  const options=keys=>keys.map(k=>`<button data-mt="${k}" aria-pressed="${MS.type===k}">${k==='guided'?'Guía con Octavio':k==='music'?'Solo música':MED[k].n}</button>`).join('');
+  return `<section class="blk wrap two"><div><h2>Meditar</h2>
+<p><b>Con audio · 15 min</b></p><div class="seg">${options(['guided','music'])}</div>
+<p><b>Prácticas breves</b></p><div class="seg">${options(['calm','box','scan'])}</div>
+${choice.file?'':`<p><b>Duración</b></p><div class="seg">${[3,5,10].map(n=>`<button data-mm="${n}" aria-pressed="${MS.min===n}">${n} min</button>`).join('')}</div>
+${ST.tts?`<label class="toggle"><input type="checkbox" id="voice" ${ST.voice?'checked':''}> Guía por voz</label>`:''}`}
 <p><button class="prim" data-a="medGo">Empezar</button></p></div>
-<div class="medstage" style="min-height:320px"><div class="orb" style="transform:scale(.8)">Respira</div><p class="pr">${MED[MS.type].pr[0]}</p></div></section>`;
+<div class="medstage" style="min-height:320px">${choice.file?`<h3>${choice.n}</h3><p class="pr">${MS.type==='guided'?'Octavio te acompaña paso a paso con música de Marea suave.':'Quince minutos de música sin voz para respirar a tu ritmo.'}</p>`:`<div class="orb" style="transform:scale(.8)">Respira</div><p class="pr">${choice.pr[0]}</p>`}</div></section>`;
 }
 let medT=null;
+function startTrack(type){
+  // The approved mix already includes the slower narration.
+  const audio=new Audio();
+  const m=ST.med={type,min:15,audio,done:false};
+  render();
+  const active=()=>ST.med===m&&!m.done;
+  function update(){
+    if(!active())return;
+    const seconds=audio.currentTime;
+    $('#elapsed').value=seconds;
+    $('#remaining').textContent=fmt(900-seconds);
+    const label=MED[type].pr?.[Math.min(4,Math.floor(seconds/180))]||'Solo música';
+    if($('#chapter').textContent!==label)$('#chapter').textContent=label;
+    $('[data-a="toggleAudio"]').textContent=audio.paused?'Reanudar':'Pausar';
+  }
+  function failed(){
+    if(!active())return;
+    medStop();
+    toast('No se pudo reproducir el audio. Revisa la conexión y vuelve a intentarlo.');
+  }
+  audio.ontimeupdate=update;
+  audio.onwaiting=()=>{if(active())$('#audioStatus').textContent='Cargando audio…'};
+  audio.onplaying=()=>{if(active()){update();$('#audioStatus').textContent='';keepAwake(true)}};
+  audio.onpause=()=>{if(active()){update();$('#audioStatus').textContent='En pausa';keepAwake(false)}};
+  audio.onerror=failed;
+  audio.onended=()=>{
+    if(!active())return;
+    m.done=true;
+    keepAwake(false);
+    addRec({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type,mins:15});
+    render();
+  };
+  m.play=()=>audio.play().catch(e=>{if(e.name!=='AbortError')failed()});
+  audio.src='audio/'+MED[type].file+'.mp3';
+  m.play();
+  update();
+}
 function medStart(){
+  if(MED[MS.type].file)return startTrack(MS.type);
   ST.med={type:MS.type,min:MS.min,total:MS.min*60000,t0:Date.now(),pi:-1,ph:-1,phEnd:0};
   beep(0,.01,.001);keepAwake(true);render();medT=setInterval(medTick,150);medTick();
 }
@@ -729,8 +778,10 @@ function medTick(){
 }
 function medStop(){
   const m=ST.med;clearInterval(medT);keepAwake(false);if(ST.tts)try{ST.tts.stop()}catch(e){}
-  if(m&&!m.done){const mins=Math.round((Date.now()-m.t0)/60000);if(mins>=1)addRec({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins})}
-  ST.med=null;render();
+  ST.med=null;
+  if(m?.audio){m.seconds=m.audio.currentTime;m.audio.pause();m.audio.removeAttribute('src');m.audio.load()}
+  if(m&&!m.done){const mins=m.audio?Math.floor(m.seconds/60):Math.round((Date.now()-m.t0)/60000);if(mins>=1)addRec({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins})}
+  render();
 }
 
 /* ---------- Router y eventos ---------- */
@@ -766,11 +817,32 @@ document.addEventListener('click',e=>{
     case 'close':ST.run=null;renderRun();render();break;
     case 'exit':
       if(run.i===run.steps.length-1&&run.done){ST.run=null;renderRun();render();break}
-      $('#run .ract').innerHTML='<span>¿Salir sin guardar esta sesión?</span><button data-a="exitYes">Salir</button><button class="prim" data-a="exitNo">Seguir entrenando</button>';break;
-    case 'exitYes':ST.run=null;keepAwake(false);renderRun();render();break;
-    case 'exitNo':renderRun();break;
-    case 'snd':ST.sound=!ST.sound;try{localStorage.setItem('f15-sound',ST.sound?'1':'0')}catch(x){}renderRun();break;
+      {
+        const dialog=document.createElement('dialog');
+        dialog.innerHTML='<form method="dialog"><h3>¿Salir sin guardar esta sesión?</h3><div class="seg"><button value="stay">Seguir entrenando</button><button class="prim" value="exit">Salir sin guardar</button></div></form>';
+        const started=Date.now(),paused=run.paused;
+        run.paused=true;
+        dialog.onclose=()=>{
+          dialog.remove();
+          if(R()!==run)return;
+          if(dialog.returnValue==='exit'){
+            ST.run=null;keepAwake(false);renderRun();render();
+          }else{
+            if(!paused)run.endAt+=Date.now()-started;
+            run.paused=paused;
+          }
+        };
+        document.body.append(dialog);
+        dialog.showModal();
+        break;
+      }
+    case 'snd':ST.sound=!ST.sound;try{localStorage.setItem('f15-sound',ST.sound?'1':'0')}catch(x){}if(ST.sound)beep(880,.25,.2);renderRun();break;
     case 'medGo':{const v=$('#voice');ST.voice=!!(v&&v.checked);medStart();break}
+    case 'toggleAudio':{
+      const m=ST.med;
+      if(m.audio.paused)m.play();else m.audio.pause();
+      break;
+    }
     case 'medStop':medStop();break;
     case 'medBack':ST.med=null;render();break;
     case 'copyData':navigator.clipboard.writeText(exportData()).then(()=>toast('Datos copiados. Pégalos en un archivo o en la otra versión de la app.')).catch(()=>{const t=$('#imp');if(t){t.closest('details').open=true;t.value=exportData();t.select()}toast('Copia el texto seleccionado.')});break;
