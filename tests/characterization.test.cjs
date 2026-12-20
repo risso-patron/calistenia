@@ -99,3 +99,28 @@ test('guided and instrumental sessions survive export and restore',()=>{
   restored.imp(JSON.parse(c.run('exportData()')));
   assert.deepEqual(restored.records(),sessions);
 });
+
+test('Ren awards each rank exactly at its threshold and stops at Leyenda',()=>{
+  const {run}=context();
+  const ranks=['Aprendiz','Discípulo','Guerrero','Samurái','Maestro','Sensei','Leyenda'];
+  [0,5,15,30,60,100,200].forEach((n,i)=>{
+    assert.equal(run(`dojoRank(${n}).rank.name`),ranks[i]);
+    if(!i)return;
+    assert.equal(run(`dojoRank(${n-1}).rank.name`),ranks[i-1]);
+    assert.equal(run(`dojoRank(${n-1}).remaining`),1);
+    assert.match(run(`renFinish(${n},'no')`),new RegExp(ranks[i]));
+  });
+  assert.equal(run('dojoRank(250).remaining'),0);
+  assert.equal(run('dojoRank(250).rank.name'),'Leyenda');
+});
+test('Ren uses existing workouts alone and does not change records or exercise levels',()=>{
+  const c=context();
+  const workouts=Array.from({length:5},(_,i)=>train('s'+i,i+1));
+  c.imp([...workouts,adj(),med()]);
+  const before=c.run('exportData()');
+  assert.equal(c.run('dojoRank().rank.name'),'Discípulo');
+  assert.equal(c.run('dojoRank().remaining'),10);
+  assert.equal(c.run('exportData()'),before);
+  assert.match(c.run("renFinish(5,'dolor')"),/cuidarte/);
+  assert.match(c.run("renGreeting(trains(),'2026-12-19','A')"),/Ya entrenaste/);
+});
