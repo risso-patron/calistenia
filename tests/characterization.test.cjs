@@ -138,3 +138,15 @@ test('Ren prioritizes care even on rank days and resets on the next date',()=>{
   assert.equal(c.run("renResult(5,'no')"),'proud');
   assert.equal(c.run("renResult(6,'no')"),'calm');
 });
+test('belts use existing rank thresholds and do not replace wrist feedback',()=>{
+  const {run}=context();
+  [0,5,15,30,60,100,200].forEach((count,i)=>{
+    const name=['blanco','amarillo','verde','azul','violeta','rojo','dorado'][i];
+    assert.equal(run(`dojoRank(${count}).rank.belt`),name);
+    if(count){
+      assert.notEqual(run(`dojoRank(${count-1}).rank.belt`),name);
+      assert.match(run(`renFinish(${count},'no')`),new RegExp(name));
+      assert.doesNotMatch(run(`renFinish(${count},'dolor')`),/cinturón/);
+    }
+  });
+});

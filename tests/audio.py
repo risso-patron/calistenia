@@ -178,4 +178,24 @@ with sync_playwright() as pw:
     }''')
     p.reload()
     check_mood('.welcome','focus',0,0)
+    assert p.locator('.dawn').get_attribute('src')=='assets/aki.webp'
+    assert p.locator('.belt-label').inner_text()=='Cinturón blanco'
+    p.evaluate('''() => {
+        const data=records();
+        const session=data.find(r=>r.kind==='train');
+        for(let i=0;i<4;i++)data.push({...session,id:'s'+(session.ts+100+i),ts:session.ts+100+i});
+        localStorage.setItem('f15-recs',JSON.stringify(data));
+    }''')
+    p.reload()
+    assert p.locator('.belt-label').inner_text()=='Cinturón amarillo'
+    p.click('nav a[href="#ejercicios"]')
+    p.click('button[data-pupil=kai]')
+    assert p.locator('.obi').first.evaluate("el=>getComputedStyle(el).fill")=='rgb(255, 224, 58)'
+    p.click('nav a[href="#hoy"]')
+    p.locator('.dawn').evaluate('img => img.decode()')
+    assert p.locator('.dawn').get_attribute('src')=='assets/kai.webp'
+    p.click('nav a[href="#progreso"]')
+    assert p.locator('.rank-summary .belt-label').inner_text()=='Cinturón amarillo'
+    assert p.locator('.ranks li.earned').count()==2
+    assert ev('records().length===6')
     br.close()
