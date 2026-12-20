@@ -29,15 +29,22 @@ header.top .wrap{display:flex;align-items:center;gap:16px;min-height:60px}
 .brand b{color:var(--hot)}
 nav{display:flex;gap:4px}
 nav a{color:var(--ink);text-decoration:none;font-weight:600;padding:10px 14px;border-radius:10px;min-height:44px;display:flex;align-items:center}
-nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
+nav a{gap:7px}
+nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav a[aria-current=page]{background:#322234;color:#ff946e}
+nav a[href="#meditar"][aria-current=page]{background:#302944;color:#e1d2ff}
 #sync{font-size:13px;color:var(--mut)}
-@media(max-width:720px){nav{position:fixed;bottom:0;left:0;right:0;background:var(--bg);border-top:1px solid var(--line);justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}nav a{flex:1;justify-content:center;font-size:14px;padding:8px 4px}#sync{display:none}}
+@media(min-width:721px) and (max-width:950px){#sync{display:none}nav a{padding-inline:8px}}
+@media(max-width:720px){body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}nav{position:fixed;bottom:0;left:0;right:0;background:var(--bg);border-top:1px solid var(--line);justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}nav a{flex:1;flex-direction:column;gap:3px;justify-content:center;font-size:clamp(12px,3.4vw,14px);padding:6px 0}#sync{display:none}}
 </style>
 <header class="top"><div class="wrap">
 <div class="brand">Mi <b>Dojo</b></div>
 <span id="sync">Cargando…</span>
 <nav aria-label="Secciones">
-<a href="#hoy">Hoy</a><a href="#ejercicios">Ejercicios</a><a href="#progreso">Progreso</a><a href="#meditar">Meditar</a>
+<a href="#hoy"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4Q12 7 22 4M4 7h16M3 11h18M7 7L6 21M17 7l1 14M12 7v4"/></svg>Hoy</a>
+<a href="#ejercicios"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20M5 5v15M19 5v15M3 20h4M17 20h4M9 5v6M15 5v6M9 11a2 2 0 1 0 .01 0M15 11a2 2 0 1 0 .01 0"/></svg>Ejercicios</a>
+<a href="#progreso"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 20 10 5l5 9 3-5 5 11ZM7 11l3 2 2-3"/></svg>Progreso</a>
+<a href="#meditar"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20Q4 13 12 3Q20 13 12 20ZM8 10Q5 8 2 8Q2 19 12 20Q22 19 22 8Q19 8 16 10"/></svg>Meditar</a>
 </nav>
 </div></header>
 
@@ -49,8 +56,8 @@ nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
 .fig .mat{fill:var(--fk);opacity:.12}.fig .sh{fill:var(--fk);opacity:.16}
 .fig .bd{stroke:var(--fb);stroke-width:3}.fig .anc{fill:var(--fb)}
 .fig .bx{fill:var(--fk);fill-opacity:.08;stroke:var(--fk);stroke-opacity:.45;stroke-width:2}
-body:has(.hero){color-scheme:dark;--bg:#0b1021;--ink:#fff8eb;--card:#171e33;--line:#343c55;--mut:#c0c5d6;--acc:#dac5fd}
-body:has(.hero) nav a[aria-current=page]{background:#2b2030;color:#ff8259}
+body:has(.hero,.landscape){color-scheme:dark;--bg:#0b1021;--ink:#fff8eb;--card:#171e33;--line:#343c55;--mut:#c0c5d6;--acc:#dac5fd}
+
 .hero{background:#0b1021;color:#fff8eb}
 .hg{display:grid;grid-template-columns:40% 60%;align-items:center}
 .training{padding:36px 0;z-index:1}
@@ -128,21 +135,47 @@ section.blk{padding-block:28px}
 <div id="run" role="dialog" aria-modal="true" aria-label="Entrenamiento en curso"></div>
 
 <style>
-.tk{border-top:4px solid var(--ink);padding-top:14px;margin-bottom:30px}
+.landscape{position:relative;isolation:isolate;display:grid;align-items:end;min-height:clamp(240px,28vw,380px);padding-block:32px}
+.landscape img,.landscape::after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:69% center;z-index:-2}
+.landscape::after{content:"";z-index:-1;background:linear-gradient(90deg,#0b1021ed,transparent 70%),linear-gradient(transparent 45%,#0b1021)}
+.landscape .wrap{width:100%}
+.landscape h1{font:normal clamp(34px,5vw,60px)/1.1 Georgia,serif;letter-spacing:-.03em;text-wrap:balance}
+.landscape p{margin:0 0 8px;color:#ffcf98;font-size:14px;letter-spacing:.13em;text-transform:uppercase;font-weight:700}
+.landscape span{font:20px serif;border-right:1px solid #ffcf9888;padding-right:10px;margin-right:10px}
+section.library,section.journey{padding-top:8px}
+.library .jump{display:flex;align-items:center;gap:16px;justify-content:space-between;flex-wrap:wrap;margin-bottom:26px}
+.jump p{max-width:56ch;margin:0}
+.jump select{display:block;width:100%;margin-top:4px;min-height:46px;color:var(--ink);background:var(--card);border:1px solid #657087;border-radius:12px;padding:8px;font:inherit}
+.tk{scroll-margin-top:80px;border-top:1px solid var(--line);padding-top:18px;margin-bottom:36px}
+.tk h3::before{content:"";display:inline-block;background:#90dcb8;width:5px;height:18px;margin-right:10px;border-radius:4px}
+.tk header .mut,.lvl em{color:#a2e5c5}
+.tk .lvl.cur{border-color:#90dcb8;background:#142b30}
+.tk button:hover{border-color:#90dcb8}
+.journey .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.journey .st{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:18px;color:var(--mut)}
+.journey .n{color:var(--ink);margin-bottom:8px}
+.journey .st:last-child .n{color:var(--acc)}
+@media(max-width:720px){
+ .landscape{min-height:218px;padding-bottom:16px}
+ .landscape::after{background:linear-gradient(transparent 28%,#0b1021cb 70%,#0b1021)}
+ .journey .stats{grid-template-columns:1fr 1fr;gap:10px}
+ .journey .st{font-size:14px;padding:14px}
+ .jump label{width:100%}
+}
 .tk header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:8px}
 .tk h3{font-size:24px}
 .lvls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin:12px 0}
 .lvl{display:grid;grid-template-columns:minmax(90px,42%) minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border-radius:14px;padding:10px;border:2px solid transparent}
 .lvl.cur{border-color:var(--hot)}
 .lvl p{margin:4px 0 0;font-size:14px;color:var(--mut)}
-.lvl em{font-style:normal;font-weight:700;color:var(--hot);font-size:14px}
+.lvl em{font-style:normal;font-weight:700;font-size:14px}
 @media(max-width:600px){.lvl{grid-template-columns:minmax(0,1fr) auto}.lvl>.dual,.lvl>.fig{grid-column:1/-1;max-width:360px;margin:0 auto}.ex{grid-template-columns:minmax(0,1fr)}.ex>.dual{max-width:360px}}
 details{background:var(--card);border-radius:12px;padding:0 14px}
 summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 details ul{margin-top:0}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;max-width:420px}
 .cal i{aspect-ratio:1;border-radius:8px;background:var(--line);font-style:normal;font-size:12px;display:grid;place-items:center;color:var(--mut)}
-.cal i.on{background:var(--hot);color:var(--on)}.cal i.med{background:var(--acc);color:#fff}.cal i.both{background:linear-gradient(135deg,var(--hot) 50%,var(--acc) 50%);color:#fff}
+.cal i.on{background:var(--hot);color:var(--on)}.cal i.med{background:var(--acc);color:var(--bg)}.cal i.both{background:linear-gradient(135deg,var(--hot) 50%,var(--acc) 50%);color:var(--bg)}
 .tchips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .tchips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #ch{width:100%;height:240px;display:block}
@@ -731,25 +764,35 @@ function vHoy(){
 <section class="blk wrap"><p class="note small"><b>Muñecas.</b> El programa evita apoyar la palma con la muñeca doblada: las flexiones van sobre puños y el resto se hace con bandas, pierna y core. No sustituye la valoración de un fisioterapeuta; confirma con tu profesional qué apoyos tienes permitidos y para si algo duele.</p>
 <p class="small mut">Rotación: A → B → C → D. Cada ejercicio sube de nivel solo cuando completas el máximo de repeticiones en las 3 series dos sesiones seguidas.</p></section>`;
 }
+function landscape(image,kanji,section,title){
+  return `<header class="landscape"><img src="assets/${image}.webp" width="1620" height="540" alt="">
+<div class="wrap"><p><span aria-hidden="true" lang="ja">${kanji}</span>${section}</p><h1>${title}</h1></div></header>`;
+}
 function vLib(){
   const lv=levels();
-  return `<section class="blk wrap"><h2>Ejercicios y progresiones</h2><p class="mut" style="max-width:70ch">Cada bloque tiene una escalera de niveles. La app te sube sola; aquí puedes ver cada demostración y cambiar el nivel a mano si lo necesitas.</p>
-${ORDER.map(tr=>{const T=TR[tr];return `<article class="tk"><header><h3>${T.n}</h3><span class="mut">Nivel ${lv[tr]} de ${T.lv.length}</span></header>
+  return `${landscape('patio','稽古','Ejercicios','Patio de entrenamiento')}
+<section class="blk wrap library"><div class="jump">
+<p class="mut">Revisa la técnica y el nivel de cada ejercicio. Puedes cambiar de nivel aquí o dejar que la app lo ajuste según tu progreso.</p>
+<label>Ir a un grupo<select id="groupJump"><option value="">Elegir grupo</option>
+${ORDER.map(k=>`<option value="${k}">${TR[k].n}</option>`).join('')}
+<option value="mob">Movilidad y calentamiento</option></select></label></div>
+${ORDER.map(tr=>{const T=TR[tr];return `<article class="tk" tabindex="-1" id="group-${tr}"><header><h3>${T.n}</h3><span class="mut">Nivel ${lv[tr]} de ${T.lv.length}</span></header>
 <p class="small"><b>Muñecas:</b> ${T.wr}</p>
 <div class="lvls">${T.lv.map((L,i)=>`<div class="lvl${i+1===lv[tr]?' cur':''}">${demo(L.d,tr+':'+(i+1))}<div><b>${i+1}. ${L.n}</b><p>${tgt(L)}${L.note?' · '+L.note:''}</p></div>${i+1===lv[tr]?'<em>Actual</em>':`<button data-lv="${tr}:${i+1}">Usar</button>`}</div>`).join('')}</div>
 <details><summary>Técnica y errores comunes</summary><ul>${T.cue.map(c=>`<li>${c}</li>`).join('')}</ul><p><b>Evita</b></p><ul>${T.err.map(c=>`<li>${c}</li>`).join('')}</ul></details></article>`}).join('')}
-<article class="tk"><header><h3>Movilidad y calentamiento</h3></header><div class="lvls">${Object.entries(MOB).map(([k,m])=>`<div class="lvl" style="grid-template-columns:90px minmax(0,1fr)">${demo(m.d,'m:'+k)}<div><b>${m.n}</b><p>${m.c}</p></div></div>`).join('')}</div></article></section>`;
+<article class="tk" tabindex="-1" id="group-mob"><header><h3>Movilidad y calentamiento</h3></header><div class="lvls">${Object.entries(MOB).map(([k,m])=>`<div class="lvl" style="grid-template-columns:90px minmax(0,1fr)">${demo(m.d,'m:'+k)}<div><b>${m.n}</b><p>${m.c}</p></div></div>`).join('')}</div></article></section>`;
 }
 function vProg(){
   const lv=levels(),ds=daySet(),cal=lastDays(28),tr=trains();
   const medMin=ST.recs.filter(r=>r.kind==='med').reduce((a,r)=>a+(Number(r.mins)||0),0);
   const hist=ST.recs.filter(r=>r.kind==='train'||r.kind==='med').slice().sort((a,b)=>b.ts-a.ts).slice(0,10);
-  return `<section class="blk wrap"><h2>Tu progreso</h2><div class="stats">
+  return `${landscape('sendero','道','Progreso','Mi camino')}
+<section class="blk wrap journey" aria-label="Resumen de actividad"><div class="stats">
 <div class="st"><div class="n hot">${streak()}</div>días seguidos</div>
 <div class="st"><div class="n">${tr.length}</div>entrenos completados</div>
 <div class="st"><div class="n">${tr.reduce((a,r)=>a+(Number(r.mins)||0),0)}</div>minutos entrenando</div>
 <div class="st"><div class="n">${medMin}</div>minutos meditando</div></div></section>
-<section class="blk wrap two"><div><h2>Últimos 28 días</h2><div class="cal">${cal.map(d=>{const x=ds[d]||{};return `<i class="${x.train&&x.med?'both':x.train?'on':x.med?'med':''}" title="${d}">${Number(d.slice(8))}</i>`}).join('')}</div><p class="small mut">Naranja: entreno · Azul: meditación</p></div>
+<section class="blk wrap two"><div><h2>Últimos 28 días</h2><div class="cal">${cal.map(d=>{const x=ds[d]||{};return `<i class="${x.train&&x.med?'both':x.train?'on':x.med?'med':''}" title="${d}">${Number(d.slice(8))}</i>`}).join('')}</div><p class="small mut">Naranja: entreno · Lavanda: meditación</p></div>
 <div><h2>Niveles</h2>${ORDER.map(k=>`<div class="lvrow"><span>${TR[k].n}</span><div class="tr"><i style="width:${lv[k]/TR[k].lv.length*100}%"></i></div><span class="small">${lv[k]}/${TR[k].lv.length}</span></div>`).join('')}</div></section>
 <section class="blk wrap"><h2>Volumen por sesión</h2><div class="tchips">${ORDER.map(k=>`<button data-tr="${k}" aria-pressed="${k===ST.track}">${TR[k].n}</button>`).join('')}</div><svg id="ch" role="img" aria-label="Gráfica de volumen"></svg><p class="small mut">Suma de repeticiones (o segundos) de las 3 series. La etiqueta N indica el nivel usado.</p></section>
 <section class="blk wrap"><h2>Copia de seguridad</h2><p class="mut" style="max-width:70ch">Copia tus datos para llevarlos a otro navegador o a la versión de la app en tu propio dominio.</p>
@@ -896,6 +939,13 @@ function render(){
   const ch=$('#ch');if(ch){chRO.disconnect();chRO.observe(ch);drawChart()}
 }
 addEventListener('hashchange',()=>{if(ST.med&&view()!=='meditar')medStop();render();scrollTo(0,0)});
+document.addEventListener('change',e=>{
+  if(e.target.id!=='groupJump'||!e.target.value)return;
+  const group=document.getElementById('group-'+e.target.value);
+  group.focus({preventScroll:true});
+  group.scrollIntoView({block:'start'});
+  e.target.value='';
+});
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,[data-go]');if(!b)return;const a=b.dataset.a,run=R();
   if(b.dataset.go){location.hash=b.dataset.go;return}
