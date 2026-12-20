@@ -78,6 +78,11 @@ section.blk{padding-block:28px}
 .medcard{background:var(--ink);color:var(--bg);border-radius:20px;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
 .medcard button{background:var(--bg);color:var(--ink);border:0}
 </style>
+<aside id="storageNotice" class="wrap" hidden aria-label="Estado del historial">
+  <p id="storageMessage" role="alert" style="color:var(--warn);font-weight:600"></p>
+  <p><button data-a="showMemory">Ver copia de la sesión actual</button> <button id="showOriginal" data-a="showOriginal" hidden>Ver copia original</button> <button id="retryStorage" data-a="retryStorage" hidden>Reintentar guardado</button></p>
+  <textarea id="storageCopy" hidden readonly aria-label="Copia de recuperación; selecciona y copia el texto" rows="5" style="width:100%"></textarea>
+</aside>
 <main id="main"></main>
 
 <style>
@@ -358,12 +363,96 @@ const tgt=L=>`${L.t[0]}–${L.t[1]} ${L.u==='s'?'s':'repeticiones'}${L.s?' por l
 /* ---------- Estado y guardado ---------- */
 const ST={recs:[],run:null,over:null,track:'push',sound:true,med:null,tts:null,voice:false};
 let DB=null;
-try{ST.recs=JSON.parse(localStorage.getItem('f15-recs')||'[]');ST.sound=localStorage.getItem('f15-sound')!=='0'}catch(e){}
-const saveLocal=()=>{try{localStorage.setItem('f15-recs',JSON.stringify(ST.recs))}catch(e){}};
-const sync=t=>{$('#sync').textContent=t};
+const HISTORY_KEY='f15-recs';
+const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const validLevel=(k,v)=>own(DEF,k)&&Number.isInteger(v)&&v>=1&&v<=TR[k].lv.length;
+const validLevels=v=>isObject(v)&&Object.keys(v).every(k=>validLevel(k,v[k]));
+function validRecord(r){
+  if(!isObject(r)||typeof r.id!=='string'||! /^[sma]\d+$/.test(r.id)||
+    !['train','med','adj'].includes(r.kind)||r.id[0]!==({train:'s',med:'m',adj:'a'}[r.kind])||
+    !Number.isSafeInteger(r.ts)||r.ts<0||typeof r.date!=='string'||! /^\d{4}-\d{2}-\d{2}$/.test(r.date))return false;
+  const day=Date.parse(r.date+'T00:00:00Z');
+  if(!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==r.date)return false;
+  if(own(r,'levels')&&!validLevels(r.levels))return false;
+  if(r.kind==='adj')return validLevels(r.levels);
+  if(!Number.isSafeInteger(r.mins)||r.mins<1)return false;
+  if(r.kind==='med')return ['box','calm','scan'].includes(r.type);
+  return ['A','B','C','D'].includes(r.day)&&['no','leve','dolor'].includes(r.pain)&&
+    Array.isArray(r.ex)&&r.ex.every(e=>isObject(e)&&validLevel(e.tr,e.lv)&&Array.isArray(e.sets)&&
+      e.sets.every(n=>Number.isFinite(n)&&n>=0));
+}
+function cleanHistory(list){
+  const records=[],ids=new Set();let rejected=0;
+  for(const r of list){
+    if(!validRecord(r)||ids.has(r.id)){rejected++;continue}
+    ids.add(r.id);records.push(r);
+  }
+  return {records,rejected};
+}
+let storageIssue='',lastRaw=null,recoveryRaw=null;
+const storageMessages={
+  read:'No se pudo leer el historial. No se sobrescribirá. Copia los datos de esta sesión antes de recargar.',
+  corrupt:'El historial original contiene datos no válidos o duplicados. Se muestran los registros válidos sin sobrescribir el original. Guarda ambas copias antes de recargar.',
+  changed:'El historial cambió en otra pestaña. Se ha detenido el guardado para no sobrescribirlo. Copia los datos de esta sesión y, si está disponible, el original antes de recargar.',
+  write:'No se pudo guardar el historial en el dispositivo. Los datos están en memoria; copia tus datos antes de cerrar o reintenta el guardado.'
+};
+function updateStorageNotice(){
+  const notice=$('#storageNotice');
+  if(!notice)return;
+  notice.hidden=!storageIssue;
+  $('#storageMessage').textContent=storageMessages[storageIssue]||'';
+  $('#showOriginal').hidden=recoveryRaw===null;
+  $('#retryStorage').hidden=storageIssue!=='write';
+}
+function warnBeforeUnload(e){e.preventDefault();e.returnValue=''}
+function setStorageIssue(issue){
+  storageIssue=issue;updateStorageNotice();
+  if(typeof window!=='undefined'){
+    if(issue)window.addEventListener('beforeunload',warnBeforeUnload);
+    else window.removeEventListener('beforeunload',warnBeforeUnload);
+  }
+}
+function loadLocal(){
+  let raw;
+  try{raw=localStorage.getItem(HISTORY_KEY)}catch(e){setStorageIssue('read');return}
+  lastRaw=raw;
+  if(raw===null)return;
+  try{
+    const parsed=JSON.parse(raw);
+    if(!Array.isArray(parsed))throw Error('Invalid history');
+    const clean=cleanHistory(parsed);ST.recs=clean.records;
+    if(!clean.rejected)return;
+  }catch(e){}
+  recoveryRaw=raw;setStorageIssue('corrupt');
+}
+const sync=t=>{const el=$('#sync');if(el)el.textContent=storageIssue?'Historial sin guardar en este dispositivo':t};
+function saveLocal(){
+  if(storageIssue&&storageIssue!=='write')return false;
+  let current;
+  try{current=localStorage.getItem(HISTORY_KEY)}catch(e){setStorageIssue('read');sync('');return false}
+  if(current!==lastRaw){recoveryRaw=current;setStorageIssue('changed');sync('');return false}
+  try{
+    const raw=JSON.stringify(ST.recs);
+    localStorage.setItem(HISTORY_KEY,raw);lastRaw=raw;
+    recoveryRaw=null;setStorageIssue('');sync('Guardado en este dispositivo');return true;
+  }catch(e){setStorageIssue('write');sync('');return false}
+}
+loadLocal();
+try{ST.sound=localStorage.getItem('f15-sound')!=='0'}catch(e){}
+function sendRemote(r){
+  if(DB)Promise.resolve().then(()=>DB.db.doc(DB.col+'/'+r.id).set(r)).catch(()=>sync('Sin conexión: guardado en este dispositivo'));
+}
 function addRec(r){
-  ST.recs.push(r);saveLocal();
-  if(DB)DB.db.doc(DB.col+'/'+r.id).set(r).catch(()=>sync('Sin conexión: guardado en este dispositivo'));
+  if(!validRecord(r)){toast('No se pudo registrar la sesión: datos no válidos.');return false}
+  // Millisecond IDs can collide during a rapid sequence of local actions.
+  if(ST.recs.some(x=>x.id===r.id)){
+    const prefix=r.id[0];let n=BigInt(r.id.slice(1));
+    do{n++;r={...r,id:prefix+n.toString()}}while(ST.recs.some(x=>x.id===r.id));
+  }
+  ST.recs.push(r);const saved=saveLocal();
+  if(saved)sendRemote(r);
+  return saved;
 }
 async function initDB(){
   try{
@@ -374,11 +463,16 @@ async function initDB(){
     const col='data/users/'+uid;
     const snap=await Promise.race([db.collection(col).get(),new Promise((_,r)=>setTimeout(()=>r('t'),10000))]);
     DB={db,col};
-    const have=new Set(ST.recs.map(r=>r.id)),remoteIds=new Set();
-    snap.docs.forEach(d=>{const r=d.data();if(r&&r.id){remoteIds.add(r.id);if(!have.has(r.id))ST.recs.push(JSON.parse(JSON.stringify(r)))}});
-    if(!(snap.metadata&&snap.metadata.fromCache))ST.recs.filter(r=>!remoteIds.has(r.id)).forEach(r=>db.doc(col+'/'+r.id).set(r).catch(()=>{}));
-    ST.recs.sort((a,b)=>a.ts-b.ts);saveLocal();sync('Sincronizado en tu cuenta');render();
-  }catch(e){sync('Guardado en este dispositivo')}
+    const have=new Set(ST.recs.map(r=>r.id)),remoteIds=new Set();let invalidRemote=0;
+    snap.docs.forEach(d=>{const r=d.data();if(r&&typeof r.id==='string')remoteIds.add(r.id);if(!validRecord(r)){invalidRemote++;return}if(!have.has(r.id)){ST.recs.push(JSON.parse(JSON.stringify(r)));have.add(r.id)}});
+    ST.recs.sort((a,b)=>a.ts-b.ts);
+    if(saveLocal()&&!(snap.metadata&&snap.metadata.fromCache)){
+      const pending=ST.recs.filter(r=>!remoteIds.has(r.id));
+      await Promise.all(pending.map(r=>db.doc(col+'/'+r.id).set(r)));
+      sync(invalidRemote?'Sincronización parcial: registros remotos no válidos':'Sincronizado en tu cuenta');
+    }
+    render();
+  }catch(e){sync('Guardado en este dispositivo');render()}
 }
 function levels(){
   const lv={...DEF},rs=ST.recs.filter(r=>r.levels).sort((a,b)=>a.ts-b.ts);
@@ -430,11 +524,22 @@ function toast(t){let el=document.getElementById('toast');if(!el){el=document.cr
 function exportData(){return JSON.stringify({app:'fuerza15',v:1,recs:ST.recs})}
 function importData(txt){
   let d;try{d=JSON.parse(txt)}catch(e){return 'El texto no es una copia válida.'}
-  const list=Array.isArray(d)?d:d&&d.recs;if(!Array.isArray(list))return 'No encontré sesiones en ese texto.';
-  const ok=list.filter(r=>r&&typeof r.id==='string'&&/^[sma]\d+$/.test(r.id)&&['train','med','adj'].includes(r.kind)&&typeof r.ts==='number');
-  const have=new Set(ST.recs.map(r=>r.id));let n=0;
-  ok.forEach(r=>{if(!have.has(r.id)){const c=JSON.parse(JSON.stringify(r));ST.recs.push(c);have.add(c.id);n++;if(DB)DB.db.doc(DB.col+'/'+c.id).set(c).catch(()=>{})}});
-  ST.recs.sort((a,b)=>a.ts-b.ts);saveLocal();render();return `Importadas ${n} sesiones nuevas.`;
+  if(!Array.isArray(d)&&(!isObject(d)||(own(d,'app')&&d.app!=='fuerza15')||(own(d,'v')&&d.v!==1)))return 'La copia no corresponde a una versión compatible de Fuerza 15.';
+  const list=Array.isArray(d)?d:d.recs;if(!Array.isArray(list))return 'No encontré sesiones en ese texto.';
+  const have=new Set(ST.recs.map(r=>r.id)),added=[];let invalid=0,duplicates=0;
+  for(const r of list){
+    if(!validRecord(r)){invalid++;continue}
+    if(have.has(r.id)){duplicates++;continue}
+    const c=JSON.parse(JSON.stringify(r));ST.recs.push(c);have.add(c.id);added.push(c);
+  }
+  if(added.length)ST.recs.sort((a,b)=>a.ts-b.ts);
+  const saved=added.length||storageIssue==='write'?saveLocal():!storageIssue;
+  if(saved)added.forEach(sendRemote);
+  render();
+  let msg=saved?`Importadas ${added.length} sesiones nuevas.`:`Añadidas ${added.length} sesiones en memoria; no guardadas en el dispositivo.`;
+  if(invalid)msg+=` ${invalid} registros no válidos omitidos.`;
+  if(duplicates)msg+=` ${duplicates} duplicados omitidos.`;
+  return msg;
 }
 
 /* ---------- Pantalla de entreno ---------- */
@@ -486,7 +591,7 @@ function renderRun(){
     body+=`<p class="wn"><b>Muñecas:</b> ${T.wr}</p>`;
   }else{
     if(run.done){
-      body=`<h2>¡Sesión guardada!</h2><p class="tgt">${run.done.mins} min · Día ${run.day}</p>${run.done.msgs.map(m=>`<p class="msg">${esc(m)}</p>`).join('')}`;
+      body=`<h2>${storageIssue?'Sesión completada; sin guardar en el dispositivo':'¡Sesión guardada!'}</h2><p class="tgt">${run.done.mins} min · Día ${run.day}</p>${run.done.msgs.map(m=>`<p class="msg">${esc(m)}</p>`).join('')}`;
       act=`<button class="prim" data-a="close">Cerrar</button>`;
     }else{
       const rows=Object.entries(run.log).map(([tr,sets])=>{const L=TR[tr].lv[levels()[tr]-1];return `<div><span>${L.n}</span><b>${sets.filter(v=>v!=null).join(' · ')} ${L.u==='s'?'s':'reps'}</b></div>`}).join('');
@@ -598,7 +703,7 @@ scan:{n:'Escaneo corporal',ph:[['Inhala',4,'in'],['Exhala',6,'out']],pr:['Cierra
 const MS={type:'calm',min:5};
 function vMed(){
   const m=ST.med;
-  if(m&&m.done)return `<section class="blk wrap"><div class="medstage"><h2>Sesión completada</h2><p class="pr">${m.min} minutos de ${MED[m.type].n.toLowerCase()}. Guardado en tu progreso.</p><button data-a="medBack">Volver</button></div></section>`;
+  if(m&&m.done)return `<section class="blk wrap"><div class="medstage"><h2>Sesión completada</h2><p class="pr">${m.min} minutos de ${MED[m.type].n.toLowerCase()}. ${storageIssue?'Sin guardar en el dispositivo. Copia tus datos antes de cerrar.':'Guardado en tu progreso.'}</p><button data-a="medBack">Volver</button></div></section>`;
   if(m)return `<section class="blk wrap"><div class="medstage"><div class="orb" id="orb"><span id="phs">Prepárate</span></div><p id="tot" class="small">${fmt(m.total/1000)}</p><p class="pr" id="pr">${MED[m.type].pr[0]}</p><button data-a="medStop">Terminar</button></div></section>`;
   return `<section class="blk wrap two"><div><h2>Meditar</h2><p class="mut">Elige una técnica y la duración. Sigue el círculo: crece al inhalar y se encoge al exhalar.</p>
 <p><b>Técnica</b></p><div class="seg">${Object.entries(MED).map(([k,v])=>`<button data-mt="${k}" aria-pressed="${MS.type===k}">${v.n}</button>`).join('')}</div>
@@ -670,6 +775,10 @@ document.addEventListener('click',e=>{
     case 'medBack':ST.med=null;render();break;
     case 'copyData':navigator.clipboard.writeText(exportData()).then(()=>toast('Datos copiados. Pégalos en un archivo o en la otra versión de la app.')).catch(()=>{const t=$('#imp');if(t){t.closest('details').open=true;t.value=exportData();t.select()}toast('Copia el texto seleccionado.')});break;
     case 'impData':toast(importData($('#imp').value));break;
+    case 'showMemory':case 'showOriginal':{
+      const t=$('#storageCopy');t.value=a==='showOriginal'?recoveryRaw:exportData();t.hidden=false;t.focus();t.select();break;
+    }
+    case 'retryStorage':if(saveLocal()){toast('Historial guardado en este dispositivo');render()}break;
   }
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='reps'){e.preventDefault();const b=document.querySelector('[data-a=save]');if(b)b.click()}});
