@@ -279,7 +279,45 @@ body:has(dialog[open]) .ambient *,body:has(dialog[open]) .ambient *::before{anim
 .belt-label svg{width:40px;flex:none;fill:var(--belt);stroke:#16172a;stroke-width:1.4}
 .ranks li .belt-label{display:grid;gap:4px;justify-items:center;font-size:12px;color:inherit}
 .ranks li:not(.earned) .belt-label svg{opacity:.65}
+.ranks [data-ritual]{margin-top:10px;padding:0 7px;color:#ffcb94;font-size:14px}
 .ranks li small{margin-block:4px 10px}
+dialog.promotion{width:min(520px,94vw);max-width:94vw;max-height:92svh;padding:0;background:#101629;color:#fff8eb;border:1px solid #82684c;overflow:auto;text-align:center}
+dialog.promotion::backdrop{background:#060716d9}
+.investiture{display:grid;justify-items:center;padding:18px 12px 8px;gap:3px;background:linear-gradient(#090e22a3,#101629ad 52%,#101629),var(--vista) center/cover}
+.insignia{display:grid;place-items:center;width:62px;height:62px;margin:3px 0 12px;background:#16152cc9;box-shadow:0 0 26px #ffd79044;transform:rotate(-8deg);border:4px double var(--award);border-radius:16px;color:var(--award);font:36px serif}
+.investiture small{letter-spacing:.09em;text-transform:uppercase;font-size:12px;font-weight:700}
+.investiture h2{font:normal clamp(32px,7vw,46px)/1.15 Georgia,serif;text-shadow:0 2px 9px #090c22}
+.sash{width:min(220px,65vw);display:block;filter:drop-shadow(0 5px 6px #090d1c)}
+.sash g{transform-origin:center;transform-box:fill-box}
+.sash .ends{transform-origin:top center}
+.investiture strong{font-size:18px;color:var(--award);text-shadow:0 1px 3px #050717}
+.honours{padding:8px 18px 0;text-align:left}
+.honours .ren{display:flex;gap:12px;padding:12px 14px;font-size:15px}
+.honours .ren .portrait{width:60px;height:60px}
+.honours ul{padding:0;margin:12px 0 0;list-style:none}
+.honours li{display:grid;grid-template-columns:6em 1fr;gap:8px;padding:6px 2px;font-size:15px;border-bottom:1px solid #303851}
+.honours li b{color:#ffce9c}
+.promotion form{position:sticky;bottom:0;background:#101629;padding:12px 18px 16px}
+.promotion form button{width:100%;min-height:48px}
+@media(max-width:390px),(max-height:700px){
+ .honours{padding:6px 10px 0}
+ .honours .ren{padding:9px;font-size:14px}
+ .honours .ren .portrait{width:44px;height:44px}
+ .insignia{width:46px;height:46px;font-size:26px;margin-bottom:6px}
+ .investiture{padding-top:10px}
+ .sash{width:156px}
+ .honours li{font-size:14px;padding-block:4px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .promotion.animate .wrap-belt{animation:tieBand .7s ease-out both}
+ .promotion.animate .ends{animation:tieEnds .55s .55s ease-out both}
+ .promotion.animate .knot{animation:tieKnot .42s .9s ease-out both}
+ .promotion.animate .insignia{animation:rankStamp .5s 1.25s ease-out both}
+}
+@keyframes tieBand{from{clip-path:inset(0 50%)}to{clip-path:inset(0)}}
+@keyframes tieEnds{from{transform:scaleY(0)}70%{transform:scaleY(1.06)}to{transform:scaleY(1)}}
+@keyframes tieKnot{from{opacity:0;transform:scale(1.4)}to{opacity:1;transform:scale(1)}}
+@keyframes rankStamp{from{opacity:0;transform:rotate(4deg) scale(1.45)}80%{transform:rotate(-8deg) scale(.94)}to{opacity:1;transform:rotate(-8deg) scale(1)}}
 .ranks details{margin-top:8px}
 .ranks summary::after{content:'+';margin-left:auto;font-size:22px}
 .ranks details[open] summary::after{content:'−'}
@@ -1094,6 +1132,29 @@ function dojoRank(count=trains().length){
   const rank=RANKS[index],next=RANKS[index+1];
   return {rank,next,count,remaining:next?next.min-count:0};
 }
+// El ascenso se deriva del historial. Repetir la ceremonia no entrega premios ni guarda sesiones.
+function promotionAt(count){
+  const level=RANKS.findIndex(r=>r.min===count);
+  if(level<=0)return null;
+  const rank=RANKS[level],place=PLACES[level];
+  const gear=Object.entries(CLOSET).flatMap(([slot,items])=>items
+    .filter(item=>item.level===level)
+    .map(item=>(slot==='gi'?'Uniforme ':'Accesorios ')+item.name));
+  return {rank,place,gear};
+}
+function earnedPromotion(before,after,pain,issue){
+  return after===before+1&&pain==='no'&&!issue?promotionAt(after):null;
+}
+function promotionWords(rank){
+  return {
+    'Discípulo':'Has completado cinco sesiones. Hoy te entrego tu primer cinturón de color.',
+    'Guerrero':'Has aprendido a volver incluso después de una pausa. Lleva el verde con orgullo.',
+    'Samurái':'Treinta sesiones, una a la vez. Que este azul te recuerde la calma con la que quieres moverte.',
+    'Maestro':'El violeta guarda sesenta sesiones en el dojo. Sigue mirando cada movimiento con curiosidad.',
+    'Sensei':'Cien entrenamientos. Hoy te entrego el rojo. ¿Qué le dirías a quien acaba de entrar al dojo?',
+    'Leyenda':'Doscientas sesiones te trajeron hasta el Fuji. Tómate un instante para mirar el camino que recorriste.'
+  }[rank.name];
+}
 function beltLabel(rank){
   return `<span class="belt-label" style="--belt:${rank.color}"><svg viewBox="0 0 60 28" aria-hidden="true">
     <path d="M2 3Q30 7 58 3V14Q30 18 2 14Z"/>
@@ -1329,7 +1390,51 @@ function tick(){
   if(run.rem<=0){beep(990,.35);if(s.k==='set')logVal(s,Lof(s).t[1]);next()}
 }
 tickT=setInterval(tick,200);
+function showPromotion(award,replay=false){
+  if(!award||$('dialog.promotion'))return;
+  const {rank,place,gear}=award;
+  const dialog=document.createElement('dialog');
+  dialog.className='promotion'+(ambientOn?' animate':'');
+  dialog.setAttribute('aria-labelledby','promotion-title');
+  dialog.style.setProperty('--award',rank.color);
+  dialog.style.setProperty('--vista',`url("assets/${place.id}.webp")`);
+  dialog.innerHTML=`<div class="investiture">
+    <div class="insignia" aria-hidden="true"><span lang="ja">${rank.seal}</span></div>
+    <small>${rank.min} entrenamientos · Ascenso a</small>
+    <h2 id="promotion-title">${rank.name}</h2>
+    <svg class="sash" viewBox="0 0 240 88" aria-hidden="true" stroke="#161428" stroke-width="2" stroke-linejoin="round" fill="var(--award)">
+      <g class="wrap-belt">
+        <path d="M7 9Q120 32 233 9L230 34Q120 57 10 34Z"/>
+        <path d="M10 15Q120 37 230 15M12 29Q120 51 228 29" fill="none" stroke="#251633" opacity=".3"/>
+        <path d="M8 11Q120 34 232 11" fill="none" stroke="white" opacity=".55"/>
+      </g>
+      <g class="ends">
+        <path d="M114 31Q91 56 54 63L63 82Q104 72 125 45Z"/>
+        <path d="M132 30Q147 56 187 62L176 82Q136 71 114 43Z"/>
+        <path d="M70 60L78 78M161 55L151 71" fill="none" stroke="#352139" stroke-width="5"/>
+      </g>
+      <g class="knot"><path d="M102 19L132 16L140 43L108 50Z"/><path d="M107 21L130 19L137 41L129 43L124 25Z" fill="#fff" stroke="none" opacity=".36"/></g>
+    </svg>
+    <strong>Cinturón ${rank.belt}</strong>
+  </div>
+  <div class="honours">
+    ${renCard(promotionWords(rank),'proud')}
+    <ul><li><b>Escenario</b> ${place.name}</li><li><b>Vestuario</b> ${gear.join(' · ')}</li>
+    <li><b>Evolución</b> Silueta de ${rank.name}</li></ul>
+  </div>
+  <form method="dialog"><button autofocus class="prim">${replay?'Volver a Progreso':'Ver resumen'}</button></form>`;
+  const dismiss=()=>dialog.close();
+  dialog.onclose=()=>{
+    removeEventListener('hashchange',dismiss);
+    dialog.remove();
+    if(!replay)$('#run [data-a=close]')?.focus({preventScroll:true});
+  };
+  addEventListener('hashchange',dismiss);
+  document.body.append(dialog);
+  dialog.showModal();
+}
 function finishRun(){
+  if(!R()||R().done)return;
   const run=R(),prev=levels(),lv={...prev},msgs=[];
   const ex=Object.entries(run.log).map(([tr,sets])=>({tr,lv:prev[tr],sets:sets.filter(v=>v!=null)}));
   const old=trains().slice().sort((a,b)=>b.ts-a.ts);
@@ -1346,6 +1451,7 @@ function finishRun(){
   const mins=Math.max(1,Math.round((Date.now()-run.t0)/60000));
   const rewards=recordPractice({id:'s'+Date.now(),kind:'train',ts:Date.now(),date:todayS(),day:run.day,mins,ex,pain:run.pain,levels:lv});
   ST.over=null;run.done={mins,msgs,rewards,count:trains().length};renderRun();
+  showPromotion(earnedPromotion(old.length,run.done.count,run.pain,storageIssue));
 }
 
 /* ---------- Vistas ---------- */
@@ -1377,7 +1483,8 @@ function ranksPanel(training){
 ${next?`<progress aria-label="Entrenamientos para llegar a ${next.name}" value="${count}" max="${next.min}"></progress> <b>${count}/${next.min}</b>`:''}</div></div>
 <details><summary>Sellos y cinturones del dojo</summary>
 <p class="mut">Cada entrenamiento guardado cuenta, incluidos los días de movilidad. Descansar no te quita sellos. La meditación se registra aparte.</p>
-<ol>${RANKS.map(r=>`<li class="${r.min<=count?'earned':''}"><span aria-hidden="true" lang="ja">${r.seal}</span><b>${r.name}</b><small>${r.min<=count?'✓ Ganado':r.min+' entrenos'}</small>${beltLabel(r)}</li>`).join('')}</ol></details></section>`;
+<ol>${RANKS.map(r=>`<li class="${r.min<=count?'earned':''}"><span aria-hidden="true" lang="ja">${r.seal}</span><b>${r.name}</b><small>${r.min<=count?'✓ Ganado':r.min+' entrenos'}</small>${beltLabel(r)}
+${r.min>0&&r.min<=count?`<button data-ritual="${r.min}" aria-label="Ver ceremonia de ${r.name}" aria-haspopup="dialog">Ceremonia</button>`:''}</li>`).join('')}</ol></details></section>`;
 }
 function rewardList(rewards){
   return rewards?.length?`<ul class="rewards" aria-label="Misiones y logros">${rewards.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'';
@@ -1831,6 +1938,11 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,[data-go]');if(!b)return;const a=b.dataset.a,run=R();
+  if(b.dataset.ritual){
+    const count=Number(b.dataset.ritual);
+    if(count<=trains().length)showPromotion(promotionAt(count),true);
+    return;
+  }
   if(b.dataset.stop){previewPlace(b.dataset.stop);return}
   if(b.dataset.place){
     const chosen=activePlace(trains().length,b.dataset.place);
