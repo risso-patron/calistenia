@@ -4,40 +4,89 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
-function context(){
+const date='2026-12-19';
+const med=(id='m1',ts=1,mins=3)=>({id,kind:'med',ts,date,mins,type:'calm'});
+const train=(id='s2',ts=2)=>({id,kind:'train',ts,date,mins:15,day:'A',pain:'no',ex:[{tr:'push',lv:1,sets:[3,3,3]}],levels:{push:1}});
+const adj=(id='a3',ts=3)=>({id,kind:'adj',ts,date,levels:{push:2}});
+function context(o={}){
   const start=html.indexOf('const ST=');
   const end=html.indexOf('/* ---------- Sonido ---------- */',start);
   const a=html.indexOf('function exportData()');
   const b=html.indexOf('/* ---------- Pantalla de entreno ---------- */',a);
   assert.ok(start>=0&&end>start&&a>=0&&b>a);
-  const c=vm.createContext({localStorage:{getItem:()=>null,setItem:()=>{}},render:()=>{},DEF:{push:1},TR:{push:{lv:[{},{}]}}});
+  const state=o.state||{raw:o.raw??null,failRead:false,failWrite:false,writes:0};
+  const localStorage={
+    getItem:k=>{if(k==='f15-recs'&&state.failRead)throw Error('blocked');return k==='f15-recs'?state.raw:null},
+    setItem:(k,v)=>{if(k==='f15-recs'){if(state.failWrite)throw Error('quota');state.raw=v;state.writes++}}
+  };
+  const c=vm.createContext({localStorage,$:()=>null,render:()=>{},toast:()=>{},DEF:{push:1},TR:{push:{lv:[{},{}]}}});
   vm.runInContext(html.slice(start,end)+html.slice(a,b),c);
-  return code=>vm.runInContext(code,c);
+  const run=code=>vm.runInContext(code,c);
+  return {run,state,imp:v=>run('importData('+JSON.stringify(JSON.stringify(v))+')'),records:()=>JSON.parse(run('JSON.stringify(ST.recs)'))};
 }
 test('empty export preserves v1 envelope',()=>{
- const run=context();assert.deepEqual(JSON.parse(run('exportData()')),{app:'fuerza15',v:1,recs:[]});
+ const {run}=context();assert.deepEqual(JSON.parse(run('exportData()')),{app:'fuerza15',v:1,recs:[]});
 });
 test('ABCD cycle counts training only',()=>{
- const run=context();assert.equal(run('nextDay()'),'A');
- run("ST.recs.push({kind:'med'},{kind:'train'})");assert.equal(run('nextDay()'),'B');
+ const {run,imp}=context();assert.equal(run('nextDay()'),'A');imp([med(),train()]);assert.equal(run('nextDay()'),'B');
 });
 test('repeat import of same record is idempotent across calls',()=>{
- const run=context();const input=JSON.stringify([{id:'m1',kind:'med',ts:1,date:'2026-12-19',mins:3}]);
- run('importData('+JSON.stringify(input)+')');run('importData('+JSON.stringify(input)+')');
- assert.equal(run('ST.recs.length'),1);
+ const c=context();c.imp([med()]);c.imp([med()]);assert.equal(c.records().length,1);assert.equal(c.state.writes,1);
 });
 test('invalid JSON does not mutate history',()=>{
- const run=context();run("importData('invalid')");assert.equal(run('ST.recs.length'),0);
+ const c=context();c.run("importData('invalid')");assert.equal(c.records().length,0);assert.equal(c.state.writes,0);
 });
 test('duplicate IDs within a single import are ignored',()=>{
- const run=context();run("importData('[{\"id\":\"m1\",\"kind\":\"med\",\"ts\":1},{\"id\":\"m1\",\"kind\":\"med\",\"ts\":1}]')");assert.equal(run('ST.recs.length'),1);
+ const c=context();assert.match(c.imp([med(),med()]),/1 duplicados/);assert.equal(c.records().length,1);
 });
-test('mixed import preserves first record, existing history and distinct sessions',()=>{
- const run=context();
- const records=[{id:'m1',kind:'med',ts:2,mins:3},{id:'m1',kind:'med',ts:99,mins:9},{id:'s2',kind:'train',ts:1},{id:'a3',kind:'adj',ts:3}];
- const input=JSON.stringify({app:'fuerza15',v:1,recs:records});
- assert.equal(run('importData('+JSON.stringify(input)+')'),'Importadas 3 sesiones nuevas.');
- assert.deepEqual(JSON.parse(run('JSON.stringify(ST.recs.map(r=>[r.id,r.ts]))')),[['s2',1],['m1',2],['a3',3]]);
- assert.equal(run('importData('+JSON.stringify(input)+')'),'Importadas 0 sesiones nuevas.');
- assert.equal(run('ST.recs.length'),3);
+test('mixed import preserves first record, history and distinct sessions',()=>{
+ const c=context();const records=[med('m1',2),med('m1',99,9),train('s2',1),adj()];
+ assert.match(c.imp({app:'fuerza15',v:1,recs:records}),/^Importadas 3 sesiones nuevas/);
+ assert.deepEqual(c.records().map(r=>[r.id,r.ts]),[['s2',1],['m1',2],['a3',3]]);
+ assert.match(c.imp(records),/^Importadas 0 sesiones nuevas/);assert.equal(c.records().length,3);
+});
+test('valid history survives reload and export/import round trip',()=>{
+ const c=context();c.imp([train(),med(),adj()]);
+ const next=context({raw:c.state.raw});
+ assert.deepEqual(next.records(),c.records());
+ const dest=context();dest.imp(JSON.parse(next.run('exportData()')));assert.deepEqual(dest.records(),c.records());
+});
+test('invalid envelopes cannot mutate history',()=>{
+ const c=context();for(const v of [{app:'other',v:1,recs:[med()]},{app:'fuerza15',v:2,recs:[med()]},null,{}])c.imp(v);
+ assert.equal(c.records().length,0);assert.equal(c.state.writes,0);
+});
+test('malformed nested records and mismatched IDs are rejected',()=>{
+ const c=context();const bad=[null,{...med(),date:'2026-02-30'},{...med(),ts:1.5},{...med(),id:'s1'},{...med(),mins:-1},{...train(),ex:{}},{...train(),ex:[{tr:'push',lv:1,sets:'bad'}]},{...adj(),levels:{push:1.5}},{...train(),levels:{x:1}}];
+ assert.match(c.imp([...bad,med()]),/9 registros no válidos/);assert.deepEqual(c.records(),[med()]);
+});
+test('malformed local JSON is kept byte for byte and writes are blocked',()=>{
+ const raw='{bad json';const c=context({raw});assert.equal(c.run('storageIssue'),'corrupt');assert.match(c.imp([med()]),/no guardadas/);
+ assert.equal(c.state.raw,raw);assert.equal(c.state.writes,0);assert.equal(c.run('recoveryRaw'),raw);
+});
+test('mixed corrupt history preserves original and exposes only valid records',()=>{
+ const raw=JSON.stringify([med(),null,med('m1',99),train()]);
+ const c=context({raw});assert.equal(c.run('storageIssue'),'corrupt');assert.deepEqual(c.records(),[med(),train()]);
+ c.imp([adj()]);assert.equal(c.state.raw,raw);assert.equal(c.state.writes,0);
+});
+test('non-array stored history is protected',()=>{
+ const raw='{"recs":[]}';const c=context({raw});assert.equal(c.run('storageIssue'),'corrupt');c.imp([med()]);assert.equal(c.state.raw,raw);
+});
+test('storage read error blocks overwrite even if access returns later',()=>{
+ const state={raw:JSON.stringify([med()]),failRead:true,writes:0};const c=context({state});
+ state.failRead=false;c.imp([train()]);assert.equal(c.run('storageIssue'),'read');assert.equal(state.writes,0);
+});
+test('quota failure preserves existing data, reports unsaved memory and allows retry',()=>{
+ const raw=JSON.stringify([med()]);const state={raw,failWrite:true,writes:0};const c=context({state});
+ assert.match(c.imp([train()]),/no guardadas/);assert.equal(c.run('storageIssue'),'write');assert.equal(state.raw,raw);
+ assert.equal(c.records().length,2);state.failWrite=false;assert.equal(c.run('saveLocal()'),true);
+ assert.equal(c.run('storageIssue'),'');assert.deepEqual(JSON.parse(state.raw),c.records());
+});
+test('another tab change stops overwrite and keeps new and original copies',()=>{
+ const c=context({raw:JSON.stringify([med()])});const changed=JSON.stringify([med(),adj()]);
+ c.state.raw=changed;assert.match(c.imp([train()]),/no guardadas/);assert.equal(c.run('storageIssue'),'changed');
+ assert.equal(c.state.raw,changed);assert.equal(c.run('recoveryRaw'),changed);assert.equal(c.state.writes,0);
+});
+test('rapid local records with colliding IDs remain distinct',()=>{
+ const c=context();c.run('addRec('+JSON.stringify(med())+')');c.run('addRec('+JSON.stringify(med())+')');
+ assert.deepEqual(c.records().map(r=>r.id),['m1','m2']);
 });
