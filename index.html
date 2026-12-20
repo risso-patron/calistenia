@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mi Dojo</title>
-<meta name="claude:search" content="App de calistenia diaria de 15 minutos con rutinas guiadas, temporizador de series y descansos, y demostraciones animadas de cada ejercicio con una figura de palitos. Ajusta el nivel de cada ejercicio de forma automática, registra el progreso con gráficas y calendario, e incluye sesiones de meditación y respiración guiada. Usa variantes que mantienen la muñeca recta, con bandas elásticas y peso corporal.">
+<meta name="claude:search" content="App de calistenia diaria de 15 minutos con rutinas guiadas, temporizador de series y descansos, y demostraciones animadas de cada ejercicio con personajes de Mi Dojo. Ajusta el nivel de cada ejercicio de forma automática, registra el progreso con gráficas y calendario, e incluye sesiones de meditación y respiración guiada. Usa variantes que mantienen la muñeca recta, con bandas elásticas y peso corporal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -49,10 +49,11 @@ nav a[href="#meditar"][aria-current=page]{background:#302944;color:#e1d2ff}
 </div></header>
 
 <style>
-.fig{width:100%;height:auto;display:block;--fk:light-dark(#22262d,#f1ede6);--fs:#ff5b2e;--fp:light-dark(#2a63e8,#6f9dff);--fb:light-dark(#0b8058,#4fd1a0)}
-.fig line{stroke-linecap:round}
-.fig .fk{stroke:var(--fk)}.fig .fs{stroke:var(--fs)}.fig .fp{stroke:var(--fp)}
-.fig .far{opacity:.5}.fig .hd,.fig .hn{fill:var(--fk)}
+.fig{width:100%;height:auto;display:block;--fk:#cfdaef;--gi:#ff6b37;--shade:#b33121;--pants:#566fa6;--skin:#ffc28b;--fb:#ace845}
+body[data-pupil=aki] .fig{--gi:#43d9c8;--shade:#06746f;--pants:#7766a2;--skin:#ffd2a7}
+.fig .far{opacity:.68}
+.fig .piece{stroke:#100e25;stroke-width:.55;stroke-linejoin:round}
+.fig .bd{stroke-linecap:round}
 .fig .mat{fill:var(--fk);opacity:.12}.fig .sh{fill:var(--fk);opacity:.16}
 .fig .bd{stroke:var(--fb);stroke-width:3}.fig .anc{fill:var(--fb)}
 .fig .bx{fill:var(--fk);fill-opacity:.08;stroke:var(--fk);stroke-opacity:.45;stroke-width:2}
@@ -195,11 +196,39 @@ section.library,section.journey{padding-top:8px}
 .tk header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:8px}
 .tk h3{font-size:24px}
 .lvls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin:12px 0}
-.lvl{display:grid;grid-template-columns:minmax(90px,42%) minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border-radius:14px;padding:10px;border:2px solid transparent}
-.lvl.cur{border-color:var(--hot)}
+.lvl{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr;gap:14px 10px;align-items:start;background:var(--card);border-radius:16px;padding:14px;border:2px solid transparent}
+.lvl>.fig,.lvl>.dual{grid-column:1/-1;align-self:center;justify-self:center}
+.lvl>.fig{max-width:245px;height:164px}
+.lvl>.dual{max-width:470px}
+.lvl>.dual svg{height:144px}
+.lvl .inspect{grid-column:1/-1;justify-self:stretch;background:#0d1425;color:#e0dbff;border:1px solid #434d69}
+dialog.technique{width:min(700px,94vw);max-width:94vw;text-align:center;color:var(--ink);background:var(--bg);padding:20px}
+.technique header{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:12px}
+.technique h2{font-size:20px}
+.technique .fig{max-height:48svh}
+.technique input{width:100%;accent-color:var(--hot);height:40px;cursor:ew-resize}
+.technique .seg{justify-content:center}
+.technique .seg button[aria-pressed=true]{color:#1b1024}
+
 .lvl p{margin:4px 0 0;font-size:14px;color:var(--mut)}
 .lvl em{font-style:normal;font-weight:700;font-size:14px}
-@media(max-width:600px){.lvl{grid-template-columns:minmax(0,1fr) auto}.lvl>.dual,.lvl>.fig{grid-column:1/-1;max-width:360px;margin:0 auto}.ex{grid-template-columns:minmax(0,1fr)}.ex>.dual{max-width:360px}}
+#group-mob .lvl{grid-template-columns:1fr}
+.ex{grid-template-columns:1fr;align-content:start}
+.ex>.dual,.ex>.fig{max-width:360px;justify-self:center}
+.ex svg.fig{height:130px}
+.pupils{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 0 26px}
+.pupils button{display:flex;gap:12px;align-items:center;padding:7px 18px 7px 8px;border-radius:16px}
+.pupils button::before{content:'';display:block;width:64px;height:64px;background:url("assets/discipulos.webp") left center/200% 100%;border-radius:50%}
+.pupils [data-pupil=aki]::before{background-position:right center}
+.pupils [aria-pressed=true]{border-color:#90dcb8;background:#142b30;color:#acf4cc;box-shadow:0 0 0 1px #90dcb8}
+.pupils [aria-pressed=true]::after{content:'✓'}
+@media(max-width:600px){
+ .pupils{gap:8px}
+ .pupils strong{width:100%}
+ .pupils button{flex:1;gap:7px;padding:6px 8px}
+ .pupils button::before{width:48px;height:48px}
+ .lvl>.dual svg{height:auto}
+}
 details{background:var(--card);border-radius:12px;padding:0 14px}
 summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 details ul{margin-top:0}
@@ -346,20 +375,60 @@ plank:{lab:'De frente',A:{h:[80,73],n:[80,80],p:[80,85],sl:[68,81],sr:[92,81],el
 deadbug:{lab:'Desde arriba',A:{h:[80,10],n:[80,20],p:[80,56],sl:[70,23],sr:[90,23],el:[67,26],wl:[66,29],er:[93,26],wr:[94,29],hl:[74,56],hr:[86,56],kl:[73,60],fl:[73,80],kr:[87,60],fr:[87,80]},B:{h:[80,10],n:[80,20],p:[80,56],sl:[70,23],sr:[90,23],el:[66,8],wl:[63,-6],er:[93,26],wr:[94,29],hl:[74,56],hr:[86,56],kl:[73,60],fl:[73,80],kr:[87,78],fr:[88,99]}}
 };
 FRONT.pushKnee=FRONT.push;FRONT.pushInc=FRONT.push;
-const PARTS=[
-{s:['k2','f2'],c:'fk',w:8,far:1},{s:['p','k2'],c:'fk',w:10,far:1},{s:['p','k2'],c:'fp',w:12,far:1,fr:.5},{ft:'f2',kn:'k2',far:1},
-{s:['n','e2'],c:'fk',w:7,far:1},{s:['n','e2'],c:'fs',w:9,far:1,fr:.42},{s:['e2','w2'],c:'fk',w:6,far:1},{hn:'w2',far:1},
-{s:['n','h'],c:'fk',w:5.5},{s:['n','p'],c:'fs',w:15},{s:['p','n'],c:'fp',w:15,fr:.2},
-{s:['k','f'],c:'fk',w:8},{s:['p','k'],c:'fk',w:10},{s:['p','k'],c:'fp',w:12,fr:.5},{ft:'f',kn:'k'},
-{s:['n','e'],c:'fk',w:7},{s:['n','e'],c:'fs',w:9,fr:.42},{s:['e','w'],c:'fk',w:6},{hn:'w'},
-{hd:1}];
-const PARTSF=[
-{s:['kl','fl'],c:'fk',w:8},{s:['hl','kl'],c:'fk',w:10},{s:['kr','fr'],c:'fk',w:8},{s:['hr','kr'],c:'fk',w:10},
-{s:['hl','kl'],c:'fp',w:12,fr:.45},{s:['hr','kr'],c:'fp',w:12,fr:.45},{fo:'fl'},{fo:'fr'},
-{s:['n','p'],c:'fs',w:21,cap:1},{s:['p','n'],c:'fp',w:21,fr:.25,cap:1},{s:['hl','hr'],c:'fp',w:13},{s:['sl','sr'],c:'fs',w:10},{s:['n','h'],c:'fk',w:6},
-{s:['sl','el'],c:'fk',w:7},{s:['sl','el'],c:'fs',w:9,fr:.4},{s:['el','wl'],c:'fk',w:6},{hn:'wl'},
-{s:['sr','er'],c:'fk',w:7},{s:['sr','er'],c:'fs',w:9,fr:.4},{s:['er','wr'],c:'fk',w:6},{hn:'wr'},
-{hd:1}];
+let pupil='kai';
+try{if(localStorage.getItem('mi-dojo-pupil')==='aki')pupil='aki'}catch{}
+document.body.dataset.pupil=pupil;
+
+// Cada pieza apunta hacia abajo en sus coordenadas locales. La animación
+// la orienta entre dos articulaciones sin estirar el ancho de la pieza.
+const leg=(side,hip)=>[
+  ['thigh',hip,'k'+side],['shin','k'+side,'f'+side],['foot','f'+side,'k'+side]
+];
+const arm=(side,shoulder)=>[
+  ['arm',shoulder,'e'+side],['forearm','e'+side,'w'+side],['hand','w'+side]
+];
+const trunk=[['neck','n','h'],['gi','n','p']];
+const PARTS=[...leg('2','p'),...arm('2','n'),...trunk,...leg('','p'),['head','h','n'],...arm('','n')];
+const PARTSF=[...leg('l','hl'),...leg('r','hr'),['hips','hl','hr'],['shoulders','sl','sr'],...trunk,...arm('l','sl'),...arm('r','sr'),['head','h','n']];
+const pieces={
+  neck:'<rect x="-3" y="-1" width="6" height="22" rx="2" fill="#d88e65"/>',
+  gi:`<path fill="var(--gi)" d="M-7-2Q0-5 7-2L6 12 7 20H-7L-6 12Z"/>
+    <path fill="var(--shade)" d="M-7-1L-1 12 6 8 5 15H-6Z"/>
+    <path fill="#ffe5bb" d="M-4-3L0 4 4-3 0-2Z"/>
+    <path d="M-4-3L0 4M4-3L-3 10" fill="none" stroke="#222b4a" stroke-width="2"/>
+    <path d="M-7 14H7V20H-7Z" fill="var(--pants)"/>
+    <path d="M-7 14H7V16H-7Z" fill="#ffc65c"/> `,
+  shoulders:'<rect x="-4" width="8" height="20" rx="2" fill="var(--gi)"/>',
+  hips:'<rect x="-5" width="10" height="20" rx="3" fill="var(--pants)"/>',
+  thigh:`<path fill="var(--pants)" d="M-5 0Q-5-7 2-5Q8-4 6 6L4 21Q0 25-5 20L-6 7Z"/>
+    <path fill="#93a3d8" d="M-4-2L-2 2-3 15-5 5Z"/>`,
+  shin:`<path fill="var(--pants)" d="M-5 0Q0-5 4 0L5 6 3 18H-3L-5 7Z"/>
+    <path fill="#f9dfbf" d="M-3.4 15H3.4V20H-3.4Z"/>
+    <path fill="var(--gi)" d="M-3.4 15H3.4V17H-3.4Z"/>`,
+  foot:'<path fill="#faf2d7" d="M-3-2.6H2L7 0Q9 3 5 3H-3Z"/>',
+  arm:`<path fill="var(--skin)" d="M-4 0Q0-7 4 0L3 20Q0 23-3 20Z"/>
+    <path fill="var(--gi)" d="M-5 3Q-5-6 2-5Q6-4 5 5L-5 6Z"/>
+    <path fill="#ffda99" d="M-5 4L5 3V5L-5 6Z"/>`,
+  forearm:`<path fill="var(--skin)" d="M-3 0Q0-4 3 0Q4 6 2.6 19H-2.6Q-4 6-3 0Z"/>
+    <path fill="#232b48" d="M-3.4 12H3.4V18H-3.4Z"/>
+    <path fill="var(--gi)" d="M-3.4 14H3.4V16H-3.4Z"/>`,
+  hand:'<rect x="-3.5" y="-3.3" width="7" height="6.6" rx="2.5" fill="var(--skin)"/>'
+};
+function pupilHead(front){
+  const aki=pupil==='aki';
+  const hair=aki?'#41253b':'#1b213b';
+  const eyes=front?'<path d="M-5 0L-2 .6M5 0L2 .6" stroke="#301c30"/><circle cx="-3" cy="1.4" r="1"/><circle cx="3" cy="1.4" r="1"/><path d="M-1 4Q0 5 1 4" stroke="#854832" fill="none"/>':'<path d="M2 0L5 .5" stroke="#301c30"/><circle cx="4" cy="1.5" r="1"/><path d="M6 0L8 3H6" fill="var(--skin)"/>';
+  return `<circle r="7.7" cy="-1" fill="${hair}"/>
+    <path fill="var(--skin)" d="M-7-3Q0-9 7-3L6 4Q5 6 ${front?0:3} 8L-5 5Z"/>
+    <g fill="#291931">${eyes}</g>
+    ${front?'':`<path fill="${hair}" d="M-7-2L0-5-2 4-5 6-8 2Z"/><circle cx="-2" cy="2" r="1.8" fill="var(--skin)"/>`}
+    ${aki?`<circle cx="-4" cy="-9" r="4.6" fill="${hair}"/><path d="M-7-6L-1-8" stroke="#fbc357" stroke-width="2"/>
+    <path fill="${hair}" d="M-8 2Q-9-8 0-7L7-5 8 4 4-3Q1 0-3 0L0-4-6 1-6 6Z"/>`:
+    `<path fill="#ff7b28" d="M-8-5L7-6V-1L-8-1Z"/>
+    <path fill="${hair}" d="M-8-1L-11-7-6-6-7-11-2-8 0-13 3-9 8-11 7-8 11-5 5-4 2-6-1-2-1-6-5-3-5-5Z"/>
+    <path fill="#4a5078" d="M-6-6L-3-7-3-5 2-9 1-7 5-8 2-6Z"/>`}
+  `;
+}
 const fig=(d,cls='',v='')=>`<svg class="fig ${cls}" data-d="${d}"${v?' data-v="f"':''} viewBox="0 -14 160 122" aria-hidden="true"></svg>`;
 const dual=(d,cls='')=>FRONT[d]?`<div class="dual ${cls}"><figure>${fig(d)}<figcaption>De costado</figcaption></figure><figure>${fig(d,'','f')}<figcaption>${FRONT[d].lab}</figcaption></figure></div>`:fig(d,cls);
 function buildFig(svg){
@@ -368,21 +437,22 @@ function buildFig(svg){
   if(pr.box)h+=`<rect class="bx" x="${pr.box[0]}" y="${pr.box[1]}" width="${pr.box[2]}" height="${pr.box[3]}" rx="3"/>`;
   const bands=fr?(FRONT[d].bands||[]):pr.band?[[pr.band==='f'?'fb':pr.band,'w']]:[];
   bands.forEach(b=>{h+='<line class="bd"/>';if(Array.isArray(b[0]))h+=`<circle class="anc" cx="${b[0][0]}" cy="${b[0][1]}" r="3.5"/>`});
-  parts.forEach(p=>{const f=p.far?' far':'';
-    if(p.s)h+=`<line class="${p.c}${f}" stroke-width="${p.w}"${p.cap?' style="stroke-linecap:butt"':''}/>`;
-    else if(p.ft||p.fo)h+=`<line class="fk${f}" stroke-width="5.5"/>`;
-    else if(p.hn)h+=`<circle class="hn${f}" r="3.9"/>`;
-    else h+='<circle class="hd" r="8.2"/>'});
+  parts.forEach(([kind,start,end])=>{
+    const far=!fr&&(start.endsWith('2')||end?.endsWith('2'));
+    h+=`<g class="piece ${kind}${far?' far':''}">${kind==='head'?pupilHead(fr):pieces[kind]}</g>`;
+  });
   const src=fr?[FRONT[d].A,FRONT[d].B]:(POSE[d]||POSE.stand),xs=[],ys=[];
   src.forEach(P=>Object.values(P).forEach(([x,y])=>{xs.push(x);ys.push(y)}));
   bands.forEach(b=>{if(Array.isArray(b[0])){xs.push(b[0][0]);ys.push(b[0][1])}});
   if(pr.box){xs.push(pr.box[0],pr.box[0]+pr.box[2]);ys.push(pr.box[1])}
   const top=fr&&FRONT[d].lab==='Desde arriba';
-  let x0=Math.min(...xs)-12,x1=Math.max(...xs)+12,y0=Math.min(...ys)-14,y1=top?Math.max(...ys)+12:108;
+  let x0=Math.min(...xs)-16,x1=Math.max(...xs)+16,y0=Math.min(...ys)-17,y1=top?Math.max(...ys)+12:108;
   let w=Math.max(x1-x0,118),hh=y1-y0;const R=160/122;
   if(w/hh>R)hh=w/R;else w=hh*R;
   const cx=(Math.min(...xs)+Math.max(...xs))/2;
-  svg.setAttribute('viewBox',`${(cx-w/2).toFixed(1)} ${(y1-hh).toFixed(1)} ${w.toFixed(1)} ${hh.toFixed(1)}`);
+  // Centrar también las posturas horizontales cuando sobra altura.
+  const topEdge=y0-(hh-(y1-y0))/2;
+  svg.setAttribute('viewBox',`${(cx-w/2).toFixed(1)} ${topEdge.toFixed(1)} ${w.toFixed(1)} ${hh.toFixed(1)}`);
   svg.innerHTML=h;svg._b=1;svg._e=[...svg.children].slice(-parts.length);svg._bd=[...svg.querySelectorAll('.bd')];svg._bands=bands;svg._parts=parts;
 }
 function drawFig(svg,t){
@@ -391,17 +461,26 @@ function drawFig(svg,t){
   for(const k in {...A,...B}){const a=A[k]||B[k],b=B[k]||A[k];P[k]=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]}
   if(P.f)P.fb=[P.f[0]+3,P.f[1]];
   const set=(el,o)=>{for(const k in o)el.setAttribute(k,o[k].toFixed?o[k].toFixed(1):o[k])};
-  svg._parts.forEach((p,i)=>{const el=svg._e[i];
-    if(p.s){let a=P[p.s[0]],b=P[p.s[1]];if(!a||!b){el.style.display='none';return}el.style.display='';
-      if(p.fr)b=[a[0]+(b[0]-a[0])*p.fr,a[1]+(b[1]-a[1])*p.fr];
-      set(el,{x1:a[0],y1:a[1],x2:b[0],y2:b[1]})}
-    else if(p.fo){const f=P[p.fo];set(el,{x1:f[0]-3,y1:f[1],x2:f[0]+3,y2:f[1]})}
-    else if(p.ft){const f=P[p.ft],k=P[p.kn];if(!f||!k){el.style.display='none';return}el.style.display='';
-      const L=Math.hypot(f[0]-k[0],f[1]-k[1])||1,v=[(f[0]-k[0])/L,(f[1]-k[1])/L];
-      let n=[-v[1],v[0]];if(n[0]<0)n=[v[1],-v[0]];if(Math.abs(n[0])<.35)n=n[1]<0?n:[-n[0],-n[1]];
-      set(el,{x1:f[0]-n[0]*1.5,y1:f[1]-n[1]*1.5,x2:f[0]+n[0]*7,y2:f[1]+n[1]*7})}
-    else if(p.hn){const w=P[p.hn];if(!w){el.style.display='none';return}el.style.display='';set(el,{cx:w[0],cy:w[1]})}
-    else set(el,{cx:P.h[0],cy:P.h[1]});
+  svg._parts.forEach(([kind,start,end],i)=>{
+    const el=svg._e[i],a=P[start],b=P[end];
+    if(!a||(end&&!b)){el.style.display='none';return}
+    const dx=b?b[0]-a[0]:0,dy=b?b[1]-a[1]:1;
+    const length=Math.hypot(dx,dy)||1;
+    let angle=Math.atan2(-dx,dy)*180/Math.PI;
+    let sx=kind==='gi'&&fr?1.48:1,sy=length/20;
+    if(kind==='hand'||kind==='head'){
+      sy=1;
+      if(fr||kind==='hand')angle=0;
+    }
+    let y=a[1];
+    if(kind==='foot'){
+      const onToes=['push','pushInc','plank'].includes(d);
+      if(onToes&&!fr)y-=3;
+      angle=fr?0:onToes?74:a[1]>=99?0:Math.atan2(dx,Math.abs(dy))*180/Math.PI;
+      if(fr){sx=start==='fl'?-.7:.7}
+      sy=1;
+    }
+    el.setAttribute('transform',`translate(${a[0]} ${y}) rotate(${angle}) scale(${sx} ${sy})`);
   });
   const sh=svg.querySelector('.sh');
   if(sh){const xs=['p','f','w','fl','fr','wl','wr'].filter(k=>P[k]).map(k=>P[k][0]),lo=Math.min(...xs),hi=Math.max(...xs);set(sh,{cx:(lo+hi)/2,rx:Math.max(16,(hi-lo)/2+8)})}
@@ -874,19 +953,52 @@ function landscape(image,kanji,section,title){
   return `<header class="landscape"><img src="assets/${image}.webp" width="1620" height="540" alt="">
 <div class="wrap"><p><span aria-hidden="true" lang="ja">${kanji}</span>${section}</p><h1>${title}</h1></div></header>`;
 }
+function inspectExercise(card){
+  const d=card.querySelector('svg.fig').dataset.d;
+  const dialog=document.createElement('dialog');
+  dialog.className='technique';
+  dialog.setAttribute('aria-labelledby','technique-title');
+  dialog.innerHTML=`<header><h2 id="technique-title"></h2><form method="dialog"><button>Cerrar</button></form></header>
+    ${FRONT[d]?`<div class="seg"><button data-angle="side" aria-pressed="true">De costado</button><button data-angle="front" aria-pressed="false">${FRONT[d].lab}</button></div>`:''}
+    <div class="frame"></div>
+    <label>Explora el movimiento<input type="range" min="0" max="100" value="0"></label>
+    <p class="small mut"></p>`;
+  dialog.querySelector('h2').textContent=card.querySelector('b').textContent;
+  dialog.querySelector('p').textContent=card.querySelector('p').textContent;
+  const frame=dialog.querySelector('.frame'),slider=dialog.querySelector('input');
+  function show(front){
+    frame.innerHTML=fig(d,'',front);
+    slider.oninput=()=>drawFig(frame.firstElementChild,slider.valueAsNumber/100);
+    slider.oninput();
+  }
+  dialog.querySelectorAll('[data-angle]').forEach(button=>button.onclick=()=>{
+    dialog.querySelectorAll('[data-angle]').forEach(el=>el.setAttribute('aria-pressed',el===button));
+    show(button.dataset.angle==='front');
+  });
+  dialog.onclose=()=>{removeEventListener('hashchange',dismiss);dialog.remove()};
+  function dismiss(){dialog.close()}
+  addEventListener('hashchange',dismiss);
+  document.body.append(dialog);
+  show(false);
+  dialog.showModal();
+}
+const inspectButton=name=>`<button class="inspect" data-a="inspect" aria-label="Ampliar ${esc(name)}">Ampliar movimiento</button>`;
 function vLib(){
   const lv=levels();
   return `${landscape('patio','稽古','Ejercicios','Patio de entrenamiento')}
-<section class="blk wrap library"><div class="jump">
+<section class="blk wrap library">
+<div class="pupils" role="group" aria-labelledby="pupil-title"><strong id="pupil-title">¿Con quién entrenas?</strong>
+${['kai','aki'].map(key=>`<button data-pupil="${key}" aria-pressed="${key===pupil}">${key==='kai'?'Kai':'Aki'}</button>`).join('')}</div>
+<div class="jump">
 <p class="mut">Revisa la técnica y el nivel de cada ejercicio. Puedes cambiar de nivel aquí o dejar que la app lo ajuste según tu progreso.</p>
 <label>Ir a un grupo<select id="groupJump"><option value="">Elegir grupo</option>
 ${ORDER.map(k=>`<option value="${k}">${TR[k].n}</option>`).join('')}
 <option value="mob">Movilidad y calentamiento</option></select></label></div>
 ${ORDER.map(tr=>{const T=TR[tr];return `<article class="tk" tabindex="-1" id="group-${tr}"><header><h3>${T.n}</h3><span class="mut">Nivel ${lv[tr]} de ${T.lv.length}</span></header>
 <p class="small"><b>Muñecas:</b> ${T.wr}</p>
-<div class="lvls">${T.lv.map((L,i)=>`<div class="lvl${i+1===lv[tr]?' cur':''}">${demo(L.d,tr+':'+(i+1))}<div><b>${i+1}. ${L.n}</b><p>${tgt(L)}${L.note?' · '+L.note:''}</p></div>${i+1===lv[tr]?'<em>Actual</em>':`<button data-lv="${tr}:${i+1}">Usar</button>`}</div>`).join('')}</div>
+<div class="lvls">${T.lv.map((L,i)=>`<div class="lvl${i+1===lv[tr]?' cur':''}">${demo(L.d,tr+':'+(i+1))}<div><b>${i+1}. ${L.n}</b><p>${tgt(L)}${L.note?' · '+L.note:''}</p></div>${i+1===lv[tr]?'<em>Actual</em>':`<button data-lv="${tr}:${i+1}">Usar</button>`}${inspectButton(L.n)}</div>`).join('')}</div>
 <details><summary>Técnica y errores comunes</summary><ul>${T.cue.map(c=>`<li>${c}</li>`).join('')}</ul><p><b>Evita</b></p><ul>${T.err.map(c=>`<li>${c}</li>`).join('')}</ul></details></article>`}).join('')}
-<article class="tk" tabindex="-1" id="group-mob"><header><h3>Movilidad y calentamiento</h3></header><div class="lvls">${Object.entries(MOB).map(([k,m])=>`<div class="lvl" style="grid-template-columns:90px minmax(0,1fr)">${demo(m.d,'m:'+k)}<div><b>${m.n}</b><p>${m.c}</p></div></div>`).join('')}</div></article></section>`;
+<article class="tk" tabindex="-1" id="group-mob"><header><h3>Movilidad y calentamiento</h3></header><div class="lvls">${Object.entries(MOB).map(([k,m])=>`<div class="lvl">${demo(m.d,'m:'+k)}<div><b>${m.n}</b><p>${m.c}</p></div>${inspectButton(m.n)}</div>`).join('')}</div></article></section>`;
 }
 function vProg(){
   const lv=levels(),ds=daySet(),cal=lastDays(28),tr=trains();
@@ -1056,6 +1168,14 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,[data-go]');if(!b)return;const a=b.dataset.a,run=R();
   if(b.dataset.go){location.hash=b.dataset.go;return}
+  if(b.dataset.pupil){
+    pupil=b.dataset.pupil;
+    document.body.dataset.pupil=pupil;
+    try{localStorage.setItem('mi-dojo-pupil',pupil)}catch{toast('Tu elección solo durará esta sesión.')}
+    document.querySelectorAll('.pupils button').forEach(btn=>btn.setAttribute('aria-pressed',btn===b));
+    document.querySelectorAll('.fig .head').forEach(head=>{head.innerHTML=pupilHead(head.closest('svg').dataset.v==='f')});
+    return;
+  }
   if(b.dataset.day){ST.over=b.dataset.day;render();return}
   if(b.dataset.lv){const [tr,n]=b.dataset.lv.split(':');addRec({id:'a'+Date.now(),kind:'adj',ts:Date.now(),date:todayS(),levels:{...levels(),[tr]:Number(n)}});render();return}
   if(b.dataset.tr){ST.track=b.dataset.tr;document.querySelectorAll('[data-tr]').forEach(x=>x.setAttribute('aria-pressed',x===b));drawChart();return}
@@ -1063,6 +1183,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.mm){MS.min=Number(b.dataset.mm);render();return}
   if(b.dataset.pain){run.pain=b.dataset.pain;renderRun();return}
   switch(a){
+    case 'inspect':inspectExercise(b.closest('.lvl'));break;
     case 'start':startRun();break;
     case 'skip':next();break;
     case 'add':run.endAt+=15000;run.rem+=15000;tick();break;
