@@ -160,6 +160,19 @@ with sync_playwright() as pw:
             p.click('dialog form button')
             p.wait_for_selector('dialog',state='detached')
             assert ev('records().length===1')
+            p.locator('#group-push .inspect').nth(4).click()
+            p.click('dialog [data-angle=front]')
+            archer=p.locator('dialog .fig')
+            assert archer.get_attribute('data-tempo')=='push:5'
+            hands=archer.locator('.hand')
+            fixed=hands.evaluate_all("els=>els.map(e=>e.getAttribute('transform'))")
+            for key in ('Home','End'):
+                p.locator('dialog input').press(key)
+                assert hands.evaluate_all("els=>els.map(e=>e.getAttribute('transform'))")==fixed
+                assert archer.evaluate("svg=>Array.from(svg.querySelectorAll('path')).every(p=>p.getTotalLength()>0)")
+            assert archer.locator('.head').evaluate('e=>e.transform.baseVal[0].matrix.e>89')
+            p.click('dialog form button')
+            p.wait_for_selector('dialog',state='detached')
             p.select_option('#groupJump','core')
             assert ev("document.activeElement.id==='group-core'")
             assert p.locator('#group-core').bounding_box()['y']>=60
