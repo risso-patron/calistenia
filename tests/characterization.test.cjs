@@ -375,3 +375,21 @@ test('promotion dialogs require a new saved threshold and preserve care priority
   assert.equal(run('promotionAt(0)'),null);
   assert.equal(run('promotionAt(201)'),null);
 });
+
+test('archer front view transfers weight with a straight arm and two planted fists',()=>{
+  const {poseAt}=movement();
+  for(let i=0;i<=100;i++){
+    const t=i/100,p=poseAt('push',true,t,'push:5');
+    assert.deepEqual([...p.wl],[51,99]);
+    assert.deepEqual([...p.wr],[109,99]);
+    for(const side of ['l','r']){
+      for(const [a,b] of ['se','ew']){
+        const [x,y]=p[a+side],q=p[b+side];
+        assert.ok(Math.abs(Math.hypot(x-q[0],y-q[1])-15)<1e-6);
+      }
+    }
+    assert.ok(Math.abs(Math.hypot(p.sl[0]-51,p.sl[1]-99)-30)<1e-6);
+    assert.equal(poseAt('push',true,t,'push:4').n[0],80);
+  }
+  assert.ok(poseAt('push',true,1,'push:5').n[0]>89);
+});
