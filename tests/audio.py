@@ -205,6 +205,20 @@ with sync_playwright() as pw:
     assert p.locator('.achievements li').count()==6
     assert p.locator('.achievements .won').count()==3
     check_mood('.rank-summary','proud',1,0)
+    assert 'Aki' in p.locator('#evolution-title').inner_text()
+    current=p.locator('.comparison figure').first
+    preview=p.locator('.comparison figure').last
+    assert current.locator('.fig').get_attribute('data-stage')=='0'
+    assert preview.locator('.fig').get_attribute('data-stage')=='1'
+    history=ev('JSON.stringify(records())')
+    p.select_option('#compareRank',index=6)
+    assert 'Leyenda' in preview.inner_text()
+    assert '199 entrenos' in preview.inner_text()
+    assert current.locator('.arm path').first.get_attribute('d')!=preview.locator('.arm path').first.get_attribute('d')
+    transforms="e=>Array.from(e.querySelectorAll('.piece'),part=>part.getAttribute('transform'))"
+    assert current.evaluate(transforms)==preview.evaluate(transforms)
+    assert current.locator('.head').inner_html()==preview.locator('.head').inner_html()
+    assert ev('JSON.stringify(records())')==history
     p.click('.ranks summary')
     assert p.locator('.ranks li').count()==7
     assert p.locator('.ranks .earned').count()==1
@@ -242,6 +256,13 @@ with sync_playwright() as pw:
     assert p.locator('.belt-label').inner_text()=='Cinturón amarillo'
     p.click('nav a[href="#ejercicios"]')
     p.click('button[data-pupil=kai]')
+    assert p.locator('.library .fig').first.get_attribute('data-stage')=='1'
+    click('evolution')
+    p.wait_for_function("document.activeElement.id==='evolution-title'")
+    assert 'Kai' in p.locator('#evolution-title').inner_text()
+    assert current.locator('.fig').get_attribute('data-stage')=='1'
+    p.select_option('#compareRank',index=6)
+    p.click('nav a[href="#ejercicios"]')
     assert p.locator('.obi').first.evaluate("el=>getComputedStyle(el).fill")=='rgb(255, 224, 58)'
     p.click('nav a[href="#hoy"]')
     p.locator('.dawn').evaluate('img => img.decode()')
@@ -300,6 +321,7 @@ with sync_playwright() as pw:
     p.click('nav a[href="#hoy"]')
     p.click('[data-day="A"]')
     click('start')
+    assert stage.locator('.fig').first.get_attribute('data-stage')=='1'
     assert ambient.locator('.stream').count()==11
     assert ambient.locator('.stream').first.evaluate("e=>e.getAnimations()[0].playState==='running'")
     assert 'cascada.webp' in stage.evaluate("el=>getComputedStyle(el,'::before').backgroundImage")
@@ -324,6 +346,7 @@ with sync_playwright() as pw:
         p.evaluate("id=>localStorage.setItem('mi-dojo-place',id)",place)
         p.reload()
         click('start')
+        assert stage.locator('.fig').first.get_attribute('data-stage')=='6'
         assert stage.locator('.ambient.'+kind).is_visible()
         assert ambient.evaluate("e=>e.getAnimations({subtree:true}).some(a=>a.playState==='running')")
     click('ambient')

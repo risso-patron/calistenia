@@ -319,3 +319,32 @@ test('a saved effects preference suppresses scenery motion but preserves the exe
   assert.match(markup,/class="fig"/);
   assert.doesNotMatch(markup,/class="ambient/);
 });
+
+test('seven silhouettes evolve while hands, feet and belt geometry remain identical',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('function silhouette('),html.indexOf('function pupilHead(')),ctx);
+  const forms=context().run('RANKS.map((_,i)=>i/(RANKS.length-1))').map(t=>ctx.silhouette(t));
+  for(const part of ['arm','forearm','gi','thigh','shin']){
+    const paths=forms.map(form=>form[part].match(/ d="([^"]+)"/)[1]);
+    assert.equal(new Set(paths).size,7,part);
+  }
+  for(const form of forms){
+    for(const part of ['hand','foot','neck','hips','shoulders'])assert.equal(form[part],forms[0][part]);
+    assert.equal(form.gi.split('class="obi"')[1],forms[0].gi.split('class="obi"')[1]);
+    assert.doesNotMatch(Object.values(form).join(''),/undefined|NaN|Infinity/);
+  }
+});
+
+test('evolution and scenery are awarded together at every training threshold',()=>{
+  const c=context();
+  for(const [i,rank] of c.run('RANKS').entries()){
+    if(!i)continue;
+    const fresh=context();
+    fresh.imp(Array.from({length:rank.min-1},(_,j)=>train('s'+j,j)));
+    const save=n=>fresh.run('recordPractice('+JSON.stringify(train('s'+n,n))+')');
+    const unlock=save(rank.min);
+    assert.ok(unlock.includes('Nueva evolución · '+rank.name));
+    assert.ok(unlock.some(t=>t.startsWith('Nuevo escenario')));
+    assert.equal(save(rank.min+1).length,0);
+  }
+});

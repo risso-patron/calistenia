@@ -377,6 +377,18 @@ dialog.wardrobe{width:760px;max-width:95vw;max-height:92svh;background:#10172c;c
  .wardrobe footer{flex-wrap:wrap}
  .wardrobe footer button{width:100%}
 }
+.evolution{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:24px}
+.evolution h2{margin:0}
+.evolution label{display:grid;gap:6px;font-weight:600}
+.evolution select{width:100%;max-width:340px;font:inherit;font-size:16px;background:var(--card);color:var(--ink);padding:10px;border:1px solid #69718c;border-radius:10px;min-height:44px}
+.comparison{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.comparison figure{margin:0;border:1px solid #444967;border-radius:16px;background:radial-gradient(ellipse at 50% 42%,#394566,#161e35 75%);padding:14px 6px;text-align:center}
+.comparison figure:first-child{border-color:#8ad5b9}
+.comparison .fig{height:clamp(160px,23vw,265px)}
+.comparison figcaption{display:grid;gap:3px;font-size:14px}
+.comparison b{color:#ffce9c;font-size:17px}
+.comparison small{color:var(--mut);font-size:13px}
+@media(max-width:760px){.evolution{grid-template-columns:1fr;gap:14px}}
 .pupils{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 0 26px}
 .pupils button{display:flex;gap:12px;align-items:center;padding:7px 18px 7px 8px;border-radius:16px}
 .pupils button::before{content:'';display:block;width:64px;height:64px;background:url("assets/discipulos.webp") left center/200% 100%;border-radius:50%}
@@ -552,10 +564,18 @@ const arm=(side,shoulder)=>[
 const trunk=[['neck','n','h'],['gi','n','p']];
 const PARTS=[...leg('2','p'),...arm('2','n'),...trunk,...leg('','p'),['head','h','n'],...arm('','n')];
 const PARTSF=[...leg('l','hl'),...leg('r','hr'),['hips','hl','hr'],['shoulders','sl','sr'],...trunk,...arm('l','sl'),...arm('r','sr'),['head','h','n']];
-const pieces={
+// La definición cambia el contorno local de la pieza, nunca sus puntos de giro.
+// Se construye una vez por rango, fuera del bucle de animación.
+function silhouette(t){
+  const shoulder=7+1.9*t,sleeve=5+1.35*t,biceps=3.7+2.25*t,leg=6+1.35*t;
+  return {
   neck:'<rect x="-3" y="-1" width="6" height="22" rx="2" fill="#d88e65"/>',
-  gi:`<path fill="var(--gi)" d="M-7-2Q0-5 7-2L6 12 7 20H-7L-6 12Z"/>
+  gi:`<path fill="var(--gi)" d="M-${shoulder}-2Q0-5 ${shoulder}-2 Q${shoulder} 5 6 12L7 20H-7L-6 12Q-${shoulder} 5 -${shoulder}-2Z"/>
     <path fill="var(--shade)" d="M-7-1L-1 12 6 8 5 15H-6Z"/>
+    <g opacity="${t}" stroke="none">
+      <path fill="var(--shade)" d="M-8-1L-5 3 -6 6 -2 8 -6 9Z M8-1L6 7 2 8 6 4Z"/>
+      <path fill="#fff2cb" opacity=".6" d="M-8-1L-5-2 -4 0Z M8-1L5-2 4 0Z M1 7L6 5 5 6Z"/>
+    </g>
     <path fill="#ffe5bb" d="M-4-3L0 4 4-3 0-2Z"/>
     <path d="M-4-3L0 4M4-3L-3 10" fill="none" stroke="#222b4a" stroke-width="2"/>
     <path d="M-7 14H7V20H-7Z" fill="var(--pants)"/>
@@ -566,23 +586,31 @@ const pieces={
     </g>`,
   shoulders:'<rect x="-4" width="8" height="20" rx="2" fill="var(--gi)"/>',
   hips:'<rect x="-5" width="10" height="20" rx="3" fill="var(--pants)"/>',
-  thigh:`<path fill="var(--pants)" d="M-5 0Q-5-7 2-5Q8-4 6 6L4 21Q0 25-5 20L-6 7Z"/>
+  thigh:`<path fill="var(--pants)" d="M-5 0Q-5-7 2-5Q${8+t} -4 ${leg} 6L4 21Q0 25-5 20L-${leg} 7Z"/>
     <path fill="#151631" opacity=".34" d="M5 0L1 9 4 7 1 20H4L6 5Z"/>
+    <path opacity="${t}" stroke="none" fill="#101733" d="M${leg} 5L4 20 2 18 4 11 2 13Z M-${leg} 7L-3 16 -5 18Z"/>
     <path fill="#93a3d8" d="M-4-2L-2 2-3 15-5 5Z"/>`,
-  shin:`<path fill="var(--pants)" d="M-5 0Q0-5 4 0L5 6 3 18H-3L-5 7Z"/>
+  shin:`<path fill="var(--pants)" d="M-5 0Q0-5 4 0Q${6+2*t} 6 3 15V18H-3L-3 15Q-${6+2*t} 7 -5 0Z"/>
     <path fill="#161632" opacity=".35" d="M4 1L0 8 3 6 1 15H3L5 6Z"/>
     <path fill="#f9dfbf" d="M-3.4 15H3.4V20H-3.4Z"/>
     <path fill="var(--gi)" d="M-3.4 15H3.4V17H-3.4Z"/>`,
   foot:'<path fill="#faf2d7" d="M-3-2.6H2L7 0Q9 3 5 3H-3Z"/>',
-  arm:`<path fill="var(--skin)" d="M-4 0Q0-7 4 0L3 20Q0 23-3 20Z"/>
-    <path fill="var(--gi)" d="M-5 3Q-5-6 2-5Q6-4 5 5L-5 6Z"/>
+  arm:`<path fill="var(--skin)" d="M-4 0Q0-7 4 0L4 6Q${biceps+1.3*t} 12 3 18V20Q0 23-3 20V18Q-${biceps+1.3*t} 11 -4 6Z"/>
+    <path fill="var(--gi)" d="M-${sleeve} 3Q-${sleeve} -6 2-5Q${sleeve+1} -4 ${sleeve} 5L-${sleeve} 6Z"/>
     <path fill="#ac634d" opacity=".46" d="M4 5L1 13 3 11 1 20H3Z"/>
-    <path fill="#ffda99" d="M-5 4L5 3V5L-5 6Z"/>`,
-  forearm:`<path fill="var(--skin)" d="M-3 0Q0-4 3 0Q4 6 2.6 19H-2.6Q-4 6-3 0Z"/>
+    <g opacity="${t}" stroke="none">
+      <path fill="#b45f48" d="M${biceps-1} 7Q${biceps} 11 2 17L.8 17 3 12 .5 13Z"/>
+      <path fill="#fff0cc" d="M-3 7Q-5 10 -3 14L-2 10 0 8Z"/>
+      <path fill="var(--shade)" d="M-6 3L-4-2 1-4 -2-1 -3 3Z"/>
+    </g>
+    <path fill="#ffda99" d="M-${sleeve} 4L${sleeve} 3V5L-${sleeve} 6Z"/>`,
+  forearm:`<path fill="var(--skin)" d="M-3 0Q0-4 3 0Q${4+2*t} 5 2.6 14V19H-2.6V14Q-${4+2*t} 5 -3 0Z"/>
     <path fill="var(--outfit-wrap)" d="M-3.4 12H3.4V18H-3.4Z"/>
-    <path fill="var(--gi)" d="M-3.4 14H3.4V16H-3.4Z"/>`,
+    <path fill="var(--gi)" d="M-3.4 14H3.4V16H-3.4Z"/>
+    <path opacity="${t}" stroke="none" fill="#ca7559" d="M3 0Q5 6 2 12L1 12 2 6 0 7Z"/>`,
   hand:'<path fill="var(--skin)" d="M-3-2Q-2-4 2-3L4-1 3 3Q1 4-3 3Z"/><path d="M-3 0L1-1 2 1H-1M0 2V3" fill="none" stroke="#ac634d" stroke-width=".6"/>'
-};
+  };
+}
 function pupilHead(front){
   const aki=pupil==='aki';
   const hair=aki?'#41253b':'#1b213b';
@@ -601,6 +629,9 @@ function pupilHead(front){
 const fig=(d,cls='',v='',key='')=>`<svg${key?` data-tempo="${key}"`:''} class="fig ${cls}" data-d="${d}"${v?' data-v="f"':''} viewBox="0 -14 160 122" aria-hidden="true"></svg>`;
 const dual=(d,cls='',key='')=>FRONT[d]?`<div class="dual ${cls}"><figure>${fig(d,'','',key)}<figcaption>De costado</figcaption></figure><figure>${fig(d,'','f',key)}<figcaption>${FRONT[d].lab}</figcaption></figure></div>`:fig(d,cls,'',key);
 function buildFig(svg){
+  const stage=Number(svg.dataset.stage??document.body.dataset.stage??0);
+  const pieces=figuresByRank[stage]||figuresByRank[0];
+  svg.dataset.stage=String(stage);
   const fr=svg.dataset.v==='f',d=svg.dataset.d,pr=fr?{}:(PROP[d]||{}),parts=fr?PARTSF:PARTS;
   let h=fr&&FRONT[d].lab==='Desde arriba'?'<rect class="mat" x="52" y="-10" width="56" height="114" rx="6"/>':'<rect class="mat" x="-60" y="101.5" width="280" height="4" rx="2"/><ellipse class="sh" cy="102" ry="3"/>';
   if(pr.box)h+=`<rect class="bx" x="${pr.box[0]}" y="${pr.box[1]}" width="${pr.box[2]}" height="${pr.box[3]}" rx="3"/>`;
@@ -1000,7 +1031,7 @@ function recordPractice(record){
   });
   if(record.kind==='train'){
     const count=trains().length,place=PLACES.find(p=>p.rank.min===count);
-    if(place)rewards.push('Nuevo escenario en Progreso · '+place.name);
+    if(place)rewards.push('Nueva evolución · '+place.rank.name,'Nuevo escenario en Progreso · '+place.name);
   }
   return rewards;
 }
@@ -1533,7 +1564,7 @@ function vLib(){
   return `${landscape('patio','稽古','Ejercicios','Patio de entrenamiento')}
 <section class="blk wrap library">
 <div class="pupils" role="group" aria-labelledby="pupil-title"><strong id="pupil-title">¿Con quién entrenas?</strong>
-${['kai','aki'].map(key=>`<button data-pupil="${key}" aria-pressed="${key===pupil}">${key==='kai'?'Kai':'Aki'}</button>`).join('')}<button class="closet-open" data-a="wardrobe" aria-haspopup="dialog">Vestuario</button></div>
+${['kai','aki'].map(key=>`<button data-pupil="${key}" aria-pressed="${key===pupil}">${key==='kai'?'Kai':'Aki'}</button>`).join('')}<button class="closet-open" data-a="wardrobe" aria-haspopup="dialog">Vestuario</button><button class="closet-open" data-a="evolution">Ver evolución</button></div>
 <div class="jump">
 <p class="mut">Revisa la técnica y el nivel de cada ejercicio. Puedes cambiar de nivel aquí o dejar que la app lo ajuste según tu progreso.</p>
 <label>Ir a un grupo<select id="groupJump"><option value="">Elegir grupo</option>
@@ -1584,6 +1615,30 @@ function previewPlace(id){
   map.querySelectorAll('[data-stop]').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.stop===id));
   map.querySelector('.destination').innerHTML=placeDetail(place,trains().length);
 }
+function evolutionPanel(count){
+  const current=RANKS.indexOf(dojoRank(count).rank);
+  const compare=current===RANKS.length-1?0:current+1;
+  return `<section class="wrap blk evolution" aria-labelledby="evolution-title">
+    <div><h2 id="evolution-title" tabindex="-1">Evolución de ${pupil==='aki'?'Aki':'Kai'}</h2>
+    <p class="mut">Cada cinturón cambia la silueta del personaje en los ejercicios. Compara los hombros, los brazos y las piernas con el mismo uniforme.</p>
+    <label>Comparar con<select id="compareRank">${RANKS.map((r,i)=>`<option ${i===compare?'selected':''}>${r.name} · ${r.min} entrenos</option>`).join('')}</select></label></div>
+    <div class="comparison">
+      <figure data-level="${current}"></figure>
+      <figure data-level="${compare}" aria-live="polite"></figure>
+    </div></section>`;
+}
+function drawEvolution(frame,level=Number(frame.dataset.level)){
+  const rank=RANKS[level],left=rank.min-trains().length;
+  const status=left>0?(left===1?'Falta 1 entreno':`Faltan ${left} entrenos`):'Alcanzado';
+  frame.dataset.level=level;
+  frame.style.setProperty('--belt',rank.color);
+  frame.innerHTML=`<small>${frame.matches(':first-child')?'Rango actual':'Vista previa'}</small>
+    <svg class="fig" data-h="1" data-d="fitting" data-v="f" data-stage="${level}" aria-hidden="true"></svg>
+    <figcaption><b>${rank.name}</b>Cinturón ${rank.belt}<small>${status}</small></figcaption>`;
+  const model=frame.querySelector('svg');
+  drawFig(model,0);
+  model.setAttribute('viewBox','50 -2 60 110');
+}
 function vProg(){
   const lv=levels(),ds=daySet(),cal=lastDays(28),tr=trains();
   const medMin=ST.recs.filter(r=>r.kind==='med').reduce((a,r)=>a+(Number(r.mins)||0),0);
@@ -1595,6 +1650,7 @@ function vProg(){
 <div class="st"><div class="n">${tr.reduce((a,r)=>a+(Number(r.mins)||0),0)}</div>minutos entrenando</div>
 <div class="st"><div class="n">${medMin}</div>minutos meditando</div></div></section>
 ${ranksPanel(tr)}
+${evolutionPanel(tr.length)}
 ${adventureMap(tr.length)}
 ${achievementPanel()}
 <section class="blk wrap two"><div><h2>Últimos 28 días</h2><div class="cal">${cal.map(d=>{const x=ds[d]||{};return `<i class="${x.train&&x.med?'both':x.train?'on':x.med?'med':''}" title="${d}">${Number(d.slice(8))}</i>`}).join('')}</div><p class="small mut">Naranja: entreno · Lavanda: meditación</p></div>
@@ -1743,11 +1799,14 @@ function medStop(){
 /* ---------- Router y eventos ---------- */
 const VIEWS={hoy:vHoy,ejercicios:vLib,progreso:vProg,meditar:vMed};
 const view=()=>{const h=location.hash.slice(1);return VIEWS[h]?h:'hoy'};
+const figuresByRank=RANKS.map((_,i)=>silhouette(i/(RANKS.length-1)));
 function render(){
+  document.body.dataset.stage=RANKS.indexOf(dojoRank().rank);
   paintOutfit(document.body,equipped());
   document.body.style.setProperty('--belt',dojoRank().rank.color);
   const v=view();$('#main').innerHTML=VIEWS[v]();
   document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
+  document.querySelectorAll('.evolution figure').forEach(frame=>drawEvolution(frame));
   hookFigs($('#main'));
   const ch=$('#ch');if(ch){chRO.disconnect();chRO.observe(ch);drawChart()}
 }
@@ -1760,6 +1819,10 @@ document.addEventListener('visibilitychange',refreshMissions);
 setInterval(refreshMissions,30000);
 addEventListener('hashchange',()=>{if(ST.med&&view()!=='meditar')medStop();render();scrollTo(0,0)});
 document.addEventListener('change',e=>{
+  if(e.target.id==='compareRank'){
+    drawEvolution($('.evolution figure:last-child'),e.target.selectedIndex);
+    return;
+  }
   if(e.target.id!=='groupJump'||!e.target.value)return;
   const group=document.getElementById('group-'+e.target.value);
   group.focus({preventScroll:true});
@@ -1798,10 +1861,11 @@ document.addEventListener('click',e=>{
   switch(a){
     case 'wardrobe':openWardrobe();break;
     case 'inspect':inspectExercise(b.closest('.lvl'));break;
+    case 'evolution':
     case 'openMap':{
       addEventListener('hashchange',()=>{
-        const title=$('#map-title');
-        if(title){title.focus({preventScroll:true});$('.adventure').scrollIntoView({block:'center'})}
+        const section=$(a==='evolution'?'.evolution':'.adventure');
+        if(section){section.querySelector('h2').focus({preventScroll:true});section.scrollIntoView({block:'center'})}
       },{once:true});
       location.hash='progreso';
       break;
