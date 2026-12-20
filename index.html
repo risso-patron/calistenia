@@ -148,6 +148,11 @@ section.blk{padding-block:28px}
 .ren p,.rank-summary p{margin:4px 0;line-height:1.45}
 .ren a{margin-left:auto;color:#ffcb94;padding-block:12px;white-space:nowrap;font-weight:600;text-underline-offset:4px}
 #run .ren{font-size:16px}
+.belt-label{display:inline-flex;align-items:center;gap:8px;color:var(--ink);font-size:14px;font-weight:600}
+.belt-label svg{width:40px;flex:none;fill:var(--belt);stroke:#16172a;stroke-width:1.4}
+.ranks li .belt-label{display:grid;gap:4px;justify-items:center;font-size:12px;color:inherit}
+.ranks li:not(.earned) .belt-label svg{opacity:.65}
+.ranks li small{margin-block:4px 10px}
 .ranks details{margin-top:8px}
 .ranks summary::after{content:'+';margin-left:auto;font-size:22px}
 .ranks details[open] summary::after{content:'−'}
@@ -156,9 +161,9 @@ section.blk{padding-block:28px}
 .rank-summary progress{width:min(70%,400px);height:10px;accent-color:#ffb96e;margin-right:8px}
 .ranks ol{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:14px;padding:0 0 20px}
 .ranks li{display:grid;text-align:center;justify-items:center;color:var(--mut)}
-.ranks li span{border:2px dashed #85879d;width:52px;height:52px;display:grid;place-items:center;border-radius:14px;margin-bottom:6px;font:30px serif}
+.ranks li>span[lang]{border:2px dashed #85879d;width:52px;height:52px;display:grid;place-items:center;border-radius:14px;margin-bottom:6px;font:30px serif}
 .ranks .earned{color:#ffcb94}
-.ranks .earned span{border:3px double #ffc58d;background:#923921;color:#fff1d6;transform:rotate(-6deg)}
+.ranks .earned>span[lang]{border:3px double #ffc58d;background:#923921;color:#fff1d6;transform:rotate(-6deg)}
 @media(max-width:600px){
  .ren,.rank-summary{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:start;padding:14px}
  .ren a{grid-column:2;margin:0;padding:10px 0 2px;min-height:44px}
@@ -397,7 +402,11 @@ const pieces={
     <path fill="#ffe5bb" d="M-4-3L0 4 4-3 0-2Z"/>
     <path d="M-4-3L0 4M4-3L-3 10" fill="none" stroke="#222b4a" stroke-width="2"/>
     <path d="M-7 14H7V20H-7Z" fill="var(--pants)"/>
-    <path d="M-7 14H7V16H-7Z" fill="#ffc65c"/> `,
+    <g class="obi" fill="var(--belt)">
+      <path d="M-7 13.3H7V16.5H-7Z"/>
+      <path d="M0 15L4 20 2 21 0 17-2 20-4 19Z"/>
+      <rect x="-1.8" y="13.4" width="3.6" height="3.2" rx=".8"/>
+    </g>`,
   shoulders:'<rect x="-4" width="8" height="20" rx="2" fill="var(--gi)"/>',
   hips:'<rect x="-5" width="10" height="20" rx="3" fill="var(--pants)"/>',
   thigh:`<path fill="var(--pants)" d="M-5 0Q-5-7 2-5Q8-4 6 6L4 21Q0 25-5 20L-6 7Z"/>
@@ -705,18 +714,25 @@ function lastDays(n){const out=[],d=new Date();d.setDate(d.getDate()-n+1);for(le
 
 // Los rangos se calculan desde el historial y no cambian los niveles de ejercicio.
 const RANKS=[
-  {name:'Aprendiz',min:0,seal:'芽'},
-  {name:'Discípulo',min:5,seal:'竹'},
-  {name:'Guerrero',min:15,seal:'火'},
-  {name:'Samurái',min:30,seal:'心'},
-  {name:'Maestro',min:60,seal:'山'},
-  {name:'Sensei',min:100,seal:'道'},
-  {name:'Leyenda',min:200,seal:'龍'}
+  {name:'Aprendiz',min:0,seal:'芽',belt:'blanco',color:'#fff7dd'},
+  {name:'Discípulo',min:5,seal:'竹',belt:'amarillo',color:'#ffe03a'},
+  {name:'Guerrero',min:15,seal:'火',belt:'verde',color:'#69df81'},
+  {name:'Samurái',min:30,seal:'心',belt:'azul',color:'#48baff'},
+  {name:'Maestro',min:60,seal:'山',belt:'violeta',color:'#d29aff'},
+  {name:'Sensei',min:100,seal:'道',belt:'rojo',color:'#ff4556'},
+  {name:'Leyenda',min:200,seal:'龍',belt:'dorado',color:'#ffaf26'}
 ];
 function dojoRank(count=trains().length){
   const index=RANKS.filter(r=>count>=r.min).length-1;
   const rank=RANKS[index],next=RANKS[index+1];
   return {rank,next,count,remaining:next?next.min-count:0};
+}
+function beltLabel(rank){
+  return `<span class="belt-label" style="--belt:${rank.color}"><svg viewBox="0 0 60 28" aria-hidden="true">
+    <path d="M2 3Q30 7 58 3V14Q30 18 2 14Z"/>
+    <path d="M27 11L13 22 22 26 30 15 39 26 48 22 32 10Z"/>
+    <rect x="24" y="4" width="12" height="13" rx="3"/>
+  </svg>Cinturón ${rank.belt}</span>`;
 }
 function renMood(training,today,day){
   const recent=training.filter(r=>r.date===today);
@@ -744,7 +760,7 @@ function renFinish(count,pain){
   const {rank}=dojoRank(count);
   if(pain!=='no')return 'Gracias por registrar cómo te sientes. Tu esfuerzo cuenta. Hoy toca cuidarte.';
   if(count===1)return '¡Primer entrenamiento en el dojo! Ya diste el paso más difícil.';
-  if(rank.min===count&&count>0)return `¡Nuevo rango! Has ganado el sello de ${rank.name} con ${count} entrenamientos.`;
+  if(rank.min===count&&count>0)return `¡Nuevo rango! Con ${count} entrenamientos has ganado el sello de ${rank.name} y el cinturón ${rank.belt}.`;
   return 'Una sesión más en tu camino. Descansa y vuelve cuando estés listo.';
 }
 
@@ -916,15 +932,15 @@ function ranksPanel(training){
   const mood=renMood(training,todayS());
   const celebrating=renResult(count,'no')==='proud'&&count>0&&mood!=='care';
   const {rank,next,remaining}=dojoRank(count);
-  const message=next?`${remaining===1?'Te falta 1 entrenamiento':'Te faltan '+remaining+' entrenamientos'} para alcanzar el rango de ${next.name}.`:'Alcanzaste el rango más alto del dojo. ¡Los siete sellos son tuyos!';
+  const message=next?`${remaining===1?'Te falta 1 entrenamiento':'Te faltan '+remaining+' entrenamientos'} para alcanzar el rango de ${next.name} y conseguir el cinturón ${next.belt}.`:'Alcanzaste el rango más alto del dojo. ¡Los siete sellos y el cinturón dorado son tuyos!';
   return `<section class="wrap ranks" aria-label="Rangos del dojo">
 <div class="rank-summary">${portrait(celebrating?'proud':mood)}
-<div><span class="rank-label">Tu rango</span><h2>${rank.name}</h2>
+<div><span class="rank-label">Tu rango</span><h2>${rank.name}</h2>${beltLabel(rank)}
 <p>${message}</p>
 ${next?`<progress aria-label="Entrenamientos para llegar a ${next.name}" value="${count}" max="${next.min}"></progress> <b>${count}/${next.min}</b>`:''}</div></div>
-<details><summary>Sellos del dojo</summary>
+<details><summary>Sellos y cinturones del dojo</summary>
 <p class="mut">Cada entrenamiento guardado cuenta, incluidos los días de movilidad. Descansar no te quita sellos. La meditación se registra aparte.</p>
-<ol>${RANKS.map(r=>`<li class="${r.min<=count?'earned':''}"><span aria-hidden="true" lang="ja">${r.seal}</span><b>${r.name}</b><small>${r.min<=count?'✓ Ganado':r.min+' entrenos'}</small></li>`).join('')}</ol></details></section>`;
+<ol>${RANKS.map(r=>`<li class="${r.min<=count?'earned':''}"><span aria-hidden="true" lang="ja">${r.seal}</span><b>${r.name}</b><small>${r.min<=count?'✓ Ganado':r.min+' entrenos'}</small>${beltLabel(r)}</li>`).join('')}</ol></details></section>`;
 }
 function vHoy(){
   const day=nextDay(),lv=levels(),D=DAYS[day],st=buildSteps(day,lv);
@@ -937,9 +953,9 @@ function vHoy(){
 <p class="meta">≈ ${estMin(st)} min · ${D.tr?'calentamiento, 3 ejercicios × 3 rondas y vuelta a la calma':'9 movimientos guiados para recuperar'}</p>
 <button class="big" data-a="start">Empezar entreno</button>
 <div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
-</div><img class="dawn" src="assets/dojo.webp" width="1536" height="1024" fetchpriority="high" alt="Un practicante se estira en el dojo frente a las montañas al amanecer."></div></section>
+</div><img class="dawn" src="assets/${pupil}.webp" width="1248" height="832" fetchpriority="high" alt="${pupil==='aki'?'Aki':'Kai'} se prepara para entrenar al amanecer."></div></section>
 <div class="wrap welcome">${renWelcome(day)}</div>
-<section class="blk wrap"><h2>La sesión de hoy</h2><div class="grid3">${items}</div></section>
+<section class="blk wrap"><h2>La sesión de hoy</h2><p>${beltLabel(dojoRank().rank)}</p><div class="grid3">${items}</div></section>
 <section class="blk wrap"><div class="stats">
 <div class="st"><div class="n hot">${streak()}</div>días seguidos</div>
 <div class="st"><div class="n">${week7}<span class="mut" style="font-size:.5em">/7</span></div>entrenos en 7 días<div class="week">${wk.map(d=>`<i class="${ds[d]&&ds[d].train?'on':ds[d]&&ds[d].med?'med':''}" title="${d}"></i>`).join('')}</div></div>
@@ -1152,6 +1168,7 @@ function medStop(){
 const VIEWS={hoy:vHoy,ejercicios:vLib,progreso:vProg,meditar:vMed};
 const view=()=>{const h=location.hash.slice(1);return VIEWS[h]?h:'hoy'};
 function render(){
+  document.body.style.setProperty('--belt',dojoRank().rank.color);
   const v=view();$('#main').innerHTML=VIEWS[v]();
   document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
   hookFigs($('#main'));
