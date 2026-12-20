@@ -83,6 +83,7 @@ section.blk{padding-block:28px}
   <p><button data-a="showMemory">Ver copia de la sesión actual</button> <button id="showOriginal" data-a="showOriginal" hidden>Ver copia original</button> <button id="retryStorage" data-a="retryStorage" hidden>Reintentar guardado</button></p>
   <textarea id="storageCopy" hidden readonly aria-label="Copia de recuperación; selecciona y copia el texto" rows="5" style="width:100%"></textarea>
 </aside>
+<aside class="wrap" id="draftNotice" hidden><p id="draftMessage" role="alert" style="color:var(--warn)"></p><button id="discardInvalidDraft" data-a="discardInvalidDraft" hidden>Descartar borrador incompatible</button></aside>
 <main id="main"></main>
 
 <style>
@@ -542,22 +543,105 @@ function importData(txt){
   return msg;
 }
 
+/* ---------- Borrador de entrenamiento ---------- */
+const DRAFT_KEY='f15-run-v1';
+let draftRaw=null,draftProblem='',draftBlocked=false,lastCheckpoint=0,draftPendingHistory=false;
+function draftMessage(){
+  return draftProblem==='invalid'?'Hay un borrador incompatible. Se conserva hasta que decidas descartarlo.':
+    draftProblem==='changed'?'Otra pestaña cambió el borrador. No se sobrescribirá.':
+    draftProblem?'No se pudo guardar o leer el entrenamiento en curso. Si cierras, podrías perder el progreso.':'';
+}
+function showDraftNotice(){
+  const el=$('#draftNotice'),msg=draftMessage();
+  if(el){el.hidden=!msg;$('#draftMessage').textContent=msg;$('#discardInvalidDraft').hidden=draftProblem!=='invalid'}
+  const runMessage=$('#draftRunNotice');if(runMessage){runMessage.hidden=!msg;runMessage.textContent=msg}
+}
+function setDraftProblem(problem,blocked=false){draftProblem=problem;draftBlocked=blocked;showDraftNotice()}
+function newRunId(){
+  let id;do{id='s'+Date.now()+String(Math.floor(Math.random()*1000000000)).padStart(9,'0')}while(ST.recs.some(r=>r.id===id));
+  return id;
+}
+function draftTimed(run){const s=run.steps[run.i];return s.k==='t'||s.k==='rest'||(s.k==='set'&&run.stage==='hold')}
+function draftRemaining(run,now=Date.now()){
+  return draftTimed(run)?Math.max(0,run.paused?run.rem:run.endAt-now):0;
+}
+function makeDraft(run,now=Date.now()){
+  return {v:1,id:run.id,day:run.day,lv:run.lv,i:run.i,log:run.log,stage:run.stage,pain:run.pain,
+    rem:draftRemaining(run,now),elapsed:Math.max(0,now-run.t0),reps:run.reps??null};
+}
+function decodeDraft(d,now=Date.now()){
+  if(!isObject(d)||d.v!==1||typeof d.id!=='string'||!/^s\d+$/.test(d.id)||
+    !own(DAYS,d.day)||!validLevels(d.lv)||!Object.keys(DEF).every(k=>own(d.lv,k))||
+    !isObject(d.log)||!Number.isSafeInteger(d.i)||!Number.isFinite(d.rem)||d.rem<0||
+    !Number.isSafeInteger(d.elapsed)||d.elapsed<0||!['','no','leve','dolor'].includes(d.pain)||
+    !(d.reps===null||Number.isInteger(d.reps)&&d.reps>=0&&d.reps<=200))return null;
+  const steps=buildSteps(d.day,d.lv);
+  if(d.i<0||d.i>=steps.length)return null;
+  const s=steps[d.i],allowed=s.k==='set'?(Lof(s).u==='s'?['ready','hold']:['do','log']):[''];
+  if(!allowed.includes(d.stage))return null;
+  for(const [tr,sets] of Object.entries(d.log)){
+    if(!own(DEF,tr)||!Array.isArray(sets)||sets.length>3)return null;
+    if(sets.some((v,j)=>v!==null&&(!Number.isInteger(v)||v<0||v>200||
+      !steps.slice(0,d.i).some(p=>p.k==='set'&&p.tr===tr&&p.r===j+1))))return null;
+  }
+  const maxRem=s.k==='t'?s.secs*1000:s.k==='rest'?24*60*60*1000:s.k==='set'&&d.stage==='hold'?Lof(s).t[1]*1000:0;
+  if(d.rem>maxRem)return null;
+  return {id:d.id,day:d.day,lv:d.lv,steps,i:d.i,log:d.log,t0:now-d.elapsed,paused:true,rem:d.rem,endAt:0,stage:d.stage,pain:d.pain,done:null,reps:d.reps,recovering:true,recoveryStarted:now};
+}
+function sameDraft(){
+  if(draftBlocked)return false;
+  try{
+    if(localStorage.getItem(DRAFT_KEY)!==draftRaw){setDraftProblem('changed',true);return false}
+    return true;
+  }catch(e){setDraftProblem('read',true);return false}
+}
+function saveDraft(){
+  const run=ST.run;if(!run||run.done||run.i<0||run.recovering||!sameDraft())return false;
+  try{const raw=JSON.stringify(makeDraft(run));localStorage.setItem(DRAFT_KEY,raw);draftRaw=raw;lastCheckpoint=Date.now();setDraftProblem('');return true}
+  catch(e){lastCheckpoint=Date.now();setDraftProblem('write');return false}
+}
+function clearDraft(){
+  if(!sameDraft())return false;
+  try{localStorage.removeItem(DRAFT_KEY);draftRaw=null;setDraftProblem('');return true}
+  catch(e){setDraftProblem('write');return false}
+}
+function loadDraft(){
+  try{draftRaw=localStorage.getItem(DRAFT_KEY)}catch(e){setDraftProblem('read',true);return null}
+  if(draftRaw===null)return null;
+  let run;try{run=decodeDraft(JSON.parse(draftRaw))}catch(e){}
+  if(!run){setDraftProblem('invalid',true);return null}
+  if(ST.recs.some(r=>r.id===run.id)){clearDraft();return null}
+  return run;
+}
+function discardInvalidDraft(){
+  if(draftProblem!=='invalid')return false;
+  draftBlocked=false;return clearDraft();
+}
+function freezeDraft(){
+  const run=ST.run;if(!run||run.done||run.recovering)return;
+  if(draftTimed(run)&&!run.paused){run.rem=draftRemaining(run);run.paused=true;keepAwake(false);renderRun()}
+  saveDraft();
+}
+
 /* ---------- Pantalla de entreno ---------- */
 let tickT=null,lastBeep=-1;
 function startRun(){
+  if(ST.run&&!ST.run.done)return;
+  if(draftPendingHistory){toast('Primero reintenta guardar el historial anterior.');return}
+  if(draftRaw!==null&&!draftBlocked){const recovered=loadDraft();if(recovered){ST.run=recovered;$('#run').classList.add('on');document.body.style.overflow='hidden';renderRun();return}}
   const day=nextDay(),lv=levels();
-  ST.run={day,steps:buildSteps(day,lv),i:-1,log:{},t0:Date.now(),paused:false,rem:0,endAt:0,stage:'',pain:'',done:null};
+  ST.run={id:newRunId(),day,lv,steps:buildSteps(day,lv),i:-1,log:{},t0:Date.now(),paused:false,rem:0,endAt:0,stage:'',pain:'',done:null,reps:null};
   beep(0,0.01,0.001);keepAwake(true);
   $('#run').classList.add('on');document.body.style.overflow='hidden';
   go(0);
 }
 const R=()=>ST.run,step=()=>R().steps[R().i];
 function go(i){
-  const run=R();run.i=i;run.stage='';lastBeep=-1;const s=step();
+  const run=R();run.i=i;run.stage='';run.reps=null;run.paused=false;lastBeep=-1;const s=step();
   if(s.k==='t'||s.k==='rest'){run.rem=s.secs*1000;run.endAt=Date.now()+run.rem}
   else if(s.k==='set')run.stage=Lof(s).u==='s'?'ready':'do';
   if(s.k==='end')keepAwake(false);
-  renderRun();
+  saveDraft();renderRun();
 }
 const next=()=>go(R().i+1);
 function logVal(s,v){
@@ -567,6 +651,7 @@ function logVal(s,v){
 function peek(){const st=R().steps;for(let j=R().i+1;j<st.length;j++)if(st[j].k==='t'||st[j].k==='set')return st[j];return null}
 function renderRun(){
   const run=R(),el=$('#run');if(!run){el.classList.remove('on');el.innerHTML='';document.body.style.overflow='';return}
+  if(run.recovering){el.innerHTML='<div class="rtop"><span class="ph">Entrenamiento interrumpido</span></div><div class="rbody"><div class="rin"><p id="draftRunNotice" role="alert" hidden style="color:var(--warn)"></p><h2>¿Continuar tu entrenamiento?</h2><p class="tgt">Día '+run.day+' · paso '+(run.i+1)+' de '+run.steps.length+'</p><p>Se conservarán las series registradas. El temporizador no se iniciará automáticamente.</p></div></div><div class="ract"><button data-a="discardRun">Descartar entrenamiento</button><button class="prim" data-a="resumeRun">Continuar entrenamiento</button></div>';showDraftNotice();return}
   const s=step(),n=run.steps.length;
   const ph=s.k==='t'?s.ph:s.k==='set'?`Ronda ${s.r} de 3 · Día ${run.day}`:s.k==='rest'?s.lab:'Sesión terminada';
   let body='',act='';
@@ -583,7 +668,7 @@ function renderRun(){
     body=`${demo(L.d,s.tr+':'+s.lv)}<h2>${L.n}</h2>${s.side?`<div class="side">${s.side}</div>`:''}<div class="tgt">Objetivo: ${tgt(L)}</div>`;
     if(run.stage==='do'){body+=`<ul class="cues">${T.cue.slice(0,3).map(c=>`<li>${c}</li>`).join('')}</ul>`;act=`<button class="prim" data-a="done">Serie hecha</button>`}
     else if(run.stage==='log'){
-      const prev=(run.log[s.tr]||[])[s.r-2];const v=prev!=null?prev:Math.round((L.t[0]+L.t[1])/2);
+      const prev=(run.log[s.tr]||[])[s.r-2];const v=run.reps??(prev!=null?prev:Math.round((L.t[0]+L.t[1])/2));
       body+=`<p><b>¿Cuántas repeticiones${L.s?' por lado':''} hiciste con buena técnica?</b></p><div class="step"><button data-a="dec" aria-label="Menos">−</button><input id="reps" type="number" inputmode="numeric" min="0" max="200" value="${v}" aria-label="Repeticiones"><button data-a="inc" aria-label="Más">+</button></div>`;
       act=`<button class="prim" data-a="save">Guardar y descansar</button>`;
     }else if(run.stage==='ready'){body+=`<ul class="cues">${T.cue.slice(0,3).map(c=>`<li>${c}</li>`).join('')}</ul>`;act=`<button class="prim" data-a="hold">Empezar ${L.t[1]} s</button>`}
@@ -594,30 +679,34 @@ function renderRun(){
       body=`<h2>${storageIssue?'Sesión completada; sin guardar en el dispositivo':'¡Sesión guardada!'}</h2><p class="tgt">${run.done.mins} min · Día ${run.day}</p>${run.done.msgs.map(m=>`<p class="msg">${esc(m)}</p>`).join('')}`;
       act=`<button class="prim" data-a="close">Cerrar</button>`;
     }else{
-      const rows=Object.entries(run.log).map(([tr,sets])=>{const L=TR[tr].lv[levels()[tr]-1];return `<div><span>${L.n}</span><b>${sets.filter(v=>v!=null).join(' · ')} ${L.u==='s'?'s':'reps'}</b></div>`}).join('');
+      const rows=Object.entries(run.log).map(([tr,sets])=>{const L=TR[tr].lv[run.lv[tr]-1];return `<div><span>${L.n}</span><b>${sets.filter(v=>v!=null).join(' · ')} ${L.u==='s'?'s':'reps'}</b></div>`}).join('');
       body=`<h2>Buen trabajo</h2>${rows?`<div class="sum">${rows}</div>`:'<p>Movilidad completada.</p>'}<p><b>¿Cómo están tus muñecas después de la sesión?</b></p><div class="pains">${[['no','Sin molestia'],['leve','Molestia leve'],['dolor','Dolor']].map(([k,t])=>`<button data-pain="${k}" aria-pressed="${run.pain===k}">${t}</button>`).join('')}</div><p class="small mut">Con molestia no se sube de nivel en ejercicios que usan las manos; con dolor se baja uno.</p>`;
       act=`<button class="prim" data-a="finish" ${run.pain?'':'disabled'}>Guardar sesión</button>`;
     }
   }
-  el.innerHTML=`<div class="rtop"><span class="ph">${ph}</span><button data-a="snd" aria-pressed="${ST.sound}">${ST.sound?'Sonido sí':'Sonido no'}</button><button data-a="exit">Salir</button></div><div><div class="bar"><i style="width:${Math.round(run.i/(n-1)*100)}%"></i></div><div class="rbody"><div class="rin">${body}</div></div></div><div class="ract">${act}</div>`;
+  el.innerHTML=`<div class="rtop"><span class="ph">${ph}</span><button data-a="snd" aria-pressed="${ST.sound}">${ST.sound?'Sonido sí':'Sonido no'}</button><button data-a="exit">Salir</button></div><div><div class="bar"><i style="width:${Math.round(run.i/(n-1)*100)}%"></i></div><div class="rbody"><div class="rin"><p id="draftRunNotice" role="alert" hidden style="color:var(--warn)"></p>${body}</div></div></div><div class="ract">${act}</div>`;
   el.style.gridTemplateRows='auto minmax(0,1fr) auto';
   el.children[1].style.cssText='display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0';
-  hookFigs(el);
+  hookFigs(el);showDraftNotice();
 }
 function tick(){
-  const run=R();if(!run||run.paused)return;const s=step();
-  const timedNow=s.k==='t'||s.k==='rest'||(s.k==='set'&&run.stage==='hold');if(!timedNow)return;
+  const run=R();if(!run||run.paused||run.recovering||run.done)return;if(document.visibilityState==='hidden'){if(draftTimed(run))freezeDraft();return}const s=step();
+  const timedNow=s.k==='t'||s.k==='rest'||(s.k==='set'&&run.stage==='hold');if(!timedNow){if(Date.now()-lastCheckpoint>=5000)saveDraft();return}
   run.rem=run.endAt-Date.now();const sec=Math.ceil(run.rem/1000);
   const c=$('#clk');if(c)c.textContent=fmt(run.rem/1000);
   if(sec<=3&&sec>0&&sec!==lastBeep){lastBeep=sec;beep(660)}
   if(run.rem<=0){beep(990,.35);if(s.k==='set')logVal(s,Lof(s).t[1]);next()}
+  else if(Date.now()-lastCheckpoint>=1000)saveDraft();
 }
 tickT=setInterval(tick,200);
 function finishRun(){
-  const run=R(),prev=levels(),lv={...prev},msgs=[];
-  const ex=Object.entries(run.log).map(([tr,sets])=>({tr,lv:prev[tr],sets:sets.filter(v=>v!=null)}));
+  const run=R();if(!run||run.done||run.recovering||step().k!=='end'||!['no','leve','dolor'].includes(run.pain))return;
+  if(ST.recs.some(r=>r.id===run.id)){run.done={mins:ST.recs.find(r=>r.id===run.id).mins,msgs:[]};clearDraft();renderRun();return}
+  const prev=levels(),lv={...prev},msgs=[];
+  const ex=Object.entries(run.log).map(([tr,sets])=>({tr,lv:run.lv[tr],sets:sets.filter(v=>v!=null)}));
   const old=trains().slice().sort((a,b)=>b.ts-a.ts);
   ex.forEach(e=>{
+    if(prev[e.tr]!==e.lv)return; // A newer manual adjustment wins over an older draft.
     const T=TR[e.tr],L=T.lv[e.lv-1],full=x=>x&&x.sets.length>=3&&x.sets.every(v=>v>=L.t[1]);
     let pe=null;for(const r of old){const f=(r.ex||[]).find(x=>x.tr===e.tr&&x.lv===e.lv);if(f){pe=f;break}}
     const handBlock=run.pain!=='no'&&HAND.includes(e.tr);
@@ -628,7 +717,9 @@ function finishRun(){
   if(run.pain==='dolor')msgs.push('Has marcado dolor en las muñecas. Si sigue mañana o aparece en reposo, para los ejercicios que usan las manos y consulta a un fisioterapeuta.');
   if(run.pain==='leve')msgs.push('Molestia leve: mantenemos los niveles de los ejercicios que usan las manos hasta que entrenes sin molestias.');
   const mins=Math.max(1,Math.round((Date.now()-run.t0)/60000));
-  addRec({id:'s'+Date.now(),kind:'train',ts:Date.now(),date:todayS(),day:run.day,mins,ex,pain:run.pain,levels:lv});
+  saveDraft(); // Keep the last checkpoint until the history write succeeds.
+  const saved=addRec({id:run.id,kind:'train',ts:Date.now(),date:todayS(),day:run.day,mins,ex,pain:run.pain,levels:lv});
+  if(saved)clearDraft();else draftPendingHistory=true;
   ST.over=null;run.done={mins,msgs};renderRun();
 }
 
@@ -643,7 +734,7 @@ function vHoy(){
   return `<section class="hero"><div class="wrap hg"><div>
 <p class="k">Hoy toca · Día ${day}</p><h1>${D.n}</h1>
 <p class="meta">≈ ${estMin(st)} min · ${D.tr?'calentamiento, 3 ejercicios × 3 rondas y vuelta a la calma':'9 movimientos guiados para recuperar'}</p>
-<button class="big" data-a="start">Empezar entreno</button>
+<button class="big" data-a="start">${draftRaw!==null&&!draftBlocked?'Continuar entreno':'Empezar entreno'}</button>
 <div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
 </div><div class="hfig">${dual(first)}</div></div></section>
 <section class="blk wrap"><h2>La sesión de hoy</h2><div class="grid3">${items}</div></section>
@@ -751,23 +842,26 @@ document.addEventListener('click',e=>{
   if(b.dataset.tr){ST.track=b.dataset.tr;document.querySelectorAll('[data-tr]').forEach(x=>x.setAttribute('aria-pressed',x===b));drawChart();return}
   if(b.dataset.mt){MS.type=b.dataset.mt;render();return}
   if(b.dataset.mm){MS.min=Number(b.dataset.mm);render();return}
-  if(b.dataset.pain){run.pain=b.dataset.pain;renderRun();return}
+  if(b.dataset.pain){run.pain=b.dataset.pain;saveDraft();renderRun();return}
   switch(a){
     case 'start':startRun();break;
     case 'skip':next();break;
-    case 'add':run.endAt+=15000;run.rem+=15000;tick();break;
-    case 'pause':if(run.paused){run.paused=false;run.endAt=Date.now()+run.rem}else{run.paused=true;run.rem=run.endAt-Date.now()}renderRun();break;
-    case 'done':run.stage='log';renderRun();setTimeout(()=>{const i=$('#reps');if(i)i.select()},50);break;
-    case 'inc':case 'dec':{const i=$('#reps');i.value=Math.max(0,(Number(i.value)||0)+(a==='inc'?1:-1));break}
+    case 'add':{const rem=draftRemaining(run);run.rem=Math.min(24*60*60*1000,rem+15000);if(!run.paused)run.endAt=Date.now()+run.rem;saveDraft();renderRun();break}
+    case 'pause':if(run.paused){run.paused=false;run.endAt=Date.now()+run.rem;keepAwake(true)}else{run.rem=draftRemaining(run);run.paused=true;keepAwake(false)}saveDraft();renderRun();break;
+    case 'done':run.stage='log';saveDraft();renderRun();setTimeout(()=>{const i=$('#reps');if(i)i.select()},50);break;
+    case 'inc':case 'dec':{const i=$('#reps');i.value=Math.max(0,Math.min(200,Math.round(Number(i.value)||0)+(a==='inc'?1:-1)));run.reps=Number(i.value);saveDraft();break}
     case 'save':{const v=Math.max(0,Math.min(200,Math.round(Number($('#reps').value)||0)));logVal(step(),v);next();break}
-    case 'hold':run.stage='hold';run.rem=Lof(step()).t[1]*1000;run.endAt=Date.now()+run.rem;run.paused=false;renderRun();break;
-    case 'stopHold':{const s=step(),L=Lof(s);logVal(s,Math.max(0,Math.round(L.t[1]-Math.max(0,run.endAt-Date.now())/1000)));next();break}
+    case 'hold':run.stage='hold';run.rem=Lof(step()).t[1]*1000;run.endAt=Date.now()+run.rem;run.paused=false;saveDraft();renderRun();break;
+    case 'stopHold':{const s=step(),L=Lof(s);logVal(s,Math.max(0,Math.round(L.t[1]-draftRemaining(run)/1000)));next();break}
     case 'finish':finishRun();break;
     case 'close':ST.run=null;renderRun();render();break;
     case 'exit':
       if(run.i===run.steps.length-1&&run.done){ST.run=null;renderRun();render();break}
-      $('#run .ract').innerHTML='<span>¿Salir sin guardar esta sesión?</span><button data-a="exitYes">Salir</button><button class="prim" data-a="exitNo">Seguir entrenando</button>';break;
-    case 'exitYes':ST.run=null;keepAwake(false);renderRun();render();break;
+      $('#run .ract').innerHTML='<span>¿Qué quieres hacer con este entrenamiento?</span><button data-a="exitYes">Descartar</button><button data-a="saveExit">Guardar y salir</button><button class="prim" data-a="exitNo">Seguir entrenando</button>';break;
+    case 'exitYes':case 'discardRun':if(confirm('¿Descartar el entrenamiento sin registrarlo en tu historial?')){clearDraft();ST.run=null;keepAwake(false);renderRun();render()}break;
+    case 'saveExit':freezeDraft();if(!draftProblem){ST.run=null;keepAwake(false);renderRun();render()}else renderRun();break;
+    case 'resumeRun':run.t0+=Math.max(0,Date.now()-run.recoveryStarted);run.recovering=false;run.paused=draftTimed(run);if(!run.paused)keepAwake(true);saveDraft();renderRun();break;
+    case 'discardInvalidDraft':if(confirm('¿Descartar el borrador incompatible? El historial completado no se modifica.')){discardInvalidDraft();render()}break;
     case 'exitNo':renderRun();break;
     case 'snd':ST.sound=!ST.sound;try{localStorage.setItem('f15-sound',ST.sound?'1':'0')}catch(x){}renderRun();break;
     case 'medGo':{const v=$('#voice');ST.voice=!!(v&&v.checked);medStart();break}
@@ -778,19 +872,23 @@ document.addEventListener('click',e=>{
     case 'showMemory':case 'showOriginal':{
       const t=$('#storageCopy');t.value=a==='showOriginal'?recoveryRaw:exportData();t.hidden=false;t.focus();t.select();break;
     }
-    case 'retryStorage':if(saveLocal()){toast('Historial guardado en este dispositivo');render()}break;
+    case 'retryStorage':if(saveLocal()){if(draftPendingHistory){draftPendingHistory=false;clearDraft()}toast('Historial guardado en este dispositivo');render()}break;
   }
 });
+document.addEventListener('input',e=>{if(e.target.id==='reps'&&ST.run){ST.run.reps=Math.max(0,Math.min(200,Math.round(Number(e.target.value)||0)));saveDraft()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')freezeDraft()});
+addEventListener('pagehide',freezeDraft);
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='reps'){e.preventDefault();const b=document.querySelector('[data-a=save]');if(b)b.click()}});
 
 /* ---------- Arranque ---------- */
 function start(data){
-  if(data&&data.run){ST.run=data.run;ST.run.paused=true;if(!ST.run.rem)ST.run.rem=0;$('#run').classList.add('on');document.body.style.overflow='hidden';renderRun()}
+  ST.run=loadDraft();
+  if(ST.run){$('#run').classList.add('on');document.body.style.overflow='hidden';renderRun()}
   render();initDB();
   if(window.claude&&window.claude.use)window.claude.use('tts').then(t=>{if(t){ST.tts=t;if(view()==='meditar'&&!ST.med)render()}}).catch(()=>{});
 }
 const H=window.claude&&window.claude.hot;
-if(H)H.snapshot(()=>({run:ST.run&&!ST.run.done?ST.run:null}));
+if(H)H.snapshot(()=>({})); // Local versioned draft is authoritative; do not restore unvalidated host state.
 if(H&&H.ready)H.ready(start);else start(H&&H.data||{});
 }
 </script>
