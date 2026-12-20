@@ -1,0 +1,11 @@
+# Sprint 1.2 — Integridad y persistencia del historial
+
+Se mantiene el HTML estático, la clave f15-recs y el formato de exportación {app:"fuerza15",v:1,recs:[...]}.
+- Valida identidad, fecha, tiempo, tipo y estructura de sesiones; niveles enteros del catálogo, series numéricas no negativas. Permite campos adicionales y la importación de arrays históricos, pero exige los campos mínimos que produce la app actual. Las copias antiguas incompletas pueden requerir recuperación manual.
+- Conserva el primer ID y cuenta los registros inválidos o duplicados omitidos en una importación. Detecta colisiones de IDs en registros locales.
+- Si el historial local no es una lista válida, contiene registros inválidos o duplicados, conserva el original intacto, muestra los registros válidos y bloquea escrituras. Permite ver/copiar el original y los datos actuales desde la advertencia. No modifica ni elimina la copia original para recuperar espacio.
+- Un fallo de lectura bloquea escrituras; un fallo de cuota o escritura mantiene la sesión en memoria y permite reintentar. El usuario recibe una advertencia persistente, incluso en móvil. No se debe cerrar la pestaña sin copiar datos no guardados.
+- Si la clave cambió desde la última lectura/escritura propia, detiene el guardado. Esta comparación no es una transacción ni resuelve concurrencia simultánea entre pestañas.
+- La integración de nube heredada valida registros entrantes, evita enviar nuevas sesiones si el guardado local falla y conserva IDs remotos existentes al reconciliar. Reintentar guarda localmente; la reconciliación remota queda para una conexión posterior. No se certifica sincronización en tiempo real ni se modifica Supabase.
+- Ante datos dañados o cambio concurrente: copiar ambas versiones, recargar solo tras conservarlas y recuperar de forma asistida en un entorno seguro. No hay reparación destructiva ni restablecimiento automático.
+- Evidencias: 16 pruebas Node aprobadas localmente; sintaxis del script comprobada. CI y revisión de PR requeridas. Las pruebas de navegador, de la integración remota real y de recuperación de sesión en curso quedan pendientes. No se ha modificado la lógica de progresión ni rutinas; sin despliegues.
