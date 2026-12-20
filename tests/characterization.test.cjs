@@ -295,3 +295,27 @@ test('new scenery is announced once per rank, only for training',()=>{
   assert.equal(c.run("activePlace(5,'cascada').id"),'cascada');
   assert.equal(c.records().length,9);
 });
+
+test('every destination has a bounded, decorative scene independent of exercise figures',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('const ambientKey='),html.indexOf('function viewLabel(')),ctx);
+  for(const id of context().run('PLACES.map(p=>p.id)')){
+    const markup=ctx.atmosphere(id);
+    assert.match(markup,/aria-hidden="true"/);
+    assert.doesNotMatch(markup,/undefined|NaN|class="fig|<button/);
+    assert.ok((markup.match(/<i style=/g)||[]).length<=22);
+    assert.equal(markup,ctx.atmosphere(id));
+  }
+  assert.match(ctx.atmosphere('cascada'),/class="stream"/);
+  assert.match(ctx.atmosphere('sakura'),/lantern-glow/);
+});
+
+test('a saved effects preference suppresses scenery motion but preserves the exercise',()=>{
+  const ctx=vm.createContext({pupil:'kai',localStorage:{getItem:()=> 'off'},
+    demoOf:()=> 'march',keyOf:()=> 'm:march',FRONT:{},demo:()=>'<svg class="fig"></svg>'});
+  vm.runInContext(html.slice(html.indexOf('let animatedStep,'),html.indexOf('function trainingCues(')),ctx);
+  const markup=ctx.trainingStage({},false,'cascada');
+  assert.match(markup,/aria-pressed="false"/);
+  assert.match(markup,/class="fig"/);
+  assert.doesNotMatch(markup,/class="ambient/);
+});

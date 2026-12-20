@@ -73,17 +73,30 @@ with sync_playwright() as pw:
     p.set_viewport_size({'width':375,'height':800})
     click('start')
     stage=p.locator('#run .tatami')
-    assert stage.locator('svg:visible').count()==2
+    assert stage.locator('svg.fig:visible').count()==2
     assert 'patio.webp' in stage.evaluate("el=>getComputedStyle(el,'::before').backgroundImage")
+    ambient=stage.locator('.ambient')
+    effects=stage.locator('[data-a=ambient]')
+    assert ambient.evaluate("e=>e.getAnimations({subtree:true}).length>0")
+    p.emulate_media(reduced_motion="reduce")
+    assert not effects.is_visible() and not ambient.is_visible()
+    p.emulate_media(reduced_motion="no-preference")
+    click('ambient')
+    assert effects.get_attribute('aria-pressed')=='false' and ambient.count()==0
+    assert ev("localStorage.getItem('mi-dojo-ambient')==='off'")
+    assert stage.locator('svg.fig:visible').count()==2
+    click('ambient')
+    assert effects.get_attribute('aria-pressed')=='true'
     p.locator('#run .portrait img').evaluate('img=>img.decode()')
     for width in (320,375,768,1280):
         p.set_viewport_size({'width':width,'height':800})
         assert ev("['#run','.rtop','.rbody','.tatami','.ract'].every(sel=>{const e=document.querySelector(sel);return e.scrollWidth<=e.clientWidth+1})")
     p.set_viewport_size({'width':375,'height':800})
     click('view')
-    assert stage.locator('svg:visible').count()==1
+    assert stage.locator('svg.fig:visible').count()==1
     click('pause')
     assert stage.get_attribute('data-view')=='side'
+    assert ambient.evaluate("e=>e.getAnimations({subtree:true}).every(a=>a.playState==='paused')")
     assert 'Seguir' in p.locator('#run .ren').inner_text()
     time=p.locator('#clk').inner_text()
     click('view')
@@ -91,7 +104,7 @@ with sync_playwright() as pw:
     assert time==p.locator('#clk').inner_text()
     click('pause')
     click('view')
-    assert stage.locator('svg:visible').count()==2
+    assert stage.locator('svg.fig:visible').count()==2
     click('snd'); click('snd')
     p.wait_for_function("window.ctx.state==='running'")
     click('exit')
@@ -287,6 +300,8 @@ with sync_playwright() as pw:
     p.click('nav a[href="#hoy"]')
     p.click('[data-day="A"]')
     click('start')
+    assert ambient.locator('.stream').count()==11
+    assert ambient.locator('.stream').first.evaluate("e=>e.getAnimations()[0].playState==='running'")
     assert 'cascada.webp' in stage.evaluate("el=>getComputedStyle(el,'::before').backgroundImage")
     assert p.locator('#run .gi path').first.evaluate('el=>getComputedStyle(el).fill')=='rgb(140, 215, 120)'
     for _ in range(4):
@@ -299,4 +314,20 @@ with sync_playwright() as pw:
     assert p.locator('#run .tatami').count()==0
     click('save')
     assert p.locator('#run .nxt').count()==1
+    # Destinos avanzados en el perfil temporal de pruebas.
+    ev('''() => {
+        const sample=records().find(r=>r.kind==='train');
+        const data=Array.from({length:200},(_,i)=>({...sample,id:'s'+(i+1),ts:sample.ts+i}));
+        localStorage.setItem('f15-recs',JSON.stringify(data));
+    }''')
+    for place,kind in [('sendero','leaves'),('pagoda','maple'),('sakura','petals'),('monasterio','snow'),('fuji','motes')]:
+        p.evaluate("id=>localStorage.setItem('mi-dojo-place',id)",place)
+        p.reload()
+        click('start')
+        assert stage.locator('.ambient.'+kind).is_visible()
+        assert ambient.evaluate("e=>e.getAnimations({subtree:true}).some(a=>a.playState==='running')")
+    click('ambient')
+    p.reload()
+    click('start')
+    assert effects.get_attribute('aria-pressed')=='false' and ambient.count()==0
     br.close()
