@@ -172,6 +172,32 @@ section.blk{padding-block:28px}
 <div id="run" role="dialog" aria-modal="true" aria-label="Entrenamiento en curso"></div>
 
 <style>
+.missions{margin-top:24px}
+.quest-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.quest-heading h2,.achievements .quest-heading h2{font-size:clamp(21px,3vw,27px);margin:0}
+.quest-heading>b{color:#ffcb94;white-space:nowrap;font-variant-numeric:tabular-nums}
+.quest-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;list-style:none;padding:0;margin:14px 0 8px}
+.achievements .quest-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.quest{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(125deg,#20243b,#141b30);padding:16px;line-height:1.35}
+.quest>div{flex:1}
+.quest>span{display:grid;place-items:center;flex:none;width:46px;height:46px;border:3px double #747c99;border-radius:50%;color:#c7cfe4;font:25px serif}
+.quest small,.quest strong{display:block;margin-top:4px;font-size:14px}
+.quest small,.goal-bar{color:var(--mut)}
+.quest.won{background:linear-gradient(130deg,#21383c,#152237);border-color:#416461}
+.quest.won>span{border-color:#f5c283;color:#ffcf98;background:#322533;transform:rotate(-8deg)}
+.quest strong,.rewards{color:#9de7c9}
+.quest button{font-size:14px;padding-inline:12px}
+.goal-bar{display:flex;align-items:center;gap:10px;font-size:14px;margin-top:6px}
+.goal-bar progress{flex:1;height:9px;accent-color:#ffb96e}
+.rewards{list-style:none;padding:10px 14px;border-left:3px solid #ffbc79;background:#172638;text-align:left;margin:8px auto;border-radius:5px}
+@media(max-width:920px){.missions .quest-grid{grid-template-columns:1fr}.achievements .quest-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){
+  .achievements .quest-grid{grid-template-columns:1fr}
+  .quest{padding:12px;gap:10px}
+  .missions .quest{display:grid;grid-template-columns:auto 1fr}
+  .missions .quest>span{grid-row:1/3;align-self:start}
+  .missions .quest>:last-child{grid-column:2;justify-self:start;margin:0}
+}
 .welcome{padding-top:18px}
 .ren,.rank-summary{background:linear-gradient(110deg,#29243b,#141b31);border:1px solid #45405a;border-radius:18px;display:flex;align-items:center;gap:20px;padding:18px 22px;text-align:left;color:#fff8eb}
 .portrait{position:relative;overflow:hidden;display:block;flex:none;width:112px;height:112px;border-radius:50%;border:2px solid #ffbc79}
@@ -869,6 +895,46 @@ function levels(){
 }
 const trains=()=>ST.recs.filter(r=>r.kind==='train');
 const nextDay=()=>ST.over||'ABCD'[trains().length%4];
+// Las misiones y los logros son vistas del historial. No escriben recompensas en la copia.
+function dojoMilestones(records,today){
+  const days=new Map(),routines=new Set();
+  let sessions=0,minutes=0;
+  for(const r of records){
+    if(r.kind!=='train'&&r.kind!=='med')continue;
+    if(!days.has(r.date))days.set(r.date,{trained:false,minutes:0});
+    const day=days.get(r.date);
+    if(r.kind==='train'){
+      day.trained=true;sessions++;routines.add(r.day);
+    }else{
+      day.minutes+=r.mins;minutes+=r.mins;
+    }
+  }
+  const current=days.get(today)||{trained:false,minutes:0};
+  const balance=[...days.values()].some(d=>d.trained&&d.minutes>=3);
+  const goals=[
+    ['門','Cruzar el torii','Guarda un entrenamiento',sessions,1],
+    ['静','Primer silencio','Suma 3 min de meditación',minutes,3],
+    ['和','En armonía','Cumple ambas misiones el mismo día',Number(balance),1],
+    ['道','Cuatro caminos','Entrena las rutinas A, B, C y D',routines.size,4],
+    ['日','Siete amaneceres','Entrena o medita en 7 días distintos',days.size,7],
+    ['心','Mente serena','Acumula 60 min de meditación',minutes,60]
+  ].map(([seal,title,description,value,target])=>({
+    seal,title,description,value:Math.min(value,target),target,earned:value>=target
+  }));
+  return {trained:current.trained,minutes:Math.min(3,current.minutes),goals};
+}
+function recordPractice(record){
+  const before=dojoMilestones(ST.recs,record.date);
+  addRec(record);
+  const after=dojoMilestones(ST.recs,record.date);
+  const rewards=[];
+  if(after.trained&&!before.trained)rewards.push('Misión cumplida · Entrenamiento');
+  if(after.minutes===3&&before.minutes<3)rewards.push('Misión cumplida · Meditación');
+  after.goals.forEach((goal,i)=>{
+    if(goal.earned&&!before.goals[i].earned)rewards.push('Logro desbloqueado · '+goal.title);
+  });
+  return rewards;
+}
 function daySet(){const m={};ST.recs.forEach(r=>{if(r.kind==='train'||r.kind==='med'){m[r.date]=m[r.date]||{};m[r.date][r.kind]=1}});return m}
 function streak(){const m=daySet(),d=new Date();if(!m[dstr(d)])d.setDate(d.getDate()-1);let n=0;while(m[dstr(d)]){n++;d.setDate(d.getDate()-1)}return n}
 function lastDays(n){const out=[],d=new Date();d.setDate(d.getDate()-n+1);for(let i=0;i<n;i++){out.push(dstr(d));d.setDate(d.getDate()+1)}return out}
@@ -1085,7 +1151,7 @@ function renderRun(){
     body+=`<p class="wn"><b>Muñecas:</b> ${T.wr}</p>`;
   }else{
     if(run.done){
-      body=`<h2>${storageIssue?'Sesión completada; sin guardar en el dispositivo':'¡Sesión guardada!'}</h2><p class="tgt">${run.done.mins} min · Día ${run.day}</p>${renCard(renFinish(run.done.count,run.pain),renResult(run.done.count,run.pain))}${run.done.msgs.map(m=>`<p class="msg">${esc(m)}</p>`).join('')}`;
+      body=`<h2>${storageIssue?'Sesión completada; sin guardar en el dispositivo':'¡Sesión guardada!'}</h2><p class="tgt">${run.done.mins} min · Día ${run.day}</p>${renCard(renFinish(run.done.count,run.pain),renResult(run.done.count,run.pain))}${run.done.msgs.map(m=>`<p class="msg">${esc(m)}</p>`).join('')}${rewardList(run.done.rewards)}`;
       act=`<button class="prim" data-a="close">Cerrar</button>`;
     }else{
       const rows=Object.entries(run.log).map(([tr,sets])=>{const L=TR[tr].lv[levels()[tr]-1];return `<div><span>${L.n}</span><b>${sets.filter(v=>v!=null).join(' · ')} ${L.u==='s'?'s':'reps'}</b></div>`}).join('');
@@ -1123,8 +1189,8 @@ function finishRun(){
   if(run.pain==='dolor')msgs.push('Has marcado dolor en las muñecas. Si sigue mañana o aparece en reposo, para los ejercicios que usan las manos y consulta a un fisioterapeuta.');
   if(run.pain==='leve')msgs.push('Molestia leve: mantenemos los niveles de los ejercicios que usan las manos hasta que entrenes sin molestias.');
   const mins=Math.max(1,Math.round((Date.now()-run.t0)/60000));
-  addRec({id:'s'+Date.now(),kind:'train',ts:Date.now(),date:todayS(),day:run.day,mins,ex,pain:run.pain,levels:lv});
-  ST.over=null;run.done={mins,msgs,count:trains().length};renderRun();
+  const rewards=recordPractice({id:'s'+Date.now(),kind:'train',ts:Date.now(),date:todayS(),day:run.day,mins,ex,pain:run.pain,levels:lv});
+  ST.over=null;run.done={mins,msgs,rewards,count:trains().length};renderRun();
 }
 
 /* ---------- Vistas ---------- */
@@ -1158,6 +1224,33 @@ ${next?`<progress aria-label="Entrenamientos para llegar a ${next.name}" value="
 <p class="mut">Cada entrenamiento guardado cuenta, incluidos los días de movilidad. Descansar no te quita sellos. La meditación se registra aparte.</p>
 <ol>${RANKS.map(r=>`<li class="${r.min<=count?'earned':''}"><span aria-hidden="true" lang="ja">${r.seal}</span><b>${r.name}</b><small>${r.min<=count?'✓ Ganado':r.min+' entrenos'}</small>${beltLabel(r)}</li>`).join('')}</ol></details></section>`;
 }
+function rewardList(rewards){
+  return rewards?.length?`<ul class="rewards" aria-label="Misiones y logros">${rewards.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'';
+}
+function dailyMissions(){
+  const today=todayS(),{trained,minutes}=dojoMilestones(ST.recs,today);
+  const count=Number(trained)+Number(minutes===3);
+  const mission=(done,seal,title,detail,action)=>`
+    <div class="quest ${done?'won':''}"><span lang="ja" aria-hidden="true">${seal}</span>
+    <div><b>${title}</b><small>${detail}</small></div>
+    ${done?'<strong>✓ Cumplida</strong>':action}</div>`;
+  return `<section class="wrap missions" data-date="${today}" aria-labelledby="missions-title">
+    <div class="quest-heading"><h2 id="missions-title">Misiones de hoy</h2><b>${count} de 2</b></div>
+    <div class="quest-grid">
+    ${mission(trained,'力','Fuerza','Guarda un entreno o una sesión de movilidad.','<button data-a="chooseTraining">Elegir rutina</button>')}
+    ${mission(minutes===3,'静','Calma',minutes+' de 3 min de meditación.','<button data-go="meditar">Meditar</button>')}
+    </div><small class="mut">Son opcionales. Descansar no te quita logros.</small></section>`;
+}
+function achievementPanel(){
+  const {goals}=dojoMilestones(ST.recs,todayS());
+  return `<section class="wrap blk achievements" aria-labelledby="achievements-title">
+    <div class="quest-heading"><h2 id="achievements-title">Logros del dojo</h2><b>${goals.filter(g=>g.earned).length} de ${goals.length}</b></div>
+    <ul class="quest-grid">${goals.map(g=>`<li class="quest ${g.earned?'won':''}">
+      <span lang="ja" aria-hidden="true">${g.seal}</span>
+      <div><b>${g.title}</b><small>${g.description}</small>
+      ${g.earned?'<strong>✓ Desbloqueado</strong>':`<div class="goal-bar"><progress aria-label="${g.title}" value="${g.value}" max="${g.target}"></progress> ${g.value}/${g.target}</div>`}</div>
+    </li>`).join('')}</ul></section>`;
+}
 function vHoy(){
   const day=nextDay(),lv=levels(),D=DAYS[day],st=buildSteps(day,lv);
   const items=D.tr?D.tr.map(tr=>{const L=TR[tr].lv[lv[tr]-1];return `<div class="ex">${demo(L.d,tr+':'+lv[tr])}<div><b>${L.n}</b><span>3 series · ${tgt(L)}</span><br><span class="lvb">${TR[tr].n} · nivel ${lv[tr]}</span></div></div>`}).join('')
@@ -1171,6 +1264,7 @@ function vHoy(){
 <div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
 </div><img class="dawn" src="assets/${pupil}.webp" width="1248" height="832" fetchpriority="high" alt="${pupil==='aki'?'Aki':'Kai'} se prepara para entrenar al amanecer."></div></section>
 <div class="wrap welcome">${renWelcome(day)}</div>
+${dailyMissions()}
 <section class="blk wrap"><h2>La sesión de hoy</h2><p>${beltLabel(dojoRank().rank)}</p><div class="grid3">${items}</div></section>
 <section class="blk wrap"><div class="stats">
 <div class="st"><div class="n hot">${streak()}</div>días seguidos</div>
@@ -1337,6 +1431,7 @@ function vProg(){
 <div class="st"><div class="n">${tr.reduce((a,r)=>a+(Number(r.mins)||0),0)}</div>minutos entrenando</div>
 <div class="st"><div class="n">${medMin}</div>minutos meditando</div></div></section>
 ${ranksPanel(tr)}
+${achievementPanel()}
 <section class="blk wrap two"><div><h2>Últimos 28 días</h2><div class="cal">${cal.map(d=>{const x=ds[d]||{};return `<i class="${x.train&&x.med?'both':x.train?'on':x.med?'med':''}" title="${d}">${Number(d.slice(8))}</i>`}).join('')}</div><p class="small mut">Naranja: entreno · Lavanda: meditación</p></div>
 <div><h2>Niveles</h2>${ORDER.map(k=>`<div class="lvrow"><span>${TR[k].n}</span><div class="tr"><i style="width:${lv[k]/TR[k].lv.length*100}%"></i></div><span class="small">${lv[k]}/${TR[k].lv.length}</span></div>`).join('')}</div></section>
 <section class="blk wrap"><h2>Volumen por sesión</h2><div class="tchips">${ORDER.map(k=>`<button data-tr="${k}" aria-pressed="${k===ST.track}">${TR[k].n}</button>`).join('')}</div><svg id="ch" role="img" aria-label="Gráfica de volumen"></svg><p class="small mut">Suma de repeticiones (o segundos) de las 3 series. La etiqueta N indica el nivel usado.</p></section>
@@ -1396,7 +1491,7 @@ function vMed(){
   const scene=(content,breath=false)=>`<section class="sakura" aria-label="Meditar">${garden()}<div class="wrap"><div class="tea${breath?' breath':''}">
 <div class="kicker"><span lang="ja" aria-hidden="true">静寂</span> Meditar</div>${content}</div></div></section>`;
   if(m?.done)return scene(`<h2>Sesión completada</h2><p class="pr">${MED[m.type].n} · ${m.min} min</p>
-<p>${storageIssue?'Sin guardar en el dispositivo. Copia tus datos antes de cerrar.':'Guardado en tu progreso.'}</p><button data-a="medBack">Volver</button>`);
+<p>${storageIssue?'Sin guardar en el dispositivo. Copia tus datos antes de cerrar.':'Guardado en tu progreso.'}</p>${rewardList(m.rewards)}<button data-a="medBack">Volver</button>`);
   if(m?.audio)return scene(`<h2>${MED[m.type].n}</h2><p class="pr" id="chapter" aria-live="polite"></p>
 <progress id="elapsed" max="900" value="0" aria-label="Tiempo transcurrido"></progress>
 <span id="remaining">15:00</span>
@@ -1443,7 +1538,7 @@ function startTrack(type){
     if(!active())return;
     m.done=true;
     keepAwake(false);
-    addRec({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type,mins:15});
+    m.rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type,mins:15});
     render();
   };
   m.play=()=>audio.play().catch(e=>{if(e.name!=='AbortError')failed()});
@@ -1464,13 +1559,19 @@ function medTick(){
   const ps=$('#phs');if(ps)ps.textContent=m.lab+' '+Math.max(1,Math.ceil((m.phEnd-Date.now())/1000));
   const pi=Math.min(T.pr.length-1,Math.floor(el/m.total*T.pr.length));
   if(pi!==m.pi){m.pi=pi;const p=$('#pr');if(p)p.textContent=T.pr[pi];if(ST.voice&&ST.tts)ST.tts.speak(T.pr[pi],{language:'es',rate:.9}).catch(()=>{})}
-  if(el>=m.total){clearInterval(medT);chime();keepAwake(false);m.done=true;addRec({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins:m.min});render()}
+  if(el>=m.total){clearInterval(medT);chime();keepAwake(false);m.done=true;m.rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins:m.min});render()}
 }
 function medStop(){
   const m=ST.med;clearInterval(medT);keepAwake(false);if(ST.tts)try{ST.tts.stop()}catch(e){}
   ST.med=null;
   if(m?.audio){m.seconds=m.audio.currentTime;m.audio.pause();m.audio.removeAttribute('src');m.audio.load()}
-  if(m&&!m.done){const mins=m.audio?Math.floor(m.seconds/60):Math.round((Date.now()-m.t0)/60000);if(mins>=1)addRec({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins})}
+  if(m&&!m.done){
+    const mins=m.audio?Math.floor(m.seconds/60):Math.round((Date.now()-m.t0)/60000);
+    if(mins>=1){
+      const rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins});
+      if(rewards.length&&!storageIssue)toast(rewards.join(' · '));
+    }
+  }
   render();
 }
 
@@ -1485,6 +1586,13 @@ function render(){
   hookFigs($('#main'));
   const ch=$('#ch');if(ch){chRO.disconnect();chRO.observe(ch);drawChart()}
 }
+// Al cambiar de fecha solo se renueva el panel, sin interrumpir la sesión.
+function refreshMissions(){
+  const panel=$('.missions');
+  if(panel&&panel.dataset.date!==todayS())panel.outerHTML=dailyMissions();
+}
+document.addEventListener('visibilitychange',refreshMissions);
+setInterval(refreshMissions,30000);
 addEventListener('hashchange',()=>{if(ST.med&&view()!=='meditar')medStop();render();scrollTo(0,0)});
 document.addEventListener('change',e=>{
   if(e.target.id!=='groupJump'||!e.target.value)return;
@@ -1514,6 +1622,12 @@ document.addEventListener('click',e=>{
   switch(a){
     case 'wardrobe':openWardrobe();break;
     case 'inspect':inspectExercise(b.closest('.lvl'));break;
+    case 'chooseTraining':{
+      const selected=$('.chips [data-day][aria-pressed=true]');
+      selected.focus({preventScroll:true});
+      selected.scrollIntoView({block:'center'});
+      break;
+    }
     case 'start':startRun();break;
     case 'view':{
       stageView=stageView==='both'?'side':stageView==='side'?'front':'both';

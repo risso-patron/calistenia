@@ -235,3 +235,40 @@ test('Ren uses level cues and the stage keeps the selected pupil and tempo',()=>
   assert.doesNotMatch(single,/data-a="view"/);
   assert.match(single,/data-tempo="m:bridgeS"/);
 });
+
+test('daily goals reset by local record date, not by session count',()=>{
+  const c=context();
+  c.imp([adj(),{...train(),day:'D'},train('s5'),med('m6',6,2),{...med('m7',7,1),date:'2026-12-20'}]);
+  const read=d=>c.run("dojoMilestones(ST.recs,'"+d+"')");
+  assert.equal(read(date).trained,true);
+  assert.equal(read(date).minutes,2);
+  assert.equal(read('2026-12-20').trained,false);
+  assert.equal(read('2026-12-20').minutes,1);
+  assert.equal(read(date).goals[2].earned,false);
+  assert.equal(read(date).goals[4].value,2);
+  assert.equal(read('2026-12-21').minutes,0);
+});
+
+test('only newly earned missions and achievements are announced',()=>{
+  const c=context();
+  const save=r=>c.run('recordPractice('+JSON.stringify(r)+')');
+  assert.equal(save(med('m1',1,1)).length,0);
+  assert.equal(save(med('m2',2,2)).length,2);
+  assert.equal(save(med('m3',3,5)).length,0);
+  assert.equal(save({...train(),day:'D'}).length,3);
+  assert.equal(save(train('s4',4)).length,0);
+  assert.equal(c.records().length,5);
+});
+
+test('all six achievements survive rest and duplicate imports without extra records',()=>{
+  const c=context();
+  const history=Array.from('ABCD',(day,i)=>({...train('s'+i,i),date:'2026-12-0'+(1+i),day}));
+  for(let i=0;i<4;i++)history.push({...med('m'+i,10+i,15),date:'2026-12-0'+(4+i)});
+  c.imp(history);
+  const before=c.run('exportData()');
+  c.imp(JSON.parse(before));
+  assert.equal(c.run("dojoMilestones(ST.recs,'2026-12-30').goals.every(g=>g.earned)"),true);
+  assert.equal(c.run('exportData()'),before);
+  assert.equal(c.records().length,8);
+  assert.equal(c.run('dojoRank().count'),4);
+});

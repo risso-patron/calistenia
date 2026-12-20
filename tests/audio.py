@@ -55,6 +55,7 @@ with sync_playwright() as pw:
     p.wait_for_selector('[data-a=medBack]')
     assert ev('records().length===1')
     assert ev("records()[0].mins===15")
+    assert 'Primer silencio' in p.locator('.tea .rewards').inner_text()
     click('medBack')
     p.click('[data-mt=music]')
     click('medGo')
@@ -167,6 +168,9 @@ with sync_playwright() as pw:
           const img=el.querySelector('img');
           return img.offsetLeft===-pos[0]*el.clientWidth && img.offsetTop===-pos[1]*el.clientHeight;
         }""",[column,row])
+    assert p.locator('.missions .won').count()==1
+    click('chooseTraining')
+    assert ev("document.activeElement.matches('.chips [aria-pressed=true]')")
     check_mood('.welcome','welcome',0,0)
     assert 'Soy Ren' in p.locator('.welcome').inner_text()
     p.click('[data-day="D"]')
@@ -178,11 +182,15 @@ with sync_playwright() as pw:
         click('skip')
     p.click('[data-pain=no]')
     click('finish')
+    assert 'En armonía' in p.locator('#run .rewards').inner_text()
     check_mood('#run','proud',1,0)
     assert 'Primer entrenamiento' in p.locator('#run .ren').inner_text()
     click('close')
+    assert p.locator('.missions .won').count()==2
     assert 'Ya entrenaste' in p.locator('.welcome').inner_text()
     p.click('.welcome a')
+    assert p.locator('.achievements li').count()==6
+    assert p.locator('.achievements .won').count()==3
     check_mood('.rank-summary','proud',1,0)
     p.click('.ranks summary')
     assert p.locator('.ranks li').count()==7
