@@ -92,6 +92,19 @@ with sync_playwright() as pw:
         p.set_viewport_size({'width':width,'height':800})
         assert ev("['#run','.rtop','.rbody','.tatami','.ract'].every(sel=>{const e=document.querySelector(sel);return e.scrollWidth<=e.clientWidth+1})")
     p.set_viewport_size({'width':375,'height':800})
+    assert ev("document.querySelector('main').inert && document.querySelector('header.top').inert")
+    for width,height in [(320,568),(568,320),(667,375),(844,390),(390,844)]:
+        p.set_viewport_size({'width':width,'height':height})
+        assert ev('''() => {
+            const controls=[...document.querySelectorAll('#run .rtop button,#run .ract button')];
+            const clock=document.querySelector(innerHeight<=550?'#run .rtop time':'#clk');
+            return controls.every(btn=>{
+                const r=btn.getBoundingClientRect();
+                return r.width>=44 && r.height>=44 && r.top>=0 && r.bottom<=innerHeight+1 && r.left>=0 && r.right<=innerWidth+1;
+            }) && clock.getBoundingClientRect().height>0 && clock.getBoundingClientRect().bottom<=document.querySelector('.ract').getBoundingClientRect().top;
+        }'''
+        )
+    p.set_viewport_size({'width':375,'height':800})
     click('view')
     assert stage.locator('svg.fig:visible').count()==1
     click('pause')
@@ -339,13 +352,32 @@ with sync_playwright() as pw:
     assert ambient.locator('.stream').first.evaluate("e=>e.getAnimations()[0].playState==='running'")
     assert 'cascada.webp' in stage.evaluate("el=>getComputedStyle(el,'::before').backgroundImage")
     assert p.locator('#run .gi path').first.evaluate('el=>getComputedStyle(el).fill')=='rgb(140, 215, 120)'
-    for _ in range(4):
+    click('pause')
+    click('skip')
+    assert p.locator('#run [data-a=pause]').inner_text()=='Pausa'
+    p.wait_for_function("document.querySelector('#clk').textContent!=='0:30'")
+    for _ in range(3):
         click("skip")
+    click('pause')
+    def seconds():
+        m,s=p.locator('#clk').inner_text().split(':')
+        return int(m)*60+int(s)
+    left=seconds()
+    click('add')
+    assert seconds()==left+15
+    click('exit')
+    p.click('dialog button[value=stay]')
+    p.wait_for_selector('dialog',state='detached')
+    assert seconds()==left+15 and p.locator('[data-a=pause]').inner_text()=='Seguir'
     assert p.locator('#run .portrait').get_attribute('data-mood')=='calm'
     click('skip')
     assert p.locator('#run .portrait').get_attribute('data-mood')=='focus'
     assert p.locator('#run .cues li').count()==2
     click('done')
+    p.fill('#reps','7')
+    click('snd')
+    assert p.input_value('#reps')=='7'
+    click('snd')
     assert p.locator('#run .tatami').count()==0
     click('save')
     assert p.locator('#run .nxt').count()==1
@@ -401,4 +433,36 @@ with sync_playwright() as pw:
     p.keyboard.press('Escape')
     ceremony.wait_for(state='detached')
     assert ev('JSON.stringify(records())')==previous
+    # Sesión B completa con datos temporales y control del tiempo de plancha.
+    p.set_viewport_size({'width':667,'height':375})
+    p.click('nav a[href="#hoy"]')
+    p.emulate_media(reduced_motion='no-preference')
+    p.click('[data-day=B]')
+    click('start')
+    for _ in range(5):
+        click('skip')
+    for round_index in range(3):
+        for _ in range(2):
+            click('done')
+            p.fill('#reps','8')
+            click('save')
+            click('skip')
+        click('hold')
+        p.wait_for_function("document.querySelector('#clk').textContent!=='0:40'")
+        click('pause')
+        left=seconds()
+        assert p.locator('.rtop time').inner_text()==p.locator('#clk').inner_text()
+        click('stopHold')
+        if round_index<2:
+            click('skip')
+    for _ in range(6):
+        if not p.locator("#run [data-a=skip]").count():
+            break
+        click('skip')
+    p.click('[data-pain=no]')
+    click('finish')
+    assert ev("records().at(-1).day==='B' && records().at(-1).ex.length===3")
+    assert ev("records().at(-1).ex.find(e=>e.tr==='plank').sets.length===3")
+    click('close')
+    assert ev("!document.querySelector('main').inert && !document.querySelector('header.top').inert")
     br.close()
