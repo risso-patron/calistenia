@@ -152,7 +152,33 @@ details ul{margin-top:0}
 /* Meditar · la escena se carga solo al abrir esta vista */
 body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:#ffcf98;--card:#242541}
 .sakura{background:#0d1125;color:#fff6ec;isolation:isolate;position:relative;min-height:calc(100svh - 61px);display:grid;align-items:center}
-.sakura::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0d1125 0%,#0d1125f5 22%,#0d1125bd 39%,transparent 67%),url("assets/sakura.webp") 69% center/cover no-repeat}
+/* The picture and the effects share a 1672 × 941 canvas, including when cropped. */
+.garden{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1;container-type:size}
+.garden svg{position:absolute;left:69%;top:50%;transform:translate(-69%,-50%);width:max(100cqw,calc(100cqh * 1672 / 941));height:auto;background:url("assets/sakura.webp") center/cover}
+.garden::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0d1125 0%,#0d1125f5 22%,#0d1125bd 39%,transparent 67%)}
+.garden .mist{stroke-dasharray:85 245;stroke-dashoffset:85;animation:teaSteam 7s linear infinite}
+@keyframes teaSteam{
+  0%{opacity:0;stroke-dashoffset:85}
+  24%{opacity:.45}
+  65%{opacity:.24}
+  100%{opacity:0;stroke-dashoffset:-245}
+}
+.garden .light{animation:lantern 9s ease-in-out infinite}
+@keyframes lantern{0%,100%{opacity:.07}50%{opacity:.83}}
+.garden .fall{animation:petalFall var(--duration) linear var(--delay) infinite}
+.garden .drift{animation:petalDrift var(--sway) ease-in-out var(--delay) infinite alternate}
+.garden .turn{animation:petalTurn 5.8s ease-in-out var(--delay) infinite alternate}
+@keyframes petalFall{
+  0%{opacity:0;transform:translateY(0)}
+  12%,72%{opacity:.84}
+  100%{opacity:0;transform:translateY(630px)}
+}
+@keyframes petalDrift{from{transform:translateX(-54px) rotate(-38deg)}to{transform:translateX(37px) rotate(46deg)}}
+@keyframes petalTurn{0%{transform:rotate(0) scaleY(.8)}52%{transform:rotate(94deg) scaleY(.22)}100%{transform:rotate(165deg) scaleY(1)}}
+.sakura .motion{position:absolute;z-index:1;top:12px;right:14px;border-radius:50%;width:44px;padding:0;display:grid;place-items:center;color:white;background:#10132999;border:1px solid #ffffff55}
+.sakura .motion svg{width:18px;height:18px;fill:currentColor}
+.garden.still g,.garden.still .light{display:none}
+@media(prefers-reduced-motion:reduce){.garden g,.garden .light,.sakura .motion{display:none}}
 .sakura .wrap{width:100%;padding-block:44px}
 .tea{max-width:min(440px,45vw);color:#fff6ec}
 .tea h1,.tea h2{font:normal clamp(36px,4vw,62px)/1.1 Georgia,serif;letter-spacing:-.035em;text-wrap:balance}
@@ -173,7 +199,8 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
 .tea.breath{text-align:center}
 @media(max-width:850px){
  .sakura{display:block;min-height:0}
- .sakura::before{position:relative;display:block;aspect-ratio:16/9;background:linear-gradient(transparent 75%,#0d1125),url("assets/sakura.webp") center/cover no-repeat}
+ .garden{position:relative;aspect-ratio:1672/941}
+ .garden::after{background:linear-gradient(transparent 75%,#0d1125)}
  .sakura .wrap{padding-block:6px 24px}
  .tea{max-width:500px;margin:auto}
  .tea .kicker{margin-bottom:8px}
@@ -181,7 +208,8 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
  .tea button{padding-inline:12px;font-size:14px}
  .tea button[data-a=medGo]{width:100%;margin-top:16px}
  .tea .orb{width:min(42vw,180px)}
- .sakura:has(.breath)::before{height:16svh;aspect-ratio:auto;background-position:70% 65%}
+ .sakura:has(.breath) .garden{height:16svh;aspect-ratio:auto}
+ .sakura:has(.breath) .garden svg{top:65%;transform:translate(-69%,-65%)}
 }
 </style>
 
@@ -738,9 +766,34 @@ calm:{n:'Respiración 4-6',ph:[['Inhala',4,'in'],['Exhala',6,'out']],pr:['Siént
 scan:{n:'Escaneo corporal',ph:[['Inhala',4,'in'],['Exhala',6,'out']],pr:['Cierra los ojos y respira con calma. Vamos a recorrer el cuerpo.','Lleva la atención a los pies: el peso, la temperatura, el contacto con el suelo.','Sube a las piernas y las rodillas. Si notas tensión, exhala hacia ella.','Cadera y abdomen: deja que el abdomen se mueva libre con la respiración.','Pecho y espalda. Nota cómo se expanden al inhalar.','Hombros, brazos y manos. Observa tus muñecas con curiosidad, sin moverlas ni juzgar lo que sientes.','Cuello, mandíbula, ojos y frente. Suelta lo que puedas.','Siente el cuerpo entero respirando a la vez.','Prepárate para terminar. Mueve los dedos de manos y pies y abre los ojos.']}
 };
 const MS={type:'guided',min:5};
+let stillGarden=false;
+function gardenControl(){
+  const label=stillGarden?'Activar movimiento':'Pausar movimiento';
+  return `<button class="motion" data-a="motion" aria-label="${label}" title="${label}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${stillGarden?'M5 2L18 10 5 18Z':'M4 3h4v14H4zM12 3h4v14h-4z'}"/></svg></button>`;
+}
+function garden(){
+  const petals=[[683,92,23,-6],[838,210,19,-13],[969,122,25,-21],[1080,248,21,-3],[1185,135,18,-10],[1300,110,24,-16],[1490,68,22,-7],[1570,105,26,-19]];
+  return `${gardenControl()}<div aria-hidden="true" class="garden${stillGarden?' still':''}">
+  <svg viewBox="0 0 1672 941" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="lanternGlow"><stop stop-color="#fff9b8"/><stop offset=".28" stop-color="#ffb245" stop-opacity=".56"/><stop offset="1" stop-color="#ff7e13" stop-opacity="0"/></radialGradient>
+      <filter id="softSteam" x="-65%" y="-30%" width="230%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+    </defs>
+    <circle class="light" cx="978" cy="522" r="83" fill="url(#lanternGlow)"/>
+    <ellipse class="light" cx="1420" cy="320" rx="168" ry="195" fill="url(#lanternGlow)" style="animation-duration:12s;animation-delay:-4s;fill-opacity:.61"/>
+    <g fill="none" stroke="#fff5e9" stroke-linecap="round" filter="url(#softSteam)">
+      <path class="mist" pathLength="330" stroke-width="13" d="M1090 644 C1054 596 1158 584 1125 541 S1138 465 1177 425"/>
+      <path class="mist" pathLength="330" stroke-width="19" style="animation-delay:-3s;animation-duration:9s" d="M1115 641 C1092 592 1157 577 1151 549 S1112 504 1158 467 S1190 417 1169 387"/>
+      <path class="mist" pathLength="330" stroke-width="9" style="animation-delay:-5s;animation-duration:8s" d="M1104 644 C1138 602 1087 588 1128 556 S1196 513 1177 469"/>
+    </g>
+    ${petals.map(([x,y,d,t],i)=>`<g transform="translate(${x} ${y}) scale(${.72+i%3*.18})" style="--duration:${d}s;--delay:${t}s;--sway:${3+i%4*.6}s">
+      <g class="fall"><g class="drift"><path class="turn" fill="${i%2?'#e7bbff':'#ffc8e4'}" d="M-12 4Q-7-9 9-6L7-3L12-3Q8 8-12 4"/></g></g>
+    </g>`).join('')}
+  </svg></div>`;
+}
 function vMed(){
   const m=ST.med;
-  const scene=(content,breath=false)=>`<section class="sakura" aria-label="Meditar"><div class="wrap"><div class="tea${breath?' breath':''}">
+  const scene=(content,breath=false)=>`<section class="sakura" aria-label="Meditar">${garden()}<div class="wrap"><div class="tea${breath?' breath':''}">
 <div class="kicker"><span lang="ja" aria-hidden="true">静寂</span> Meditar</div>${content}</div></div></section>`;
   if(m?.done)return scene(`<h2>Sesión completada</h2><p class="pr">${MED[m.type].n} · ${m.min} min</p>
 <p>${storageIssue?'Sin guardar en el dispositivo. Copia tus datos antes de cerrar.':'Guardado en tu progreso.'}</p><button data-a="medBack">Volver</button>`);
@@ -875,6 +928,12 @@ document.addEventListener('click',e=>{
       }
     case 'snd':ST.sound=!ST.sound;try{localStorage.setItem('f15-sound',ST.sound?'1':'0')}catch(x){}if(ST.sound)beep(880,.25,.2);renderRun();break;
     case 'medGo':{const v=$('#voice');ST.voice=!!(v&&v.checked);medStart();break}
+    case 'motion':
+      stillGarden=!stillGarden;
+      $('.garden').classList.toggle('still',stillGarden);
+      b.outerHTML=gardenControl();
+      $('.motion').focus({preventScroll:true});
+      break;
     case 'toggleAudio':{
       const m=ST.med;
       if(m.audio.paused)m.play();else m.audio.pause();

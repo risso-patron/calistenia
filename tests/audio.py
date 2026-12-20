@@ -15,14 +15,38 @@ with sync_playwright() as pw:
     p.goto(Path('index.html').resolve().as_uri()+'#meditar')
     click=lambda a:p.click('[data-a="'+a+'"]')
     ev=p.evaluate
-    assert ev("getComputedStyle(document.querySelector('.sakura'),'::before').backgroundImage.includes('sakura.webp')")
+    def check_scene():
+        assert ev("""async () => {
+          const svg=document.querySelector('.garden svg');
+          const image=new Image();
+          image.src='assets/sakura.webp';
+          await image.decode();
+          const box=svg.getBoundingClientRect();
+          const garden=svg.parentElement.getBoundingClientRect();
+          const lamp=svg.querySelector('circle').getBoundingClientRect();
+          return getComputedStyle(svg).backgroundImage.includes('sakura.webp')
+            && box.width>=garden.width-1 && box.height>=garden.height-1 && garden.height>100
+            && Math.abs(box.width/box.height-image.width/image.height)<0.005
+            && Math.abs(lamp.x+lamp.width/2-box.x-box.width*978/1672)<1
+            && svg.querySelector('.mist').getAnimations().length===1
+            && svg.querySelector('.fall').getAnimations().length===1;
+        }""")
+    check_scene()
+    p.emulate_media(reduced_motion="reduce")
+    assert not p.locator('.motion').is_visible()
+    assert ev("document.querySelector('.garden').getAnimations({subtree:true}).length===0")
+    p.emulate_media(reduced_motion="no-preference")
     assert p.locator("[data-mt=guided]").inner_text()=="Meditación guiada"
     p.set_viewport_size({"width":1280,"height":800})
+    check_scene()
     assert ev("document.documentElement.scrollWidth<=innerWidth")
     p.set_viewport_size({"width":375,"height":800})
     assert ev('document.documentElement.scrollWidth<=innerWidth')
     click('medGo')
     p.wait_for_function('window.track.currentTime>0')
+    click('motion')
+    assert ev("!window.track.paused && document.querySelector('.garden.still')!==null")
+    click('motion')
     click('toggleAudio')
     assert ev('window.track.paused')
     click('toggleAudio')
