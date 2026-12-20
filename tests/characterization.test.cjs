@@ -29,6 +29,15 @@ test('repeat import of same record is idempotent across calls',()=>{
 test('invalid JSON does not mutate history',()=>{
  const run=context();run("importData('invalid')");assert.equal(run('ST.recs.length'),0);
 });
-test('known defect: duplicate IDs within a single import', {todo:'Fix in Sprint 1'},()=>{
+test('duplicate IDs within a single import are ignored',()=>{
  const run=context();run("importData('[{\"id\":\"m1\",\"kind\":\"med\",\"ts\":1},{\"id\":\"m1\",\"kind\":\"med\",\"ts\":1}]')");assert.equal(run('ST.recs.length'),1);
+});
+test('mixed import preserves first record, existing history and distinct sessions',()=>{
+ const run=context();
+ const records=[{id:'m1',kind:'med',ts:2,mins:3},{id:'m1',kind:'med',ts:99,mins:9},{id:'s2',kind:'train',ts:1},{id:'a3',kind:'adj',ts:3}];
+ const input=JSON.stringify({app:'fuerza15',v:1,recs:records});
+ assert.equal(run('importData('+JSON.stringify(input)+')'),'Importadas 3 sesiones nuevas.');
+ assert.deepEqual(JSON.parse(run('JSON.stringify(ST.recs.map(r=>[r.id,r.ts]))')),[['s2',1],['m1',2],['a3',3]]);
+ assert.equal(run('importData('+JSON.stringify(input)+')'),'Importadas 0 sesiones nuevas.');
+ assert.equal(run('ST.recs.length'),3);
 });
