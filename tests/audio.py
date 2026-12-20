@@ -62,6 +62,14 @@ with sync_playwright() as pw:
     ev('window.prev=window.track')
     p.click('nav a[href="#hoy"]')
     p.wait_for_function('prev.paused')
+    assert p.title()=='Mi Dojo'
+    assert p.locator('.brand').text_content()=='Mi Dojo'
+    p.locator('.dawn').evaluate('img => img.decode()')
+    for width in (375, 1280):
+        p.set_viewport_size({'width':width,'height':800})
+        assert ev('document.documentElement.scrollWidth<=innerWidth')
+        assert p.locator('[data-a=start]').bounding_box()['y'] < 700
+    p.set_viewport_size({'width':375,'height':800})
     click('start')
     click('snd'); click('snd')
     p.wait_for_function("window.ctx.state==='running'")

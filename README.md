@@ -1,4 +1,4 @@
-# Fuerza 15
+# Mi Dojo
 
 App web de calistenia diaria de 15 minutos, pensada para entrenar en casa con bandas elásticas y peso corporal, **sin cargar las muñecas en extensión**.
 

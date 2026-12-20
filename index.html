@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fuerza 15</title>
+<title>Mi Dojo</title>
 <meta name="claude:search" content="App de calistenia diaria de 15 minutos con rutinas guiadas, temporizador de series y descansos, y demostraciones animadas de cada ejercicio con una figura de palitos. Ajusta el nivel de cada ejercicio de forma automática, registra el progreso con gráficas y calendario, e incluye sesiones de meditación y respiración guiada. Usa variantes que mantienen la muñeca recta, con bandas elásticas y peso corporal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
@@ -24,7 +24,9 @@ dialog{border:0;border-radius:20px;padding:24px;max-width:min(90vw,420px)}dialog
 <style>
 header.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
 header.top .wrap{display:flex;align-items:center;gap:16px;min-height:60px}
-.brand{font-weight:800;font-size:22px;margin-right:auto}.brand b{color:var(--hot)}
+.brand{display:flex;align-items:center;gap:.2em;font-weight:800;font-size:24px;margin-right:auto;white-space:nowrap;font-style:italic;letter-spacing:-.04em}
+.brand::before{content:"";width:1.12em;height:1.12em;border:4px solid var(--hot);border-right:1px solid transparent;border-bottom-width:2px;border-radius:48% 52% 46% 54%;transform:rotate(-26deg);margin-right:3px}
+.brand b{color:var(--hot)}
 nav{display:flex;gap:4px}
 nav a{color:var(--ink);text-decoration:none;font-weight:600;padding:10px 14px;border-radius:10px;min-height:44px;display:flex;align-items:center}
 nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
@@ -32,7 +34,7 @@ nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
 @media(max-width:720px){nav{position:fixed;bottom:0;left:0;right:0;background:var(--bg);border-top:1px solid var(--line);justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}nav a{flex:1;justify-content:center;font-size:14px;padding:8px 4px}#sync{display:none}}
 </style>
 <header class="top"><div class="wrap">
-<div class="brand">Fuerza<b>15</b></div>
+<div class="brand">Mi <b>Dojo</b></div>
 <span id="sync">Cargando…</span>
 <nav aria-label="Secciones">
 <a href="#hoy">Hoy</a><a href="#ejercicios">Ejercicios</a><a href="#progreso">Progreso</a><a href="#meditar">Meditar</a>
@@ -47,20 +49,30 @@ nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
 .fig .mat{fill:var(--fk);opacity:.12}.fig .sh{fill:var(--fk);opacity:.16}
 .fig .bd{stroke:var(--fb);stroke-width:3}.fig .anc{fill:var(--fb)}
 .fig .bx{fill:var(--fk);fill-opacity:.08;stroke:var(--fk);stroke-opacity:.45;stroke-width:2}
-.hero{background:var(--hot);color:var(--on)}
-.hero .fig{--fk:#1b0c05;--fs:#fff;--fp:#1f47c4;--fb:#fff}
-.hero .mat,.hero .sh{fill:#1b0c05}
-.hg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:center;padding-block:36px}
-.hero .k{font-weight:600;margin:0 0 8px}
-.hero h1{font-size:clamp(34px,6vw,52px)}
-.hero .meta{margin:12px 0 22px;font-size:17px}
-.big{background:var(--on);color:#fff;border:0;font-size:18px;padding:0 28px;min-height:56px}
+body:has(.hero){color-scheme:dark;--bg:#0b1021;--ink:#fff8eb;--card:#171e33;--line:#343c55;--mut:#c0c5d6;--acc:#dac5fd}
+body:has(.hero) nav a[aria-current=page]{background:#2b2030;color:#ff8259}
+.hero{background:#0b1021;color:#fff8eb}
+.hg{display:grid;grid-template-columns:40% 60%;align-items:center}
+.training{padding:36px 0;z-index:1}
+.hero .k{font-weight:800;margin:0 0 12px;letter-spacing:.13em;text-transform:uppercase;color:#ff8960;font-size:14px}
+.hero h1{font-size:clamp(32px,4vw,54px);text-wrap:balance;letter-spacing:-.035em}
+.hero .meta{margin:14px 0 24px;font-size:17px;color:#dadbed}
+.big{background:var(--hot);color:#190b08;border:0;font-size:18px;padding:0 28px;min-height:56px;font-weight:800}
+.big::before{content:"";display:inline-block;border:7px solid transparent;border-left:11px solid currentColor;margin-right:6px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px;font-size:14px}
-.chips button{min-height:44px;min-width:44px;padding:0 12px;background:transparent;border-color:rgba(27,12,5,.35);color:var(--on)}
-.chips button[aria-pressed=true]{background:var(--on);color:#fff}
-.hfig{justify-self:center;width:100%;max-width:620px}
-.dual{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}.dual figure{margin:0;min-width:0}.dual figcaption{font-size:12px;text-align:center;color:var(--mut);margin-top:2px}.hero .dual figcaption{color:var(--on)}
-@media(max-width:720px){.hg{grid-template-columns:1fr;padding-block:24px}.hfig{order:-1;max-width:440px}}
+.chips button{min-height:44px;min-width:44px;padding:0 12px;background:#151e34;border-color:#555f79;color:#fff8eb}
+.chips button[aria-pressed=true]{background:#ffcb94;border-color:#ffcb94;color:#1b0c05}
+.dawn{display:block;width:112%;margin-left:-12%;height:auto;mask-image:linear-gradient(90deg,transparent,#000 31%,#000 93%,transparent),linear-gradient(#000 89%,transparent);mask-composite:intersect}
+@media(max-width:760px){
+ .hg{display:flex;flex-direction:column-reverse}
+ .training{width:100%;padding:12px 0 4px}
+ .dawn{width:calc(100% + 40px);max-width:580px;flex:none;margin:0;mask-image:linear-gradient(#000 83%,transparent)}
+ .hero .meta{margin:10px 0 16px;font-size:16px}
+ .hero .big{width:100%}
+ .hero .k{margin-bottom:8px}
+}
+.dual{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}.dual figure{margin:0;min-width:0}.dual figcaption{font-size:12px;text-align:center;color:var(--mut);margin-top:2px}
+
 section.blk{padding-block:28px}
 .blk h2{font-size:clamp(24px,3.5vw,32px);margin-bottom:16px}
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
@@ -584,10 +596,11 @@ const demo=(d,key,cls)=>dual(d,cls);
 function toast(t){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');document.body.appendChild(el)}el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),3500)}
 
 /* ---------- Copia de seguridad ---------- */
+// Mantener el identificador de las copias v1 anteriores al cambio de nombre.
 function exportData(){return JSON.stringify({app:'fuerza15',v:1,recs:ST.recs})}
 function importData(txt){
   let d;try{d=JSON.parse(txt)}catch(e){return 'El texto no es una copia válida.'}
-  if(!Array.isArray(d)&&(!isObject(d)||(own(d,'app')&&d.app!=='fuerza15')||(own(d,'v')&&d.v!==1)))return 'La copia no corresponde a una versión compatible de Fuerza 15.';
+  if(!Array.isArray(d)&&(!isObject(d)||(own(d,'app')&&d.app!=='fuerza15')||(own(d,'v')&&d.v!==1)))return 'La copia no corresponde a una versión compatible de Mi Dojo.';
   const list=Array.isArray(d)?d:d.recs;if(!Array.isArray(list))return 'No encontré sesiones en ese texto.';
   const have=new Set(ST.recs.map(r=>r.id)),added=[];let invalid=0,duplicates=0;
   for(const r of list){
@@ -698,17 +711,16 @@ function finishRun(){
 /* ---------- Vistas ---------- */
 function vHoy(){
   const day=nextDay(),lv=levels(),D=DAYS[day],st=buildSteps(day,lv);
-  const first=D.tr?TR[D.tr[0]].lv[lv[D.tr[0]]-1].d:MOB[D.mob[2][0]].d;
   const items=D.tr?D.tr.map(tr=>{const L=TR[tr].lv[lv[tr]-1];return `<div class="ex">${demo(L.d,tr+':'+lv[tr])}<div><b>${L.n}</b><span>3 series · ${tgt(L)}</span><br><span class="lvb">${TR[tr].n} · nivel ${lv[tr]}</span></div></div>`}).join('')
    :D.mob.map(([m,s])=>`<div class="ex">${demo(MOB[m].d,'m:'+m)}<div><b>${MOB[m].n}</b><span>${s} s${MOB[m].s?' por lado':''}</span></div></div>`).join('');
   const ds=daySet(),wk=lastDays(7),week7=wk.filter(d=>ds[d]&&ds[d].train).length;
   const mins=ST.recs.filter(r=>r.kind==='train'||r.kind==='med').reduce((a,r)=>a+(Number(r.mins)||0),0);
-  return `<section class="hero"><div class="wrap hg"><div>
+  return `<section class="hero"><div class="wrap hg"><div class="training">
 <p class="k">Hoy toca · Día ${day}</p><h1>${D.n}</h1>
 <p class="meta">≈ ${estMin(st)} min · ${D.tr?'calentamiento, 3 ejercicios × 3 rondas y vuelta a la calma':'9 movimientos guiados para recuperar'}</p>
 <button class="big" data-a="start">Empezar entreno</button>
 <div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
-</div><div class="hfig">${dual(first)}</div></div></section>
+</div><img class="dawn" src="assets/dojo.webp" width="1536" height="1024" fetchpriority="high" alt="Un practicante se estira en el dojo frente a las montañas al amanecer."></div></section>
 <section class="blk wrap"><h2>La sesión de hoy</h2><div class="grid3">${items}</div></section>
 <section class="blk wrap"><div class="stats">
 <div class="st"><div class="n hot">${streak()}</div>días seguidos</div>
