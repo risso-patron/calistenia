@@ -49,8 +49,8 @@ nav a[href="#meditar"][aria-current=page]{background:#302944;color:#e1d2ff}
 </div></header>
 
 <style>
-.fig{width:100%;height:auto;display:block;--fk:#cfdaef;--gi:#ff6b37;--shade:#b33121;--pants:#566fa6;--skin:#ffc28b;--fb:#ace845}
-body[data-pupil=aki] .fig{--gi:#43d9c8;--shade:#06746f;--pants:#7766a2;--skin:#ffd2a7}
+.fig{width:100%;height:auto;display:block;--fk:#cfdaef;--gi:var(--outfit-shirt);--shade:var(--outfit-shade);--pants:var(--outfit-pants);--skin:#ffc28b;--fb:#ace845}
+body[data-pupil=aki] .fig{--skin:#ffd2a7}
 .fig .far{opacity:.68}
 .fig .piece{stroke:#100e25;stroke-width:.55;stroke-linejoin:round}
 .fig .bd{stroke-linecap:round}
@@ -221,6 +221,35 @@ dialog.technique{width:min(700px,94vw);max-width:94vw;text-align:center;color:va
 .ex{grid-template-columns:1fr;align-content:start}
 .ex>.dual,.ex>.fig{max-width:360px;justify-self:center}
 .ex svg.fig{height:130px}
+.pupils .closet-open{padding:0 18px;min-height:48px;justify-content:center;color:#ffcf98;border-color:#98694e}
+.pupils .closet-open::before{display:none}
+dialog.wardrobe{width:760px;max-width:95vw;max-height:92svh;background:#10172c;color:#fff8eb;border:1px solid #434e6b;padding:20px}
+.wardrobe header,.wardrobe footer{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.wardrobe header h2{font-size:22px}
+.fitting{display:grid;grid-template-columns:34% 1fr;gap:18px;margin:18px 0}
+.mirror{background:radial-gradient(ellipse at center,#394466,#19223b);display:grid;align-content:center;justify-items:center;border-radius:18px;padding:16px 0;gap:10px}
+.mirror .fig{height:260px}
+.wardrobe fieldset{border:0;margin:0 0 12px;padding:0}
+.wardrobe legend{font-weight:700;margin-bottom:8px}
+.choices{display:flex;flex-wrap:wrap;gap:8px}
+.choices button{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 7px;font-size:14px;padding:6px 10px;text-align:left}
+.choices button::before{content:'';width:15px;height:15px;background:var(--sample);border-radius:50%;box-shadow:inset 0 0 0 1px #ffffff40}
+.choices button[aria-pressed=true]{border-color:#90dcb8;box-shadow:0 0 0 1px #90dcb8;background:#142b30}
+.choices small{grid-column:2;color:#d1d4e5}
+.wardrobe footer p{font-size:14px;color:#ddd5ed;margin:0}
+.wardrobe button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:600px){
+ .pupils .closet-open{flex-basis:100%}
+ dialog.wardrobe{padding:14px}
+ .fitting{grid-template-columns:1fr;gap:12px;margin:10px 0}
+ .mirror{grid-template-columns:1fr 1fr;align-items:center;padding:6px 10px}
+ .mirror .fig{height:142px}
+ .mirror .belt-label{flex-direction:column;text-align:center}
+ .choices{gap:6px}
+ .choices button{padding:5px 7px;font-size:13px}
+ .wardrobe footer{flex-wrap:wrap}
+ .wardrobe footer button{width:100%}
+}
 .pupils{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 0 26px}
 .pupils button{display:flex;gap:12px;align-items:center;padding:7px 18px 7px 8px;border-radius:16px}
 .pupils button::before{content:'';display:block;width:64px;height:64px;background:url("assets/discipulos.webp") left center/200% 100%;border-radius:50%}
@@ -365,6 +394,7 @@ POSE.cossack=POSE.squat;
 const F={h:[80,16],n:[80,27],p:[80,56],sl:[70,30],sr:[90,30],el:[66,44],er:[94,44],wl:[65,57],wr:[95,57],hl:[74,57],hr:[86,57],kl:[72,78],kr:[88,78],fl:[71,100],fr:[89,100]};
 const ARMS_FWD={el:[70,36],wl:[73,38],er:[90,36],wr:[87,38]};
 const FRONT={
+fitting:{lab:'De frente',A:F,B:F},
 squat:{lab:'De frente',A:{...F,...ARMS_FWD,kl:[70,78],kr:[90,78],fl:[68,100],fr:[92,100]},B:{h:[80,37],n:[80,48],p:[80,76],sl:[70,51],sr:[90,51],el:[70,56],wl:[73,58],er:[90,56],wr:[87,58],hl:[72,76],hr:[88,76],kl:[61,82],kr:[99,82],fl:[66,100],fr:[94,100]}},
 squatHold:{lab:'De frente',A:{h:[80,37],n:[80,48],p:[80,76],sl:[70,51],sr:[90,51],el:[63,70],wl:[74,66],er:[97,70],wr:[86,66],hl:[72,76],hr:[88,76],kl:[60,82],kr:[100,82],fl:[66,100],fr:[94,100]},B:{h:[80,36],n:[80,47],p:[80,76],sl:[70,50],sr:[90,50],el:[62,70],wl:[74,65],er:[98,70],wr:[86,65],hl:[72,76],hr:[88,76],kl:[59,82],kr:[101,82],fl:[66,100],fr:[94,100]}},
 cossack:{lab:'De frente',A:{...F,...ARMS_FWD,kl:[62,79],kr:[98,79],fl:[50,100],fr:[110,100]},B:{h:[92,40],n:[93,50],p:[95,77],sl:[83,53],sr:[103,53],el:[90,60],wl:[95,63],er:[102,60],wr:[98,63],hl:[89,77],hr:[101,77],kl:[70,88],fl:[50,99],kr:[114,84],fr:[110,100]}},
@@ -419,7 +449,7 @@ const pieces={
     <path fill="var(--gi)" d="M-5 3Q-5-6 2-5Q6-4 5 5L-5 6Z"/>
     <path fill="#ffda99" d="M-5 4L5 3V5L-5 6Z"/>`,
   forearm:`<path fill="var(--skin)" d="M-3 0Q0-4 3 0Q4 6 2.6 19H-2.6Q-4 6-3 0Z"/>
-    <path fill="#232b48" d="M-3.4 12H3.4V18H-3.4Z"/>
+    <path fill="var(--outfit-wrap)" d="M-3.4 12H3.4V18H-3.4Z"/>
     <path fill="var(--gi)" d="M-3.4 14H3.4V16H-3.4Z"/>`,
   hand:'<rect x="-3.5" y="-3.3" width="7" height="6.6" rx="2.5" fill="var(--skin)"/>'
 };
@@ -431,9 +461,9 @@ function pupilHead(front){
     <path fill="var(--skin)" d="M-7-3Q0-9 7-3L6 4Q5 6 ${front?0:3} 8L-5 5Z"/>
     <g fill="#291931">${eyes}</g>
     ${front?'':`<path fill="${hair}" d="M-7-2L0-5-2 4-5 6-8 2Z"/><circle cx="-2" cy="2" r="1.8" fill="var(--skin)"/>`}
-    ${aki?`<circle cx="-4" cy="-9" r="4.6" fill="${hair}"/><path d="M-7-6L-1-8" stroke="#fbc357" stroke-width="2"/>
+    ${aki?`<circle cx="-4" cy="-9" r="4.6" fill="${hair}"/><path d="M-7-6L-1-8" stroke="var(--outfit-tie)" stroke-width="2"/>
     <path fill="${hair}" d="M-8 2Q-9-8 0-7L7-5 8 4 4-3Q1 0-3 0L0-4-6 1-6 6Z"/>`:
-    `<path fill="#ff7b28" d="M-8-5L7-6V-1L-8-1Z"/>
+    `<path fill="var(--outfit-tie)" d="M-8-5L7-6V-1L-8-1Z"/>
     <path fill="${hair}" d="M-8-1L-11-7-6-6-7-11-2-8 0-13 3-9 8-11 7-8 11-5 5-4 2-6-1-2-1-6-5-3-5-5Z"/>
     <path fill="#4a5078" d="M-6-6L-3-7-3-5 2-9 1-7 5-8 2-6Z"/>`}
   `;
@@ -722,6 +752,30 @@ const RANKS=[
   {name:'Sensei',min:100,seal:'道',belt:'rojo',color:'#ff4556'},
   {name:'Leyenda',min:200,seal:'龍',belt:'dorado',color:'#ffaf26'}
 ];
+// Las prendas de cada discípulo son preferencias locales, separadas del historial.
+const CLOSET={
+  gi:[
+    {id:'classic',name:'Clásico',level:0},
+    {id:'snow',name:'Nieve',level:0,colors:['#fff3d4','#cfaf98','#435781']},
+    {id:'bamboo',name:'Bambú',level:1,colors:['#8cd778','#267355','#345960']},
+    {id:'sakura',name:'Sakura',level:3,colors:['#ffaccc','#cc5577','#684c88']},
+    {id:'night',name:'Medianoche',level:5,colors:['#7688d9','#374580','#424c74']}
+  ],
+  band:[
+    {id:'classic',name:'Original',level:0},
+    {id:'ice',name:'Hielo',level:0,colors:['#a9efff','#356eb8']},
+    {id:'ember',name:'Brasa',level:2,colors:['#ff7133','#a41f37']},
+    {id:'iris',name:'Iris',level:4,colors:['#d4a7ff','#724aae']},
+    {id:'sun',name:'Sol',level:6,colors:['#ffce54','#a86515']}
+  ]
+};
+function resolveOutfit(saved,count){
+  const outfit={};
+  for(const [slot,items] of Object.entries(CLOSET)){
+    outfit[slot]=items.find(item=>item.id===saved?.[slot]&&RANKS[item.level].min<=count)||items[0];
+  }
+  return outfit;
+}
 function dojoRank(count=trains().length){
   const index=RANKS.filter(r=>count>=r.min).length-1;
   const rank=RANKS[index],next=RANKS[index+1];
@@ -760,7 +814,10 @@ function renFinish(count,pain){
   const {rank}=dojoRank(count);
   if(pain!=='no')return 'Gracias por registrar cómo te sientes. Tu esfuerzo cuenta. Hoy toca cuidarte.';
   if(count===1)return '¡Primer entrenamiento en el dojo! Ya diste el paso más difícil.';
-  if(rank.min===count&&count>0)return `¡Nuevo rango! Con ${count} entrenamientos has ganado el sello de ${rank.name} y el cinturón ${rank.belt}.`;
+  if(rank.min===count&&count>0){
+    const reward=Object.values(CLOSET).flat().find(item=>RANKS[item.level]===rank);
+    return `¡Nuevo rango! Con ${count} entrenamientos has ganado el sello de ${rank.name} y el cinturón ${rank.belt}. Ya puedes probar «${reward.name}» en el vestuario.`;
+  }
   return 'Una sesión más en tu camino. Descansa y vuelve cuando estés listo.';
 }
 
@@ -999,12 +1056,80 @@ function inspectExercise(card){
   dialog.showModal();
 }
 const inspectButton=name=>`<button class="inspect" data-a="inspect" aria-label="Ampliar ${esc(name)}">Ampliar movimiento</button>`;
+const outfits={};
+function outfitKey(){return 'mi-dojo-outfit-'+pupil}
+function equipped(){
+  if(!outfits[pupil]){
+    try{outfits[pupil]=JSON.parse(localStorage.getItem(outfitKey()))}catch{}
+  }
+  return resolveOutfit(outfits[pupil],trains().length);
+}
+function paintOutfit(root,{gi,band}){
+  const [shirt,shade,pants]=gi.colors||(pupil==='kai'?['#ff6b37','#b33121','#566fa6']:['#43d9c8','#06746f','#7766a2']);
+  const [tie,wrap]=band.colors||[pupil==='kai'?'#ff7b28':'#fbc357','#232b48'];
+  for(const [key,value] of Object.entries({shirt,shade,pants,tie,wrap})){
+    root.style.setProperty('--outfit-'+key,value);
+  }
+}
+function openWardrobe(){
+  const draft=equipped(),count=trains().length;
+  const dialog=document.createElement('dialog');
+  dialog.className='wardrobe';
+  dialog.setAttribute('aria-labelledby','ward-title');
+  function choices(slot,title){
+    return `<fieldset><legend>${title}</legend><div class="choices">${CLOSET[slot].map(item=>{
+      const threshold=RANKS[item.level].min;
+      const color=item.colors?.[0]||(pupil==='kai'?'#ff7b28':slot==='gi'?'#43d9c8':'#fbc357');
+      return `<button data-slot="${slot}" data-item="${item.id}" style="--sample:${color}">${item.name}${threshold>count?`<small>${threshold} entrenos</small>`:''}</button>`;
+    }).join('')}</div></fieldset>`;
+  }
+  dialog.innerHTML=`<header><h2 id="ward-title">Vestuario de ${pupil==='kai'?'Kai':'Aki'}</h2><form method="dialog"><button>Cancelar</button></form></header>
+  <div class="fitting"><div class="mirror">${fig('fitting','','f')}${beltLabel(dojoRank(count).rank)}</div>
+  <div>${choices('gi','Uniforme')}${choices('band',pupil==='kai'?'Cinta y muñequeras':'Lazo y muñequeras')}</div></div>
+  <footer><p role="status"></p><button class="prim" data-equip>Equipar</button></footer>`;
+  const preview=dialog.querySelector('.mirror'),save=dialog.querySelector('[data-equip]');
+  const buttons=dialog.querySelectorAll('[data-slot]');
+  const update=()=>{
+    paintOutfit(preview,draft);
+    buttons.forEach(b=>b.setAttribute('aria-pressed',draft[b.dataset.slot].id===b.dataset.item));
+    const min=Math.max(...Object.values(draft).map(item=>RANKS[item.level].min));
+    save.disabled=min>count;
+    const left=min-count;
+    dialog.querySelector('[role=status]').textContent=save.disabled?
+      `Solo vista previa. ${left===1?'Falta 1 entrenamiento':'Faltan '+left+' entrenamientos'} para usar esta combinación.`:
+      'Se aplica a las demostraciones y a la rutina. El cinturón depende de tu rango.';
+  };
+  buttons.forEach(b=>b.onclick=()=>{
+    const {slot,item}=b.dataset;
+    draft[slot]=CLOSET[slot].find(option=>option.id===item);
+    update();
+  });
+  save.onclick=()=>{
+    if(save.disabled)return;
+    outfits[pupil]={gi:draft.gi.id,band:draft.band.id};
+    let message='Vestuario actualizado.';
+    try{localStorage.setItem(outfitKey(),JSON.stringify(outfits[pupil]))}
+    catch{message='El cambio solo durará esta sesión.'}
+    paintOutfit(document.body,equipped());
+    dialog.close();
+    toast(message);
+  };
+  function dismiss(){dialog.close()}
+  addEventListener('hashchange',dismiss);
+  dialog.onclose=()=>{removeEventListener('hashchange',dismiss);dialog.remove()};
+  document.body.append(dialog);
+  update();
+  const model=preview.querySelector('svg.fig');
+  drawFig(model,0);
+  model.setAttribute('viewBox','45 -2 70 110');
+  dialog.showModal();
+}
 function vLib(){
   const lv=levels();
   return `${landscape('patio','稽古','Ejercicios','Patio de entrenamiento')}
 <section class="blk wrap library">
 <div class="pupils" role="group" aria-labelledby="pupil-title"><strong id="pupil-title">¿Con quién entrenas?</strong>
-${['kai','aki'].map(key=>`<button data-pupil="${key}" aria-pressed="${key===pupil}">${key==='kai'?'Kai':'Aki'}</button>`).join('')}</div>
+${['kai','aki'].map(key=>`<button data-pupil="${key}" aria-pressed="${key===pupil}">${key==='kai'?'Kai':'Aki'}</button>`).join('')}<button class="closet-open" data-a="wardrobe" aria-haspopup="dialog">Vestuario</button></div>
 <div class="jump">
 <p class="mut">Revisa la técnica y el nivel de cada ejercicio. Puedes cambiar de nivel aquí o dejar que la app lo ajuste según tu progreso.</p>
 <label>Ir a un grupo<select id="groupJump"><option value="">Elegir grupo</option>
@@ -1168,6 +1293,7 @@ function medStop(){
 const VIEWS={hoy:vHoy,ejercicios:vLib,progreso:vProg,meditar:vMed};
 const view=()=>{const h=location.hash.slice(1);return VIEWS[h]?h:'hoy'};
 function render(){
+  paintOutfit(document.body,equipped());
   document.body.style.setProperty('--belt',dojoRank().rank.color);
   const v=view();$('#main').innerHTML=VIEWS[v]();
   document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
@@ -1188,8 +1314,9 @@ document.addEventListener('click',e=>{
   if(b.dataset.pupil){
     pupil=b.dataset.pupil;
     document.body.dataset.pupil=pupil;
+    paintOutfit(document.body,equipped());
     try{localStorage.setItem('mi-dojo-pupil',pupil)}catch{toast('Tu elección solo durará esta sesión.')}
-    document.querySelectorAll('.pupils button').forEach(btn=>btn.setAttribute('aria-pressed',btn===b));
+    document.querySelectorAll('.pupils [data-pupil]').forEach(btn=>btn.setAttribute('aria-pressed',btn===b));
     document.querySelectorAll('.fig .head').forEach(head=>{head.innerHTML=pupilHead(head.closest('svg').dataset.v==='f')});
     return;
   }
@@ -1200,6 +1327,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.mm){MS.min=Number(b.dataset.mm);render();return}
   if(b.dataset.pain){run.pain=b.dataset.pain;renderRun();return}
   switch(a){
+    case 'wardrobe':openWardrobe();break;
     case 'inspect':inspectExercise(b.closest('.lvl'));break;
     case 'start':startRun();break;
     case 'skip':next();break;

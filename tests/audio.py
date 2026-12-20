@@ -198,4 +198,38 @@ with sync_playwright() as pw:
     assert p.locator('.rank-summary .belt-label').inner_text()=='Cinturón amarillo'
     assert p.locator('.ranks li.earned').count()==2
     assert ev('records().length===6')
+    p.click('nav a[href="#ejercicios"]')
+    previous=ev('JSON.stringify(records())')
+    click('wardrobe')
+    for width in (320,375,1280):
+        p.set_viewport_size({'width':width,'height':800})
+        assert ev("document.querySelector('.wardrobe').scrollWidth<=document.querySelector('.wardrobe').clientWidth")
+    p.set_viewport_size({'width':375,'height':800})
+    p.click('[data-item=sakura]')
+    assert p.locator('[data-equip]').is_disabled()
+    assert '25 entrenamientos' in p.locator('.wardrobe [role=status]').inner_text()
+    p.click('[data-item=bamboo]')
+    p.click('[data-item=ice]')
+    p.click('[data-equip]')
+    p.reload()
+    def shirt():
+        return p.locator('.library .gi path').first.evaluate('el=>getComputedStyle(el).fill')
+    assert shirt()=='rgb(140, 215, 120)'
+    assert p.locator('.library .forearm path').nth(1).evaluate('el=>getComputedStyle(el).fill')=='rgb(53, 110, 184)'
+    p.click('button[data-pupil=aki]')
+    assert shirt()=='rgb(67, 217, 200)'
+    click('wardrobe')
+    p.click('[data-item=snow]')
+    p.keyboard.press('Escape')
+    assert shirt()=='rgb(67, 217, 200)'
+    click('wardrobe')
+    p.click('[data-item=snow]')
+    p.click('[data-equip]')
+    assert shirt()=='rgb(255, 243, 212)'
+    p.click('button[data-pupil=kai]')
+    assert shirt()=='rgb(140, 215, 120)'
+    assert ev('JSON.stringify(records())')==previous
+    p.click('nav a[href="#hoy"]')
+    click('start')
+    assert p.locator('#run .gi path').first.evaluate('el=>getComputedStyle(el).fill')=='rgb(140, 215, 120)'
     br.close()

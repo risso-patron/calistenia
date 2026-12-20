@@ -150,3 +150,20 @@ test('belts use existing rank thresholds and do not replace wrist feedback',()=>
     }
   });
 });
+test('each rank unlocks its wardrobe reward without altering the history',()=>{
+  const c=context();
+  for(const [key,items] of Object.entries(JSON.parse(c.run('JSON.stringify(CLOSET)')))){
+    for(const item of items){
+      const needed=c.run(`RANKS[${item.level}].min`);
+      const get=n=>c.run(`resolveOutfit({${key}:'${item.id}'},${n}).${key}.id`);
+      assert.equal(get(needed),item.id);
+      if(needed){
+        assert.equal(get(needed-1),'classic');
+        assert.ok(c.run(`renFinish(${needed},'no')`).includes(item.name));
+      }
+    }
+  }
+  assert.equal(c.run("resolveOutfit({gi:'unknown'},200).gi.id"),'classic');
+  assert.equal(c.run("resolveOutfit(null,0).band.id"),'classic');
+  assert.equal(c.state.writes,0);
+});
