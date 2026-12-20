@@ -393,3 +393,41 @@ test('archer front view transfers weight with a straight arm and two planted fis
   }
   assert.ok(poseAt('push',true,1,'push:5').n[0]>89);
 });
+
+function workoutClock(){
+  const ctx=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('function remainingMs('),html.indexOf('function paintClock(')),ctx);
+  return ctx;
+}
+test('stopping a paused hold measures only the time under effort',()=>{
+  const c=workoutClock(),run={t0:0,endAt:40000};
+  c.pauseRun(run,12000);
+  c.pauseRun(run,21000);
+  assert.equal(c.heldSeconds(run,40,97000),12);
+  c.resumeRun(run,102000);
+  assert.equal(c.remainingMs(run,103000),27000);
+  assert.equal(c.heldSeconds(run,40,104000),14);
+  assert.equal(c.heldSeconds(run,40,160000),40);
+});
+test('rest extensions survive pauses and session minutes exclude time spent paused',()=>{
+  const c=workoutClock(),run={t0:0,endAt:20000};
+  c.pauseRun(run,8000);
+  run.rem+=15000;
+  assert.equal(c.remainingMs(run,120000),27000);
+  c.resumeRun(run,128000);
+  assert.equal(run.endAt,155000);
+  c.pauseRun(run,130000);
+  c.resumeRun(run,190000);
+  assert.equal(c.activeMinutes(run,300000),2);
+  assert.equal(c.remainingMs(run,300000),0);
+});
+test('advancing while paused starts a fresh timed step and clears the pause',()=>{
+  const run={i:0,t0:0,endAt:30000,paused:true,pauseStart:5000,rem:25000,steps:[{k:'t'},{k:'rest',secs:15}]};
+  const ctx=vm.createContext({Date:{now:()=>18000},R:()=>run,step:()=>run.steps[run.i],renderRun(){}});
+  vm.runInContext(html.slice(html.indexOf('function remainingMs('),html.indexOf('function paintClock('))+
+    html.slice(html.indexOf('function go(i)'),html.indexOf('const next=()=>go(')),ctx);
+  ctx.go(1);
+  assert.equal(run.paused,false);
+  assert.equal(run.endAt,33000);
+  assert.equal(run.pausedMs,13000);
+});
