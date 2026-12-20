@@ -895,27 +895,43 @@ function drawFig(svg,t){
   svg._bands.forEach((b,i)=>{const a=Array.isArray(b[0])?b[0]:P[b[0]],c=P[b[1]];if(a&&c)set(svg._bd[i],{x1:a[0],y1:a[1],x2:c[0],y2:c[1]})});
 }
 const vis=new Set();
-const io=new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting?vis.add(e.target):vis.delete(e.target)));
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
-let motionClock=0,lastTick=0;
+let motionClock=0,lastTick=0,frameId=null;
+function scheduleMotion(){
+  if(frameId===null&&vis.size&&!RM.matches&&!document.hidden)frameId=requestAnimationFrame(loop);
+}
+const io=new IntersectionObserver(entries=>{
+  for(const {target:s,isIntersecting} of entries){
+    if(!isIntersecting||!s.isConnected){vis.delete(s);continue}
+    if(!s._b)drawFig(s,0);
+    vis.add(s);
+  }
+  scheduleMotion();
+});
+RM.addEventListener('change',scheduleMotion);
+document.addEventListener('visibilitychange',scheduleMotion);
 function hookFigs(root,start=motionClock){
   root.querySelectorAll('svg.fig:not([data-h])').forEach(s=>{
-    s.dataset.h=1;s._training=root.id==='run';s._start=start;drawFig(s,RM.matches?0:motionAt(s.dataset.d,s.dataset.tempo,motionClock-start));io.observe(s);
+    s.dataset.h=1;s._training=root.id==='run';s._start=start;
+    // En Hoy las tarjetas fuera de pantalla conservan el espacio del SVG vacío.
+    if(!s.closest('.ex'))drawFig(s,RM.matches?0:motionAt(s.dataset.d,s.dataset.tempo,motionClock-start));
+    io.observe(s);
   });
 }
 function loop(ts){
-  const delta=lastTick?(ts-lastTick)/1000:0;
+  frameId=null;
+  if(!vis.size||RM.matches||document.hidden){lastTick=0;return}
+  const delta=lastTick&&ts-lastTick<500?(ts-lastTick)/1000:0;
   lastTick=ts;
-  if(vis.size&&!RM.matches&&!ST.run?.paused&&!document.querySelector('dialog[open]')){
+  if(!ST.run?.paused&&!document.querySelector('dialog[open]')){
     motionClock+=delta;
     vis.forEach(s=>{
       if(!s.isConnected){io.unobserve(s);vis.delete(s);return}
       if(!ST.run||s._training)drawFig(s,motionAt(s.dataset.d,s.dataset.tempo,motionClock-s._start));
     });
   }
-  requestAnimationFrame(loop);
+  scheduleMotion();
 }
-requestAnimationFrame(loop);
 
 /* ---------- Programa ---------- */
 const TR={

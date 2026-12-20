@@ -435,6 +435,8 @@ with sync_playwright() as pw:
     assert ev('JSON.stringify(records())')==previous
     # Sesión B completa con datos temporales y control del tiempo de plancha.
     p.set_viewport_size({'width':667,'height':375})
+    p.click('nav a[href="#hoy"]')
+    p.emulate_media(reduced_motion='no-preference')
     p.click('[data-day=B]')
     click('start')
     for _ in range(5):
