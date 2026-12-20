@@ -71,6 +71,26 @@ with sync_playwright() as pw:
         assert p.locator('[data-a=start]').bounding_box()['y'] < 700
     p.set_viewport_size({'width':375,'height':800})
     click('start')
+    stage=p.locator('#run .tatami')
+    assert stage.locator('svg:visible').count()==2
+    assert 'patio.webp' in stage.evaluate("el=>getComputedStyle(el,'::before').backgroundImage")
+    p.locator('#run .portrait img').evaluate('img=>img.decode()')
+    for width in (320,375,768,1280):
+        p.set_viewport_size({'width':width,'height':800})
+        assert ev("['#run','.rtop','.rbody','.tatami','.ract'].every(sel=>{const e=document.querySelector(sel);return e.scrollWidth<=e.clientWidth+1})")
+    p.set_viewport_size({'width':375,'height':800})
+    click('view')
+    assert stage.locator('svg:visible').count()==1
+    click('pause')
+    assert stage.get_attribute('data-view')=='side'
+    assert 'Seguir' in p.locator('#run .ren').inner_text()
+    time=p.locator('#clk').inner_text()
+    click('view')
+    assert stage.locator('svg[data-v=f]:visible').count()==1
+    assert time==p.locator('#clk').inner_text()
+    click('pause')
+    click('view')
+    assert stage.locator('svg:visible').count()==2
     click('snd'); click('snd')
     p.wait_for_function("window.ctx.state==='running'")
     click('exit')
@@ -241,6 +261,17 @@ with sync_playwright() as pw:
     assert shirt()=='rgb(140, 215, 120)'
     assert ev('JSON.stringify(records())')==previous
     p.click('nav a[href="#hoy"]')
+    p.click('[data-day="A"]')
     click('start')
     assert p.locator('#run .gi path').first.evaluate('el=>getComputedStyle(el).fill')=='rgb(140, 215, 120)'
+    for _ in range(4):
+        click("skip")
+    assert p.locator('#run .portrait').get_attribute('data-mood')=='calm'
+    click('skip')
+    assert p.locator('#run .portrait').get_attribute('data-mood')=='focus'
+    assert p.locator('#run .cues li').count()==2
+    click('done')
+    assert p.locator('#run .tatami').count()==0
+    click('save')
+    assert p.locator('#run .nxt').count()==1
     br.close()
