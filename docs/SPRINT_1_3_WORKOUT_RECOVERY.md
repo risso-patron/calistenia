@@ -1,0 +1,10 @@
+# Sprint 1.3 — Recuperación de entrenamientos
+
+- Borrador independiente y versionado en localStorage (f15-run-v1). Conserva ID, día, niveles iniciales, posición, series, repeticiones en edición, molestias, etapa y tiempo restante. Reconstruye los pasos del catálogo, no confía en los pasos suministrados por almacenamiento.
+- Guarda al cambiar de paso, introducir repeticiones, pausar, ajustar tiempo, seleccionar molestias, y periódicamente (aproximadamente cada segundo en temporizadores y cada cinco segundos en otros pasos). En visibilitychange/pagehide pausa los temporizadores y guarda. La última fracción antes de un cierre abrupto puede no persistir.
+- Al volver, ofrece continuar o descartar; el reloj no se activa por sí solo. Se excluye del tiempo registrado el intervalo entre el último checkpoint y la reanudación; no es una medición exacta de tiempo de ejercicio activo.
+- Guardar y salir no registra una sesión completada; descartar requiere confirmación. Se conserva el borrador si falla el guardado del historial. Un identificador estable evita duplicados al repetir la finalización o recargar con un borrador ya registrado.
+- No sobrescribe automáticamente borradores incompatibles ni cambios detectados en otra pestaña. La comparación es preventiva, no transaccional; el borrador no se sincroniza entre dispositivos ni se incluye en la exportación del historial v1.
+- Se mantiene la rutina y sus reglas de progresión. Al recuperar se conservan los niveles originalmente seleccionados; si se modificó un nivel entretanto, no se sobrescribe con progresión de una sesión anterior. El estado de entrenamiento legado de Claude Hot no se reanuda sin validación; se usa el nuevo formato local.
+- Una copia válida y guardada es requisito; si el navegador bloquea/limita localStorage se muestra advertencia. El almacenamiento local puede perderse al borrar los datos del sitio.
+- 10 pruebas nuevas de caracterización (26 totales). Pendientes: interacción real en navegador/móvil, prueba de sincronización remota heredada y revisión de PR. No modifica producción, Supabase ni introduce dependencias.
