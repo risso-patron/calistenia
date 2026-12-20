@@ -124,3 +124,17 @@ test('Ren uses existing workouts alone and does not change records or exercise l
   assert.match(c.run("renFinish(5,'dolor')"),/cuidarte/);
   assert.match(c.run("renGreeting(trains(),'2026-12-19','A')"),/Ya entrenaste/);
 });
+test('Ren prioritizes care even on rank days and resets on the next date',()=>{
+  const c=context();
+  assert.equal(c.run("renMood([], 'today', 'A')"),'welcome');
+  assert.equal(c.run("renMood([], 'today', 'D')"),'calm');
+  c.imp([{...train(),pain:'leve'},train('s3',4)]);
+  assert.equal(c.run("renMood(trains(),'2026-12-19','B')"),'care');
+  assert.match(c.run("renGreeting(trains(),'2026-12-19','B')"),/molestia/);
+  assert.equal(c.run("renMood(trains(),'2026-12-20','B')"),'focus');
+  assert.equal(c.run("renMood(trains(),'2026-12-20','D')"),'calm');
+  assert.equal(c.run("renResult(5,'dolor')"),'care');
+  assert.equal(c.run("renResult(5,'leve')"),'care');
+  assert.equal(c.run("renResult(5,'no')"),'proud');
+  assert.equal(c.run("renResult(6,'no')"),'calm');
+});

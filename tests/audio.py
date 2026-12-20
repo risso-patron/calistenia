@@ -110,9 +110,18 @@ with sync_playwright() as pw:
             assert p.locator('#ch').is_visible()
     assert ev('records().length===1')
     p.click('nav a[href="#hoy"]')
-    p.locator('.welcome img').evaluate('img => img.decode()')
+    def check_mood(selector, mood, column, row):
+        avatar=p.locator(selector+' .portrait')
+        assert avatar.get_attribute('data-mood')==mood
+        avatar.locator('img').evaluate('img => img.decode()')
+        assert avatar.evaluate("""(el, pos) => {
+          const img=el.querySelector('img');
+          return img.offsetLeft===-pos[0]*el.clientWidth && img.offsetTop===-pos[1]*el.clientHeight;
+        }""",[column,row])
+    check_mood('.welcome','welcome',0,0)
     assert 'Soy Ren' in p.locator('.welcome').inner_text()
     p.click('[data-day="D"]')
+    check_mood('.welcome','calm',0,1)
     click('start')
     for _ in range(20):
         if p.locator('[data-pain=no]').count():
@@ -120,10 +129,12 @@ with sync_playwright() as pw:
         click('skip')
     p.click('[data-pain=no]')
     click('finish')
+    check_mood('#run','proud',1,0)
     assert 'Primer entrenamiento' in p.locator('#run .ren').inner_text()
     click('close')
     assert 'Ya entrenaste' in p.locator('.welcome').inner_text()
     p.click('.welcome a')
+    check_mood('.rank-summary','proud',1,0)
     p.click('.ranks summary')
     assert p.locator('.ranks li').count()==7
     assert p.locator('.ranks .earned').count()==1
@@ -132,4 +143,21 @@ with sync_playwright() as pw:
         p.set_viewport_size({'width':width,'height':800})
         assert ev('document.documentElement.scrollWidth<=innerWidth')
     assert ev('records().length===2')
+    # Historial de prueba solo en el perfil temporal de Chrome.
+    p.evaluate('''() => {
+        const data=records();
+        data.find(r=>r.kind==='train').pain='leve';
+        localStorage.setItem('f15-recs',JSON.stringify(data));
+    }''')
+    p.reload()
+    check_mood('.rank-summary','care',1,1)
+    p.click('nav a[href="#hoy"]')
+    check_mood('.welcome','care',1,1)
+    p.evaluate('''() => {
+        const data=records();
+        data.find(r=>r.kind==='train').date='2020-01-01';
+        localStorage.setItem('f15-recs',JSON.stringify(data));
+    }''')
+    p.reload()
+    check_mood('.welcome','focus',0,0)
     br.close()
