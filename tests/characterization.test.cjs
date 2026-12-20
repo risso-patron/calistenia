@@ -100,7 +100,7 @@ function runContext(state={data:new Map(),failDraft:false,failHistory:false}){
     setItem(k,v){if(k==='f15-run-v1'&&state.failDraft||k==='f15-recs'&&state.failHistory)throw Error('quota');state.data.set(k,v)},
     removeItem:k=>state.data.delete(k)
   },$:s=>s==='#run'?el:null,document:{body:{style:{}},visibilityState:'visible'},todayS:()=>date,
-    beep:()=>{},keepAwake:()=>{},render:()=>{},setInterval:()=>0,clearInterval:()=>{},toast:()=>{}});
+    beep:()=>{},testSound:()=>{},keepAwake:()=>{},render:()=>{},setInterval:()=>0,clearInterval:()=>{},toast:()=>{}});
   const cut=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert.ok(i>=0&&j>i);return html.slice(i,j)};
   vm.runInContext(cut('const TR={','/* ---------- Estado y guardado ---------- */')+
     cut('const ST=','/* ---------- Sonido ---------- */')+
@@ -162,4 +162,12 @@ test('failed history write retains draft for recovery',()=>{
 test('hiding an active timer freezes remaining time and persists it',()=>{
  const c=runContext();c.run('startRun();ST.run.endAt=Date.now()+8000;freezeDraft()');
  assert.equal(c.run('ST.run.paused'),true);assert.ok(c.checkpoint().rem>7000&&c.checkpoint().rem<=8000);
+});
+
+test('exit prompt blocks timer advancement even after elapsed deadline',()=>{
+ const c=runContext();c.run('startRun();ST.run.exitPrompt=true;ST.run.endAt=Date.now()-1000;tick()');
+ assert.equal(c.run('ST.run.i'),0);c.run('freezeDraft()');assert.equal(c.run('ST.run.paused'),true);
+});
+test('beginner meditation record is valid and survives import',()=>{
+ const c=context();const record={...med(),type:'beginner'};assert.match(c.imp([record]),/^Importadas 1/);assert.deepEqual(c.records(),[record]);
 });
