@@ -1,0 +1,51 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+    br=pw.chromium.launch(channel='chrome',args=['--no-sandbox'])
+    p=br.new_page(viewport={'width':375,'height':800})
+    p.set_default_timeout(12000)
+    p.on('pageerror',lambda e:print('ERROR',e))
+    p.add_init_script('''{
+      const NativeAudio=window.Audio;
+      window.Audio=function(){return window.track=new NativeAudio()};
+      const NativeContext=window.AudioContext;
+      window.AudioContext=function(){return window.ctx=new NativeContext()};
+      window.records=()=>JSON.parse(localStorage.getItem("f15-recs")||"[]");
+    }''')
+    p.goto(Path('index.html').resolve().as_uri()+'#meditar')
+    click=lambda a:p.click('[data-a="'+a+'"]')
+    ev=p.evaluate
+    assert ev('document.documentElement.scrollWidth<=innerWidth')
+    click('medGo')
+    p.wait_for_function('window.track.currentTime>0')
+    click('toggleAudio')
+    assert ev('window.track.paused')
+    click('toggleAudio')
+    p.wait_for_function('window.track.duration>899')
+    ev('window.track.currentTime=899.6')
+    p.wait_for_selector('[data-a=medBack]')
+    assert ev('records().length===1')
+    assert ev("records()[0].mins===15")
+    click('medBack')
+    p.click('[data-mt=music]')
+    click('medGo')
+    p.wait_for_function('window.track.currentTime>0')
+    ev('window.prev=window.track')
+    p.click('nav a[href="#hoy"]')
+    p.wait_for_function('prev.paused')
+    click('start')
+    click('snd'); click('snd')
+    p.wait_for_function("window.ctx.state==='running'")
+    click('exit')
+    p.click('dialog button[value=stay]')
+    p.wait_for_selector('dialog',state='detached')
+    click('exit');p.click('dialog button[value=exit]')
+    p.wait_for_selector('#run',state='hidden')
+    p.click('nav a[href="#meditar"]')
+    p.click('[data-mt=calm]')
+    click('medGo');click('medStop')
+    ev("window.Audio=function(){const a=document.createElement('audio');Object.defineProperty(a,'src',{set(){a.setAttribute('src','missing-test.mp3')}});return a}")
+    p.click('[data-mt=guided]');click('medGo')
+    p.wait_for_selector('#toast.on')
+    assert ev('records().length===1')
+    br.close()

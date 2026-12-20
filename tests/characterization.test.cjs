@@ -90,3 +90,12 @@ test('rapid local records with colliding IDs remain distinct',()=>{
  const c=context();c.run('addRec('+JSON.stringify(med())+')');c.run('addRec('+JSON.stringify(med())+')');
  assert.deepEqual(c.records().map(r=>r.id),['m1','m2']);
 });
+
+test('guided and instrumental sessions survive export and restore',()=>{
+  const c=context();
+  const sessions=[{...med('m11',11,15),type:'guided'},{...med('m12',12,2),type:'music'}];
+  c.imp(sessions);
+  const restored=context();
+  restored.imp(JSON.parse(c.run('exportData()')));
+  assert.deepEqual(restored.records(),sessions);
+});
