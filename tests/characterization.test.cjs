@@ -218,3 +218,20 @@ test('specific exercise levels respect holds and repeat smoothly',()=>{
     assert.notDeepEqual(a.wr,b.wr);
   }
 });
+
+test('Ren uses level cues and the stage keeps the selected pupil and tempo',()=>{
+  const section=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
+  const ctx=vm.createContext({pupil:'aki'});
+  vm.runInContext(section('const S={h:', 'let pupil=')+section('const fig=', 'function buildFig(')+
+    section('const TR={','const ST=')+section('const Lof=', 'function toast(')+
+    section('let animatedStep,','function renderRun('),ctx);
+  const set={k:'set',tr:'push',lv:4,r:3};
+  assert.match(ctx.trainingCues(set)[2],/3 s bajando/);
+  assert.match(ctx.trainingCues({...set,tr:'hinge',lv:2})[2],/3 segundos/);
+  const stage=ctx.trainingStage(set,true);
+  assert.match(stage,/Aki · Pausa/);
+  assert.equal(stage.match(/data-tempo="push:4"/g).length,2);
+  const single=ctx.trainingStage({k:'t',m:'bridgeS'},false);
+  assert.doesNotMatch(single,/data-a="view"/);
+  assert.match(single,/data-tempo="m:bridgeS"/);
+});

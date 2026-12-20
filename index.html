@@ -132,6 +132,42 @@ section.blk{padding-block:28px}
 .sum div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:8px 0}
 .msg{text-align:left;background:var(--card);border-radius:12px;padding:12px 14px}
 .nxt{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:center;text-align:left;background:var(--card);border-radius:16px;padding:12px;max-width:460px;margin:0 auto}
+
+/* El patio comparte las figuras, el vestuario y el reloj del entrenamiento. */
+#run.on{background:linear-gradient(#0b1021df,#0b1021 78%),url('assets/patio.webp') center top/cover,#0b1021;color-scheme:dark;--ink:#fff8eb;--mut:#ced3e4;--card:#192138;--line:#414861;--acc:#9de7c9;color:var(--ink)}
+#run .rtop,#run .ract{background:#0b1021ed}
+#run .rin{gap:12px;grid-template-columns:minmax(0,1fr)}
+#run .rin p{margin-block:0}
+#run .rin h2{font-size:clamp(23px,4vw,34px);line-height:1.12}
+#run .rin .clock{font-size:clamp(56px,11svh,104px)}
+.tatami{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;border:1px solid #ffd3994d;background:#152438}
+.tatami::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#070c20b3,#08122b70 52%,#130e21aa 82%,#090f20 100%),url('assets/patio.webp') center 75%/cover}
+.tatami::after{content:"";position:absolute;inset:71% 0 0;z-index:-1;background:linear-gradient(170deg,#ffe19326,transparent 52%),repeating-linear-gradient(#23162566 0 1px,transparent 1px 13px),linear-gradient(#764736e0,#1d1727);border-top:2px solid #ffcc8755}
+.tatami .fig{height:clamp(160px,31svh,320px);filter:drop-shadow(0 1px 1px #090c23) drop-shadow(0 0 3px #fff4c755)}
+.tatami .fig .sh{fill:#170d1d;opacity:.65}
+.tatami .fig .mat{opacity:.32}
+.tatami .fig .bd{stroke:#cdff71}
+.tatami .dual figcaption{color:#fff6e6;font-size:13px;margin:0 0 5px;text-shadow:0 1px 3px black}
+.tatami:not([data-view=both]) .dual{grid-template-columns:1fr}
+.tatami[data-view=side] figure:last-child,.tatami[data-view=front] figure:first-child{display:none}
+.stage-tools{display:flex;align-items:center;justify-content:space-between;background:#090e20cf;padding:0 12px 0 16px;min-height:36px;gap:4px}
+.stage-tools strong{letter-spacing:.1em;font-size:13px;text-transform:uppercase;color:#ffcf98}
+.stage-tools button{background:transparent;border:0;font-size:14px;padding:0 6px;text-decoration:underline;text-underline-offset:4px}
+#run .rin>.ren{padding:10px 14px;gap:12px;font-size:15px;line-height:1.35;background:linear-gradient(110deg,#302338e6,#171f34)}
+#run .rin>.ren .portrait{width:54px;height:54px}
+#run .rin>.ren strong{font-size:14px}
+#run .rest{padding:clamp(12px,6svh,68px) 0}
+#run .nxt{width:100%}
+@media(max-width:490px),(max-height:680px){
+  #run .rbody{padding:10px}
+  #run .rin{gap:9px}
+  #run .rtop,#run .ract{padding:8px;gap:6px}
+  #run .rtop button,#run .ract button{padding-inline:10px;font-size:15px}
+  #run .rtop .ph{font-size:14px;overflow-wrap:anywhere}
+  #run .rin>.ren{padding:8px 10px;gap:9px;font-size:14px}
+  #run .rin>.ren .portrait{width:44px;height:44px}
+  .tatami[data-view=both] .dual .fig{height:min(41vw,25svh)}
+}
 </style>
 <div id="run" role="dialog" aria-modal="true" aria-label="Entrenamiento en curso"></div>
 
@@ -471,8 +507,8 @@ function pupilHead(front){
     <path fill="#4a5078" d="M-6-6L-3-7-3-5 2-9 1-7 5-8 2-6Z"/>`}
   `;
 }
-const fig=(d,cls='',v='')=>`<svg class="fig ${cls}" data-d="${d}"${v?' data-v="f"':''} viewBox="0 -14 160 122" aria-hidden="true"></svg>`;
-const dual=(d,cls='')=>FRONT[d]?`<div class="dual ${cls}"><figure>${fig(d)}<figcaption>De costado</figcaption></figure><figure>${fig(d,'','f')}<figcaption>${FRONT[d].lab}</figcaption></figure></div>`:fig(d,cls);
+const fig=(d,cls='',v='',key='')=>`<svg${key?` data-tempo="${key}"`:''} class="fig ${cls}" data-d="${d}"${v?' data-v="f"':''} viewBox="0 -14 160 122" aria-hidden="true"></svg>`;
+const dual=(d,cls='',key='')=>FRONT[d]?`<div class="dual ${cls}"><figure>${fig(d,'','',key)}<figcaption>De costado</figcaption></figure><figure>${fig(d,'','f',key)}<figcaption>${FRONT[d].lab}</figcaption></figure></div>`:fig(d,cls,'',key);
 function buildFig(svg){
   const fr=svg.dataset.v==='f',d=svg.dataset.d,pr=fr?{}:(PROP[d]||{}),parts=fr?PARTSF:PARTS;
   let h=fr&&FRONT[d].lab==='Desde arriba'?'<rect class="mat" x="52" y="-10" width="56" height="114" rx="6"/>':'<rect class="mat" x="-60" y="101.5" width="280" height="4" rx="2"/><ellipse class="sh" cy="102" ry="3"/>';
@@ -947,7 +983,7 @@ const nameOf=s=>s.k==='t'?MOB[s.m].n:s.k==='set'?Lof(s).n:'';
 const demoOf=s=>s.k==='t'?MOB[s.m].d:Lof(s).d;
 const keyOf=s=>s.k==='t'?'m:'+s.m:s.tr+':'+s.lv;
 
-const demo=(d,key,cls)=>dual(d,cls).replaceAll('<svg ',`<svg data-tempo="${key}" `);
+const demo=(d,key,cls)=>dual(d,cls,key);
 function toast(t){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');document.body.appendChild(el)}el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),3500)}
 
 /* ---------- Copia de seguridad ---------- */
@@ -984,6 +1020,7 @@ function startRun(){
 }
 const R=()=>ST.run,step=()=>R().steps[R().i];
 function go(i){
+  stageView='both';
   const run=R();run.i=i;run.stage='';lastBeep=-1;const s=step();
   if(s.k==='t'||s.k==='rest'){run.rem=s.secs*1000;run.endAt=Date.now()+run.rem}
   else if(s.k==='set')run.stage=Lof(s).u==='s'?'ready':'do';
@@ -996,7 +1033,31 @@ function logVal(s,v){
   if(s.side==='Lado derecho'&&a[s.r-1]!=null)a[s.r-1]=Math.min(a[s.r-1],v);else a[s.r-1]=v;
 }
 function peek(){const st=R().steps;for(let j=R().i+1;j<st.length;j++)if(st[j].k==='t'||st[j].k==='set')return st[j];return null}
-let animatedStep,stepStart;
+let animatedStep,stepStart,stageView='both';
+function viewLabel(view,d){
+  if(view==='both')return 'Ver de costado';
+  return view==='side'?'Ver '+FRONT[d].lab.toLowerCase():'Ver ambas vistas';
+}
+function trainingStage(s,paused){
+  const d=demoOf(s),angles=FRONT[d],view=angles?stageView:'side';
+  return `<section class="tatami" data-view="${view}" aria-label="Demostración de ${pupil==='aki'?'Aki':'Kai'}">
+    <div class="stage-tools"><strong>${pupil==='aki'?'Aki':'Kai'}${paused?' · Pausa':''}</strong>
+    ${angles?`<button data-a="view">${viewLabel(view,d)}</button>`:''}</div>
+    ${demo(d,keyOf(s))}</section>`;
+}
+function trainingCues(s){
+  const tips=TR[s.tr].cue.slice(0,3);
+  if(keyOf(s)==='push:2')tips[0]=Lof(s).note;
+  if(keyOf(s)==='push:4'||keyOf(s)==='hinge:4')tips[2]=Lof(s).note;
+  if(keyOf(s)==='hinge:2')tips[2]='Mantén la posición 3 segundos arriba.';
+  return tips;
+}
+function trainingGuide(s,run){
+  if(run.paused)return renCard('Tómate tu tiempo. Cuando quieras continuar, pulsa Seguir.','calm');
+  if(s.k==='rest')return renCard(s.lab==='Cambia de lado'?'Prepara el otro lado con calma.':'Suelta los hombros y recupera el aliento.','calm');
+  if(s.k==='t')return renCard(MOB[s.m].c,s.ph==='Calentamiento'?'focus':'calm');
+  return renCard(trainingCues(s)[s.r-1],'focus');
+}
 function renderRun(){
   const run=R(),el=$('#run');if(!run){el.classList.remove('on');el.innerHTML='';document.body.style.overflow='';return}
   const s=step(),n=run.steps.length;
@@ -1004,21 +1065,22 @@ function renderRun(){
   let body='',act='';
   if(s.k==='t'){
     const it=MOB[s.m],nx=peek();
-    body=`${demo(it.d,'m:'+s.m)}<h2>${it.n}</h2>${s.side?`<div class="side">${s.side}</div>`:''}<div class="clock" id="clk" aria-live="off">${fmt(run.rem/1000)}</div><p class="mut">${it.c}</p>${nx?`<p class="small mut">Después: ${nameOf(nx)}</p>`:''}`;
+    body=`${trainingStage(s,run.paused)}<h2>${it.n}</h2>${s.side?`<div class="side">${s.side}</div>`:''}<div class="clock" id="clk" aria-live="off">${fmt(run.rem/1000)}</div>${trainingGuide(s,run)}${nx?`<p class="small mut">Después: ${nameOf(nx)}</p>`:''}`;
     act=`<button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button data-a="skip">Saltar</button>`;
   }else if(s.k==='rest'){
     const nx=peek();
-    body=`<div class="rest"><p class="tgt">${s.lab}</p><div class="clock" id="clk">${fmt(run.rem/1000)}</div></div>${nx?`<div class="nxt">${fig(demoOf(nx))}<div><span class="small mut">Siguiente</span><b style="display:block">${nameOf(nx)}</b>${nx.k==='set'?`<span class="small">${tgt(Lof(nx))}</span>`:''}</div></div>`:''}`;
+    body=`<div class="rest"><p class="tgt">${s.lab}</p><div class="clock" id="clk">${fmt(run.rem/1000)}</div></div>${trainingGuide(s,run)}${nx?`<div class="nxt">${fig(demoOf(nx),'','',keyOf(nx))}<div><span class="small mut">Siguiente</span><b style="display:block">${nameOf(nx)}</b>${nx.k==='set'?`<span class="small">${tgt(Lof(nx))}</span>`:''}</div></div>`:''}`;
     act=`<button data-a="add">+15 s</button><button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button class="prim" data-a="skip">Empezar ya</button>`;
   }else if(s.k==='set'){
     const T=TR[s.tr],L=Lof(s);
-    body=`${demo(L.d,s.tr+':'+s.lv)}<h2>${L.n}</h2>${s.side?`<div class="side">${s.side}</div>`:''}<div class="tgt">Objetivo: ${tgt(L)}</div>`;
-    if(run.stage==='do'){body+=`<ul class="cues">${T.cue.slice(0,3).map(c=>`<li>${c}</li>`).join('')}</ul>`;act=`<button class="prim" data-a="done">Serie hecha</button>`}
+    body=`${run.stage==='log'?'':trainingStage(s,run.paused)}<h2>${L.n}</h2>${s.side?`<div class="side">${s.side}</div>`:''}<div class="tgt">Objetivo: ${tgt(L)}</div>`;
+    if(run.stage!=='log')body+=trainingGuide(s,run);
+    if(run.stage==='do'){body+=`<ul class="cues">${trainingCues(s).filter((_,i)=>i!==s.r-1).map(c=>`<li>${c}</li>`).join('')}</ul>`;act=`<button class="prim" data-a="done">Serie hecha</button>`}
     else if(run.stage==='log'){
       const prev=(run.log[s.tr]||[])[s.r-2];const v=prev!=null?prev:Math.round((L.t[0]+L.t[1])/2);
       body+=`<p><b>¿Cuántas repeticiones${L.s?' por lado':''} hiciste con buena técnica?</b></p><div class="step"><button data-a="dec" aria-label="Menos">−</button><input id="reps" type="number" inputmode="numeric" min="0" max="200" value="${v}" aria-label="Repeticiones"><button data-a="inc" aria-label="Más">+</button></div>`;
       act=`<button class="prim" data-a="save">Guardar y descansar</button>`;
-    }else if(run.stage==='ready'){body+=`<ul class="cues">${T.cue.slice(0,3).map(c=>`<li>${c}</li>`).join('')}</ul>`;act=`<button class="prim" data-a="hold">Empezar ${L.t[1]} s</button>`}
+    }else if(run.stage==='ready'){body+=`<ul class="cues">${trainingCues(s).filter((_,i)=>i!==s.r-1).map(c=>`<li>${c}</li>`).join('')}</ul>`;act=`<button class="prim" data-a="hold">Empezar ${L.t[1]} s</button>`}
     else{body+=`<div class="clock" id="clk">${fmt(run.rem/1000)}</div>`;act=`<button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button class="prim" data-a="stopHold">Paré aquí</button>`}
     body+=`<p class="wn"><b>Muñecas:</b> ${T.wr}</p>`;
   }else{
@@ -1453,6 +1515,13 @@ document.addEventListener('click',e=>{
     case 'wardrobe':openWardrobe();break;
     case 'inspect':inspectExercise(b.closest('.lvl'));break;
     case 'start':startRun();break;
+    case 'view':{
+      stageView=stageView==='both'?'side':stageView==='side'?'front':'both';
+      const stage=b.closest('.tatami');
+      stage.dataset.view=stageView;
+      b.textContent=viewLabel(stageView,demoOf(step()));
+      break;
+    }
     case 'skip':next();break;
     case 'add':run.endAt+=15000;run.rem+=15000;tick();break;
     case 'pause':if(run.paused){run.paused=false;run.endAt=Date.now()+run.rem}else{run.paused=true;run.rem=run.endAt-Date.now()}renderRun();break;
