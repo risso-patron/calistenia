@@ -431,3 +431,23 @@ test('advancing while paused starts a fresh timed step and clears the pause',()=
   assert.equal(run.endAt,33000);
   assert.equal(run.pausedMs,13000);
 });
+
+test('Ren respeta días locales, hora, descanso y entrenamientos registrados',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('const pad='),html.indexOf('const todayS='))+
+    html.slice(html.indexOf('const reminderKey='),html.indexOf('/* Panel de Ren */')),c);
+  const s={days:[0,2],time:'08:05'},now=new Date(2026,11,20,8,5);
+  assert.ok(c.validSchedule(s));
+  for(const bad of [{days:[]},{days:[1,1]},{days:[7]},{time:'25:00'},{time:'08:05"'}])
+    assert.ok(!c.validSchedule({...s,...bad}));
+  assert.ok(c.reminderDue(s,now,[]));
+  assert.ok(!c.reminderDue(s,new Date(+now-1),[]));
+  assert.ok(!c.reminderDue(s,new Date(2026,11,21,10),[]));
+  assert.ok(!c.reminderDue(s,now,[{date:'2026-12-20'}]));
+  assert.ok(!c.reminderDue({...s,dismissed:'2026-12-20'},now,[]));
+  const ics=c.calendarText(s,new Date(+now+1),'https://example.org/calistenia/#hoy');
+  assert.match(ics,/DTSTART:20261222T080500\r\n/);
+  assert.match(ics,/RRULE:FREQ=WEEKLY;BYDAY=SU,TU\r\n/);
+  assert.match(ics,/BEGIN:VALARM\r\n/);
+  assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
+});

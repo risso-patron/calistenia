@@ -288,6 +288,17 @@ body:has(dialog[open]) .ambient *,body:has(dialog[open]) .ambient *::before{anim
   .missions .quest>:last-child{grid-column:2;justify-self:start;margin:0}
 }
 .welcome{padding-top:18px}
+#reminder [role=status]{width:100%;padding:16px;border-radius:14px;border-left:4px solid #ffb979;background:var(--card)}
+#reminder [role=status] p{margin:4px 0 12px}
+#reminder button{padding:8px 12px}
+#reminder [data-a=schedule]{font-size:14px;text-align:left}
+dialog.schedule{background:#141b31;color:#fff8eb;border:1px solid #45405a;padding:20px}
+.schedule fieldset{display:flex;flex-wrap:wrap;gap:5px;border:0;padding:8px 0 16px;margin:0}
+.schedule fieldset label{display:flex;align-items:center;gap:4px;min-height:44px;border:1px solid #59627c;border-radius:10px;padding:0 8px}
+.schedule label:has(:checked){background:#35283a;border-color:#ffbc79}
+.schedule input{accent-color:#ff9057;margin:0}
+.schedule input[type=time]{font:inherit;padding:10px;border-radius:10px;margin-left:8px}
+.schedule [role=status]{color:#ffcb94}
 .ren,.rank-summary{background:linear-gradient(110deg,#29243b,#141b31);border:1px solid #45405a;border-radius:18px;display:flex;align-items:center;gap:20px;padding:18px 22px;text-align:left;color:#fff8eb}
 .portrait{position:relative;overflow:hidden;display:block;flex:none;width:112px;height:112px;border-radius:50%;border:2px solid #ffbc79}
 .ren .portrait{width:80px;height:80px}
@@ -1680,6 +1691,111 @@ function portrait(mood){
   const asset=mood==='welcome'?'ren':'ren-gestos';
   return `<span class="portrait" data-mood="${mood}"><img src="assets/${asset}.webp" alt=""></span>`;
 }
+/* Recordatorios locales de Ren */
+const reminderKey='mi-dojo-ren-v1';
+const weekNames=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+function validSchedule(s){
+  return s&&typeof s.time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s.time)&&
+    Array.isArray(s.days)&&s.days.length>0&&new Set(s.days).size===s.days.length&&
+    s.days.every(d=>Number.isInteger(d)&&d>=0&&d<7);
+}
+function readSchedule(){
+  try{
+    const s=JSON.parse(localStorage.getItem(reminderKey));
+    if(validSchedule(s))return s;
+  }catch{}
+}
+function reminderDue(s,now,training){
+  return !!s&&s.days.includes(now.getDay())&&pad(now.getHours())+':'+pad(now.getMinutes())>=s.time&&
+    s.dismissed!==dstr(now)&&!training.some(r=>r.date===dstr(now));
+}
+function calendarText(s,now,url){
+  const first=new Date(now),[hour,minute]=s.time.split(':').map(Number);
+  first.setHours(hour,minute,0,0);
+  while(first<now||!s.days.includes(first.getDay())){
+    first.setDate(first.getDate()+1);
+    first.setHours(hour,minute,0,0);
+  }
+  const stamp=now.toISOString().replace(/[-:]/g,'').replace(/\.\d+Z$/,'Z');
+  const days=s.days.map(i=>['SU','MO','TU','WE','TH','FR','SA'][i]).join(',');
+  const start=dstr(first).replaceAll('-','')+'T'+pad(hour)+pad(minute)+'00';
+  // Hora local flotante. El calendario gestiona los avisos tras la importación.
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mi Dojo//Ren//ES','BEGIN:VEVENT',
+    'UID:ren-'+stamp+'@mi-dojo','DTSTAMP:'+stamp,'DTSTART:'+start,'DURATION:PT15M',
+    'RRULE:FREQ=WEEKLY;BYDAY='+days,'SUMMARY:Mi Dojo · Entrenamiento con Sensei Ren',
+    'DESCRIPTION:Empieza por un movimiento. '+url,'URL:'+url,
+    'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0S','DESCRIPTION:Ren te espera en Mi Dojo',
+    'END:VALARM','END:VEVENT','END:VCALENDAR',''].map(line=>line.replace(/(.{70})(?=.)/g,'$1\r\n ')).join('\r\n');
+}
+/* Panel de Ren */
+function reminderPanel(){
+  const s=readSchedule(),due=reminderDue(s,new Date(),trains());
+  const label=s?s.days.map(i=>weekNames[i]).join(' · ')+' · '+s.time:'Elegir días y hora';
+  const pending=due&&readDraft();
+  return `<div id="reminder" class="seg">
+    ${due?`<div role="status"><b>Sensei Ren · ${s.time}</b>
+      <p>${pending?'Tu sesión del día '+pending.day+' quedó a medias. Retómala a tu ritmo.':'Es tu momento. Hoy toca '+DAYS[nextDay()].n+'. Vamos paso a paso.'}</p>
+      <button class="prim" data-a="${pending?'resumeReminder':'startReminder'}">${pending?'Continuar':'Entrenar ahora'}</button>
+      <button data-a="dismissReminder">Hoy no</button></div>`:''}
+    <button data-a="schedule">Recordatorio de Ren · ${label}</button>
+  </div>`;
+}
+function refreshReminder(){
+  const panel=$('#reminder');
+  if(!panel||ST.run)return;
+  const html=reminderPanel();
+  if(panel.dataset.last===html)return;
+  const focus=panel.contains(document.activeElement)?document.activeElement.dataset.a:null;
+  panel.outerHTML=html;
+  $('#reminder').dataset.last=html;
+  if(focus)($('#reminder [data-a="'+focus+'"]')||$('[data-a=schedule]')).focus({preventScroll:true});
+}
+function saveSchedule(s){
+  try{
+    if(s)localStorage.setItem(reminderKey,JSON.stringify(s));
+    else localStorage.removeItem(reminderKey);
+    refreshReminder();return true;
+  }catch{return false}
+}
+function openSchedule(){
+  const current=readSchedule(),s=current||{days:[1,3,5],time:'07:00'};
+  const dialog=document.createElement('dialog');
+  dialog.className='schedule';
+  dialog.setAttribute('aria-labelledby','schedule-title');
+  dialog.innerHTML=`<form><h2 id="schedule-title">Recordatorio de Ren</h2>
+    <p>Ren te avisará en Hoy a partir de la hora elegida si aún no entrenaste.</p>
+    <fieldset><legend>Días de entrenamiento</legend>
+    ${[1,2,3,4,5,6,0].map(i=>`<label><input type="checkbox" name="day" value="${i}" ${s.days.includes(i)?'checked':''}>${weekNames[i]}</label>`).join('')}
+    </fieldset>
+    <label>Hora local <input required type="time" name="time" value="${s.time}"></label>
+    <p class="small">Para recibir avisos con la app cerrada, importa el archivo en tu calendario y revisa sus alertas. Si cambias o desactivas el horario, elimina también el evento anterior del calendario.</p>
+    <p role="status"></p>
+    <div class="seg"><button class="prim">Guardar</button>
+    <button value="calendar">Guardar y descargar .ics</button>
+    ${current?'<button type="button" name="disable">Desactivar en Mi Dojo</button>':''}
+    <button type="button" name="cancel">Cerrar</button></div></form>`;
+  const form=dialog.querySelector('form'),status=form.querySelector('[role=status]');
+  form.elements.cancel.onclick=()=>dialog.close();
+  if(current)form.elements.disable.onclick=()=>{
+    if(saveSchedule(null))dialog.close();
+    else status.textContent='No se pudo desactivar. Revisa el almacenamiento del navegador.';
+  };
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const data=new FormData(form),schedule={days:data.getAll('day').map(Number),time:data.get('time')};
+    if(!validSchedule(schedule)){status.textContent='Elige al menos un día y una hora válida.';return}
+    if(!saveSchedule(schedule)){status.textContent='No se pudo guardar en este dispositivo.';return}
+    if(e.submitter?.value==='calendar'){
+      const file=calendarText(schedule,new Date(),location.protocol==='file:'?'https://risso-patron.github.io/calistenia/#hoy':new URL('./#hoy',location.href).href);
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([file],{type:'text/calendar;charset=utf-8'}));
+      a.download='Mi-Dojo-Ren.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    }
+    dialog.close();toast('Horario guardado en Mi Dojo.');
+  };
+  dialog.onclose=()=>{dialog.remove();$('[data-a=schedule]')?.focus({preventScroll:true})};
+  document.body.append(dialog);dialog.showModal();
+}
 function renWelcome(day){
   const training=trains(),today=todayS(),mood=renMood(training,today,day);
   return renCard(renGreeting(training,today,day,mood),mood,true);
@@ -1797,7 +1913,7 @@ ${pending?`<p>Sesión pendiente · Día ${pending.day} · Paso ${pending.i+1} de
 <button class="${pending?'':'big'}" data-a="start">${pending?'Empezar otra sesión':'Empezar entreno'}</button>
 <div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
 </div><img class="dawn" src="assets/${pupil}.webp" width="1248" height="832" fetchpriority="high" alt="${pupil==='aki'?'Aki':'Kai'} se prepara para entrenar al amanecer."></div></section>
-<div class="wrap welcome">${renWelcome(day)}</div>
+<div class="wrap welcome">${renWelcome(day)}${reminderPanel()}</div>
 ${dailyMissions()}
 <section class="blk wrap"><h2>La sesión de hoy</h2><p>${beltLabel(dojoRank().rank)}</p>
 <button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button><div class="grid3">${items}</div></section>
@@ -2192,6 +2308,7 @@ function render(){
 }
 // Al cambiar de fecha solo se renueva el panel, sin interrumpir la sesión.
 function refreshMissions(){
+  refreshReminder();
   const panel=$('.missions');
   if(panel&&panel.dataset.date!==todayS())panel.outerHTML=dailyMissions();
 }
@@ -2261,6 +2378,15 @@ document.addEventListener('click',e=>{
       selected.scrollIntoView({block:'center'});
       break;
     }
+    case 'schedule':openSchedule();break;
+    case 'dismissReminder':{
+      const s=readSchedule();
+      if(s&&!saveSchedule({...s,dismissed:todayS()}))toast('No se pudo ocultar el aviso.');
+      break;
+    }
+    case 'startReminder':case 'resumeReminder':
+      if(readDraft())restoreRun();else startRun();
+      break;
     case 'restore':restoreRun();break;
     case 'install':installPrompt?.prompt();installPrompt=null;refreshOffline();break;
     case 'download':downloadTracks();break;
