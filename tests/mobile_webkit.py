@@ -1,0 +1,52 @@
+"""Exercise Mi Dojo in mobile WebKit, including the root URL without a hash."""
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from playwright.sync_api import sync_playwright
+
+class Pages(SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        return super().translate_path(path.removeprefix('/calistenia'))
+
+with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as server:
+    Thread(target=server.serve_forever,daemon=True).start()
+    url=f'http://127.0.0.1:{server.server_port}/calistenia/'
+    browser=pw.webkit.launch()
+    try:
+        device=pw.devices['iPhone SE']
+        for restricted in (False,True):
+            page=browser.new_page(**device,locale='es-PA',timezone_id='America/Panama')
+            page.set_default_timeout(8000)
+            errors=[]
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            page.route('https://fonts.googleapis.com/**',lambda r:r.abort())
+            if restricted:
+                page.add_init_script("""{
+                    window.IntersectionObserver=undefined;
+                    window.ResizeObserver=undefined;
+                    MediaQueryList.prototype.addEventListener=undefined;
+                    Array.prototype.findLast=undefined;
+                    Object.defineProperty(window,'localStorage',{get(){throw new Error('storage blocked')}});
+                }""")
+            page.goto(url)
+            assert not errors, errors
+            page.wait_for_selector('#main [data-a=start]')
+            if restricted:
+                assert page.is_visible('#storageNotice')
+            for view in ('ejercicios','progreso','meditar','hoy'):
+                page.click(f'nav a[href="#{view}"]')
+                page.wait_for_selector(f'nav a[href="#{view}"][aria-current=page]')
+                assert page.inner_text('#main').strip()
+            page.click('[data-a=start]')
+            page.wait_for_selector('#run .tatami')
+            assert not errors, errors
+            page.close()
+
+        # Si el navegador no ejecuta JavaScript, aún debe verse la ayuda.
+        page=browser.new_page(**device,java_script_enabled=False)
+        page.route('https://fonts.googleapis.com/**',lambda r:r.abort())
+        page.goto(url)
+        assert 'Activa JavaScript' in page.inner_text('#main')
+        assert page.is_visible('#boot a')
+    finally:
+        browser.close()
+        server.shutdown()

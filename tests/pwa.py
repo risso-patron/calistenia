@@ -109,6 +109,15 @@ def check_pwa(browser):
             assert p.locator('#run .ambient').evaluate('el=>el.getAnimations({subtree:true}).every(a=>a.playState==="paused")')
             p.wait_for_function("loops.size===0")
             clock = p.inner_text('#clk')
+            click('immerse')
+            p.wait_for_selector('#run.immersive')
+            click('exit')
+            p.click('dialog [value=later]')
+            p.wait_for_selector('.pending-session')
+            assert clock in p.inner_text('.pending-session')
+            assert not p.is_visible('#run')
+            assert p.evaluate("!document.querySelector('main').inert")
+            assert p.evaluate("!JSON.parse(localStorage.getItem('f15-recs')||'[]').length")
             p.reload()
             click('restore')
             assert p.inner_text('#clk') == clock and p.inner_text('[data-a=pause]') == 'Seguir'
@@ -171,6 +180,21 @@ def check_pwa(browser):
             p.keyboard.press('Escape')
             assert not p.is_visible('#run.immersive')
             assert p.input_value('#reps')=='13'
+            click('exit')
+            p.evaluate('''() => {
+              window.realWrite=Storage.prototype.setItem;
+              Storage.prototype.setItem=function(key,value){
+                if(key==='mi-dojo-draft-v1')throw new Error('quota');
+                return window.realWrite.call(this,key,value);
+              };
+            }''')
+            p.click('dialog [value=later]')
+            assert 'sigue abierta' in p.inner_text('.exit-run [role=alert]')
+            assert p.input_value('#reps')=='13'
+            p.evaluate('() => { Storage.prototype.setItem=window.realWrite; delete window.realWrite; }')
+            p.click('dialog [value=later]')
+            p.wait_for_selector('.pending-session')
+            assert 'Anotar repeticiones' in p.inner_text('.pending-session')
             p.reload()
             click('restore')
             assert 'Ronda 1 de 1' in p.text_content('#run .ph')
