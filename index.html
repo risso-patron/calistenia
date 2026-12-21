@@ -825,7 +825,7 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
  .sakura:has(.breath) .garden svg{top:65%;transform:translate(-69%,-65%)}
 }
 
-.shortcuts{display:none}
+.shortcuts,.compare-levels{display:none}
 @media(max-width:720px){
  header.top .wrap{min-height:52px;padding-inline:14px}
  .brand{font-size:21px}
@@ -837,6 +837,14 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
  .landscape{min-height:140px;padding-block:14px}
  .landscape h1,.tea h1{font-size:30px}
  .pupils,.library .jump{margin-bottom:14px}
+ .library .compare-levels{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:8px 14px;
+   font-size:15px;color:#ffcb94;background:#201f32;border-color:#604942}
+ .compare-levels::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
+ .compare-levels[aria-expanded=true]::after{transform:rotate(225deg) translate(-2px,-2px)}
+ .compare-levels[aria-expanded=false]+.lvls>.lvl:not(.cur){display:none}
+ .compare-levels[aria-expanded=false]+.lvls{grid-template-columns:1fr}
+ .tk .small{margin:8px 0 12px}
+ .tk{margin-bottom:20px}
  .dawn{height:105px;height:clamp(70px,15svh,148px);object-fit:cover;object-position:center 32%}
  .training{padding-top:4px}
  .hero h1{font-size:clamp(25px,6.6vw,31px)}
@@ -3232,9 +3240,10 @@ ${['kai','aki'].map(key=>`<button data-pupil="${key}" aria-pressed="${key===pupi
 <label>Ir a un grupo<select id="groupJump"><option value="">Elegir grupo</option>
 ${ORDER.map(k=>`<option value="${k}">${TR[k].n}</option>`).join('')}
 <option value="mob">Movilidad y calentamiento</option></select></label></div>
-${ORDER.map(tr=>{const T=TR[tr];return `<article class="tk" tabindex="-1" id="group-${tr}"><header><h3>${T.n}</h3><span class="mut">Nivel ${lv[tr]} de ${T.lv.length}</span></header>
+${ORDER.map(tr=>{const T=TR[tr];return `<article class="tk" tabindex="-1" id="group-${tr}"><header><h3 id="name-${tr}">${T.n}</h3><span class="mut">Nivel ${lv[tr]} de ${T.lv.length}</span></header>
 <p class="small"><b>Muñecas:</b> ${T.wr}</p>
-<div class="lvls">${T.lv.map((L,i)=>`<div class="lvl${i+1===lv[tr]?' cur':''}">${demo(L.d,tr+':'+(i+1))}<div><b>${i+1}. ${L.n}</b><p>${tgt(L)}${L.note?' · '+L.note:''}</p></div>${i+1===lv[tr]?'<em>Actual</em>':`<button data-lv="${tr}:${i+1}">Usar</button>`}${inspectButton(L.n)}</div>`).join('')}</div>
+<button class="compare-levels" data-count="${T.lv.length}" aria-expanded="false" aria-controls="levels-${tr}" aria-describedby="name-${tr}">Ver los ${T.lv.length} niveles</button>
+<div class="lvls" id="levels-${tr}">${T.lv.map((L,i)=>`<div class="lvl${i+1===lv[tr]?' cur':''}">${demo(L.d,tr+':'+(i+1))}<div><b>${i+1}. ${L.n}</b><p>${tgt(L)}${L.note?' · '+L.note:''}</p></div>${i+1===lv[tr]?'<em>Actual</em>':`<button data-lv="${tr}:${i+1}">Usar</button>`}${inspectButton(L.n)}</div>`).join('')}</div>
 <details><summary>Técnica y errores comunes</summary><ul>${T.cue.map(c=>`<li>${c}</li>`).join('')}</ul><p><b>Evita</b></p><ul>${T.err.map(c=>`<li>${c}</li>`).join('')}</ul></details></article>`}).join('')}
 <article class="tk" tabindex="-1" id="group-mob"><header><h3>Movilidad y calentamiento</h3></header><div class="lvls">${Object.entries(MOB).map(([k,m])=>`<div class="lvl">${demo(m.d,'m:'+k)}<div><b>${m.n}</b><p>${m.c}</p></div>${inspectButton(m.n)}</div>`).join('')}</div></article></section>`;
 }
@@ -3757,7 +3766,20 @@ document.addEventListener('click',e=>{
     return;
   }
   if(b.dataset.day){ST.over=b.dataset.day;render();return}
-  if(b.dataset.lv){const [tr,n]=b.dataset.lv.split(':');addRec({id:'a'+Date.now(),kind:'adj',ts:Date.now(),date:todayS(),levels:{...levels(),[tr]:Number(n)}});render();return}
+  if(b.classList.contains('compare-levels')){
+    const expand=b.getAttribute('aria-expanded')==='false';
+    b.setAttribute('aria-expanded',String(expand));
+    b.textContent=expand?'Mostrar solo mi nivel':'Ver los '+b.dataset.count+' niveles';
+    return;
+  }
+  if(b.dataset.lv){
+    const [tr,n]=b.dataset.lv.split(':');
+    addRec({id:'a'+Date.now(),kind:'adj',ts:Date.now(),date:todayS(),levels:{...levels(),[tr]:Number(n)}});
+    render();
+    // Al plegar la lista, mantener a la vista el grupo que se acaba de ajustar.
+    if(matchMedia('(max-width:720px)').matches)jumpToPanel(document.getElementById('group-'+tr));
+    return;
+  }
   if(b.dataset.preview){openWardrobe(b.dataset.preview);return}
   if(b.dataset.badge){inspectBadge(b.dataset.badge);return}
   if(b.dataset.stamp){

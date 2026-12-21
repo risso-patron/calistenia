@@ -177,6 +177,16 @@ with sync_playwright() as pw:
             assert original!=p.locator('.lvl .head').first.inner_html()
             p.reload()
             p.wait_for_selector('button[data-pupil=aki][aria-pressed=true]')
+            assert p.locator('.compare-levels:visible').count()==8
+            assert p.locator('.tk:not(#group-mob) .lvl:visible').count()==8
+            assert p.locator('#group-mob .lvl:visible').count()==p.locator('#group-mob .lvl').count()
+            p.set_viewport_size({'width':1024,'height':800})
+            assert not p.is_visible('.compare-levels')
+            assert p.locator('.lvl:visible').count()==p.locator('.lvl').count()
+            p.set_viewport_size({'width':375,'height':800})
+            p.click('#group-push .compare-levels')
+            assert p.locator('#group-push .lvl:visible').count()==5
+            assert p.locator('#group-core .lvl:visible').count()==1
             p.locator('#group-push .inspect').first.click()
             p.click('dialog [data-angle=front]')
             assert p.locator('dialog .fig[data-v=f]').count()==1
