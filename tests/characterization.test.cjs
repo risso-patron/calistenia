@@ -751,3 +751,53 @@ test('Ren prioriza la calma con molestias y mantiene el objetivo de Hoy',()=>{
   const recent=c.run("renWeek([{...ST.recs.find(r=>r.kind==='train'),date:'2026-12-21'}],'2026-12-21',true)");
   assert.equal(recent.goal.title,'Calma');
 });
+
+function adaptiveContext(){
+  const section=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
+  const ctx=vm.createContext({localStorage:{getItem:()=>ctx.draft}});
+  vm.runInContext(section('const TR={','const ST=')+
+    section('const isObject=','function validRecord(')+section('function timed(','const demo=')+
+    section('const draftKey=','function clearDraft(')+
+    '\nthis.plan=(day,minutes,feeling,lv=DEF)=>buildSteps(day,lv,{minutes,feeling});this.levels=DEF;this.estimate=estMin',ctx);
+  return ctx;
+}
+test('el plan de fuerza respeta tiempo, rondas, calentamiento y vuelta a la calma',()=>{
+  const c=adaptiveContext();
+  for(const day of 'ABC')for(const minutes of [5,10,15]){
+    const steps=c.plan(day,minutes,'normal');
+    assert.equal(steps[0].ph,'Calentamiento');
+    assert.equal(steps.at(-2).m,'breathe');
+    assert.equal(steps.at(-1).k,'end');
+    assert.equal(steps.filter(s=>s.k==='set').length,3*minutes/5);
+    assert.ok(Math.abs(c.estimate(steps)-minutes)<=1);
+    const low=c.plan(day,minutes,'low');
+    assert.equal(low.filter(s=>s.k==='set').length,3*Math.max(1,minutes/5-1));
+    assert.ok(low.some(s=>s.k==='rest'&&s.secs===30));
+  }
+  const sides=c.plan('B',5,'normal',{...c.levels,plank:2}).filter(s=>s.side&&s.k==='set');
+  assert.deepEqual(Array.from(sides,s=>s.side),['Lado izquierdo','Lado derecho']);
+});
+test('movilidad adaptada sin bandas mantiene ambos lados y cada bloque dura cinco minutos',()=>{
+  const c=adaptiveContext();
+  for(const minutes of [5,10,15]){
+    const moves=c.plan('A',minutes,'wrists').slice(0,-1);
+    assert.ok(moves.every(s=>s.k==='t'&&s.m!=='disloc'));
+    assert.equal(moves.reduce((total,s)=>total+s.secs,0),minutes*60);
+    assert.equal(moves.filter(s=>s.side==='Lado derecho').length,2*minutes/5);
+    assert.deepEqual(moves,c.plan('D',minutes,'normal').slice(0,-1));
+  }
+  assert.equal(c.estimate(c.plan('D',15,'low')),5);
+});
+test('borradores anteriores y adaptados conservan la rutina y rechazan opciones incompatibles',()=>{
+  const c=adaptiveContext();
+  const read=(options,log={})=>{
+    c.draft=JSON.stringify({day:'A',lv:c.levels,i:5,elapsed:1000,rem:0,pain:'',stage:'do',reps:'',log,options});
+    return c.readDraft();
+  };
+  assert.equal(read().steps.filter(s=>s.k==='set').length,9);
+  const low={minutes:10,feeling:'low'};
+  assert.equal(read(low).steps.filter(s=>s.k==='set').length,3);
+  assert.equal(read(low,{push:[10,12]}),undefined);
+  assert.equal(read({minutes:7,feeling:'normal'}),undefined);
+  assert.equal(read({minutes:10,feeling:'wrists'}),undefined);
+});

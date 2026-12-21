@@ -115,6 +115,19 @@ def check_pwa(browser):
             p.wait_for_selector('#run.on', state='detached')
             assert not p.evaluate("localStorage.getItem('mi-dojo-draft-v1')")
             p.click('[data-day=A]')
+            p.select_option('#minutes','10')
+            assert '2 rondas' in p.inner_text('.hero .meta')
+            p.select_option('#feeling','wrists')
+            assert p.is_disabled('[data-day=A]')
+            assert 'Día D' in p.text_content('.hero .k')
+            assert p.get_attribute('[data-day=D]','aria-pressed')=='true'
+            assert 'sin banda' in p.inner_text('.hero .meta')
+            p.select_option('#feeling','low')
+            assert 'Día A' in p.text_content('.hero .k')
+            assert p.get_attribute('[data-day=A]','aria-pressed')=='true'
+            assert '1 ronda' in p.inner_text('.hero .meta')
+            assert '1 serie' in p.locator('.grid3 .ex').first.inner_text()
+            assert p.locator('.adapt').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
             click('start')
             # Pantalla completa y continuidad de audio al cambiar de vista.
             click('immerse')
@@ -154,6 +167,7 @@ def check_pwa(browser):
             assert p.input_value('#reps')=='13'
             p.reload()
             click('restore')
+            assert 'Ronda 1 de 1' in p.text_content('#run .ph')
             assert p.input_value('#reps') == '13'
             click('save')
             p.reload()
@@ -171,6 +185,7 @@ def check_pwa(browser):
             click('finish')
             p.reload()
             assert p.locator('[data-a=restore]').count() == 0
+            assert p.evaluate("JSON.parse(localStorage.getItem('f15-recs'))[0].ex.every(e=>e.sets.length===1)")
             assert p.evaluate("JSON.parse(localStorage.getItem('f15-recs')).length===1")
             p.evaluate("localStorage.setItem('mi-dojo-draft-v1','{bad')")
             p.reload()
