@@ -622,6 +622,23 @@ details ul{margin-top:0}
 .stamp-info{margin-top:14px;border-top:1px solid #49415a;padding-top:12px;font-size:14px}
 .stamp-info strong{color:#ffcd88}
 .stamp-info div{margin-top:8px}
+.journal-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px}
+.journal-grid>*{min-width:0}
+.journal-grid .stamp-info{border:0;margin:0;padding:12px;background:#0e1427aa;border-radius:14px;overflow-wrap:anywhere}
+.journal-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.journal-top select{width:min(100%,320px);min-width:0;font-size:16px}
+.journal-top small,.journal-rank small{display:block;color:#ffcd88;letter-spacing:.06em}
+.journal-rank{display:flex;align-items:center;gap:16px;margin:10px 0;background:radial-gradient(circle at 16% 55%,#3e4563,transparent 44%),#191d36;border-radius:12px;padding:6px}
+.journal-rank .fig{width:30%;height:128px;flex:none}
+.journal-rank p{margin:4px 0}
+.journal-award{color:#ffda99;margin:6px 0}
+.journal-award span{display:inline-block;padding:0 4px;border:1px solid;border-radius:4px;transform:rotate(-5deg);margin-right:6px}
+.stamp-info article{border-top:1px solid #45405a;margin-top:10px}
+.stamp-info summary{padding:10px 0;color:var(--mut)}
+.stamp-info ul{margin:0;padding-left:18px}
+.stamp-info li{margin-bottom:6px}
+.cal button[data-highlight]{box-shadow:inset 0 -3px #ffcd88}
+@media(max-width:760px){.journal-grid{grid-template-columns:1fr;gap:12px}.journal-top select{width:100%}}
 .stamp-info b{margin-left:auto;white-space:nowrap}
 .tchips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .tchips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -2910,39 +2927,105 @@ function inkSeal(kind){
     'M16 24Q8 17 16 7Q24 17 16 24ZM12 14Q9 12 6 12Q6 23 16 24Q26 23 26 12Q23 12 20 14';
   return `<svg class="seal ${kind}" viewBox="0 0 32 32" aria-hidden="true">${border}<path d="${mark}"/></svg>`;
 }
-function stampDetails(day){
-  const title=day.date.toLocaleDateString('es',{day:'numeric',month:'long',year:'numeric'});
-  return `<strong>${title}</strong>${day.sessions.map(r=>`<div>${inkSeal(r.kind)}
-    <span>${r.kind==='train'?'Día '+r.day+' · '+DAYS[r.day].n:MED[r.type].n}</span><b>${r.mins} min</b></div>`).join('')}`;
+// Reconstruye el rango al cierre de cada fecha, incluso tras importar registros desordenados.
+function journalIndex(records,today){
+  const dates=new Map();
+  for(const r of records){
+    if(r.kind==='adj'||r.date>today)continue;
+    if(!dates.has(r.date))dates.set(r.date,{train:0,minutes:0,highlights:[]});
+    const entry=dates.get(r.date);
+    if(r.kind==='train')entry.train++;
+    entry.minutes+=r.mins;
+  }
+  const ordered=new Map([...dates].sort(([a],[b])=>a.localeCompare(b)));
+  let count=0;
+  for(const entry of ordered.values()){
+    for(const rank of RANKS){
+      if(rank.min>count&&rank.min<=count+entry.train)
+        entry.highlights.push({seal:rank.seal,title:'Ascenso a '+rank.name});
+    }
+    count+=entry.train;
+    entry.count=count;
+  }
+  for(const {seal,title,earnedOn} of dojoMilestones(records,today,true).goals)
+    ordered.get(earnedOn)?.highlights.push({seal,title});
+  return ordered;
 }
-function stampBook(offset=0){
-  const now=new Date(),days=stampDays(ST.recs,now,offset);
+function journalOffset(today,key){
+  // Diferencia entre fechas civiles, independiente del cambio de horario.
+  return Math.max(0,Math.floor((Date.parse(today)-Date.parse(key))/(28*86400000))*28);
+}
+function journalOptions(index){
+  const days=[...index].reverse();
+  const option=([key,entry],featured)=>`<option value="${key}">${new Date(key+'T12:00:00').toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'})} · ${featured?entry.highlights.map(h=>h.title).join(' · '):entry.minutes+' min'}</option>`;
+  const highlights=days.filter(([,entry])=>entry.highlights.length);
+  return days.length?`<select id="journalJump" aria-label="Ir a una fecha del diario">
+    <option value="">Buscar una fecha o un logro</option>
+    ${highlights.length?`<optgroup label="Momentos destacados">${highlights.map(d=>option(d,true)).join('')}</optgroup>`:''}
+    <optgroup label="Días con actividad">${days.map(d=>option(d,false)).join('')}</optgroup>
+  </select>`:'';
+}
+function journalSession(r){
+  const train=r.kind==='train';
+  const name=train?'Día '+r.day+' · '+DAYS[r.day].n:MED[r.type].n;
+  const series=train&&r.ex.length?`<details><summary>Ver ejercicios y series</summary><ul>${r.ex.map(e=>{
+    const level=TR[e.tr].lv[e.lv-1];
+    const values=e.sets.length?e.sets.join(' · ')+(level.u==='s'?' s':' rep.')+(level.s?' por lado':''):'Sin series';
+    return `<li>${level.n} · Nivel ${e.lv}<br>${values}</li>`;
+  }).join('')}</ul></details>`:'';
+  return `<article><div>${inkSeal(r.kind)}<span>${name}</span><b>${r.mins} min</b></div>${series}
+    ${train&&r.pain!=='no'?`<small>Muñecas · ${r.pain==='leve'?'Molestia leve':'Dolor'}</small>`:''}</article>`;
+}
+function stampDetails(day,entry){
+  const title=day.date.toLocaleDateString('es',{day:'numeric',month:'long',year:'numeric'});
+  const {rank}=dojoRank(entry.count);
+  return `<strong>${title} · ${entry.minutes} min</strong>
+    <section class="journal-rank" style="--belt:${rank.color}">
+      <svg class="fig" data-h="1" data-d="fitting" data-v="f" data-stage="${RANKS.indexOf(rank)}" aria-hidden="true"></svg>
+      <header><small>Rango al cerrar el día</small><p>${rank.name} · Cinturón ${rank.belt}</p>
+      <span class="mut">${entry.count} entrenos acumulados</span></header>
+    </section>
+    ${entry.highlights.map(h=>`<p class="journal-award"><span lang="ja">${h.seal}</span>${h.title}</p>`).join('')}
+    ${day.sessions.slice().sort((a,b)=>a.ts-b.ts).map(journalSession).join('')}`;
+}
+function drawJournal(){
+  const model=$('.journal-rank svg');
+  if(!model)return;
+  drawFig(model,0);
+  model.setAttribute('viewBox','50 -2 60 110');
+}
+function stampBook(offset=0,selected){
+  const now=new Date(),days=stampDays(ST.recs,now,offset),index=journalIndex(ST.recs,dstr(now));
   const short=d=>d.date.toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'});
-  const latest=days.findLast(d=>d.sessions.length);
+  const latest=days.find(d=>d.key===selected&&d.sessions.length)||days.findLast(d=>d.sessions.length);
   const total=k=>days.reduce((sum,d)=>sum+d[k],0);
   return `<div class="stamp-book" data-offset="${offset}" data-today="${dstr(now)}">
-    <h2>Sellos del dojo</h2>
+    <div class="journal-top"><header><small><span lang="ja">日記</span> · Sellos del dojo</small><h2>Diario del aprendiz</h2></header>${journalOptions(index)}</div>
+    <div class="journal-grid"><div>
     <div class="stamp-nav">
       <button data-a="olderStamps" aria-label="28 días anteriores">‹</button>
       <span aria-live="polite">${short(days[0])} – ${short(days[27])}</span>
       <button data-a="newerStamps" aria-label="28 días siguientes" ${offset?'':'disabled'}>›</button>
     </div>
-    <div class="stamp-key">${inkSeal('train')} Entrenos · ${total('train')} ${inkSeal('med')} Meditaciones · ${total('med')}</div>
+    <div class="stamp-key">${inkSeal('train')} Entrenos · ${total('train')} ${inkSeal('med')} Meditaciones · ${total('med')} <span style="color:#ffcd88">━ Día destacado</span></div>
     <div class="cal">
       ${days.slice(0,7).map(d=>`<small>${d.date.toLocaleDateString('es',{weekday:'short'})}</small>`).join('')}
       ${days.map(d=>{
         const label=short(d)+', entrenos '+d.train+', meditaciones '+d.med;
         const marks=['train','med'].filter(k=>d[k]).map(k=>inkSeal(k)+(d[k]>1?`<sup>×${d[k]}</sup>`:'')).join('');
-        return `<button data-stamp="${d.key}" aria-label="${label}" ${d.key===dstr(now)?'aria-current="date"':''}
+        const special=index.get(d.key)?.highlights.length;
+        return `<button data-stamp="${d.key}" ${special?'data-highlight':''} aria-label="${label}${special?', día destacado':''}" ${d.key===dstr(now)?'aria-current="date"':''}
           ${marks?`aria-pressed="${d===latest}"`:'disabled'}>${d.date.getDate()}<i aria-hidden="true">${marks}</i></button>`;
       }).join('')}
     </div>
-    <div class="stamp-info" aria-live="polite">${latest?stampDetails(latest):'Sin sesiones en estas cuatro semanas. Cada práctica guardada añade un sello.'}</div>
+    </div><div class="stamp-info" aria-live="polite">${latest?stampDetails(latest,index.get(latest.key)):'Sin sesiones en estas cuatro semanas. Cada práctica guardada añade un sello.'}</div></div>
   </div>`;
 }
-function changeStampPage(offset){
-  $('.stamp-book').outerHTML=stampBook(offset);
-  $('.stamp-nav button:not(:disabled)').focus({preventScroll:true});
+function changeStampPage(offset,selected){
+  $('.stamp-book').outerHTML=stampBook(offset,selected);
+  drawJournal();
+  const target=selected?$('.cal [aria-pressed=true]'):$('.stamp-nav button:not(:disabled)');
+  target?.focus({preventScroll:!selected});
 }
 function experiencePanel(){
   const {total,movement,calm,level,progress}=experience(ST.recs);
@@ -2975,7 +3058,8 @@ ${ranksPanel(tr)}
 ${evolutionPanel(tr.length)}
 ${adventureMap(tr.length)}
 ${achievementPanel()}
-<section class="blk wrap two">${stampBook()}
+<section class="blk wrap">${stampBook()}</section>
+<section class="blk wrap two">
 <div><h2>Niveles</h2>${ORDER.map(k=>`<div class="lvrow"><span>${TR[k].n}</span><div class="tr"><i style="width:${lv[k]/TR[k].lv.length*100}%"></i></div><span class="small">${lv[k]}/${TR[k].lv.length}</span></div>`).join('')}</div></section>
 <section class="blk wrap"><h2>Volumen por sesión</h2><div class="tchips">${ORDER.map(k=>`<button data-tr="${k}" aria-pressed="${k===ST.track}">${TR[k].n}</button>`).join('')}</div><svg id="ch" role="img" aria-label="Gráfica de volumen"></svg><p class="small mut">Suma de repeticiones (o segundos) de las 3 series. La etiqueta N indica el nivel usado.</p></section>
 <section class="blk wrap"><h2>Copia de seguridad</h2><p class="mut" style="max-width:70ch">Copia tus datos para llevarlos a otro navegador o a la versión de la app en tu propio dominio.</p>
@@ -3129,6 +3213,7 @@ function render(){
   const v=view();$('#main').innerHTML=VIEWS[v]();
   document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
   document.querySelectorAll('.evolution figure').forEach(frame=>drawEvolution(frame));
+  drawJournal();
   hookFigs($('#main'));
   const ch=$('#ch');if(ch){chRO.disconnect();chRO.observe(ch);drawChart()}
 }
@@ -3140,12 +3225,16 @@ function refreshMissions(){
   const weekly=$('.weekly');
   if(weekly&&weekly.dataset.date!==todayS())weekly.outerHTML=weeklyPanel();
   const book=$('.stamp-book');
-  if(book&&book.dataset.offset==='0'&&book.dataset.today!==todayS())book.outerHTML=stampBook();
+  if(book&&book.dataset.offset==='0'&&book.dataset.today!==todayS()){book.outerHTML=stampBook();drawJournal()}
 }
 document.addEventListener('visibilitychange',refreshMissions);
 setInterval(refreshMissions,30000);
 addEventListener('hashchange',()=>{if(ST.med&&view()!=='meditar')medStop();render();scrollTo(0,0)});
 document.addEventListener('change',e=>{
+  if(e.target.id==='journalJump'&&e.target.value){
+    changeStampPage(journalOffset(todayS(),e.target.value),e.target.value);
+    return;
+  }
   if(e.target.id==='compareRank'){
     drawEvolution($('.evolution figure:last-child'),e.target.selectedIndex);
     return;
@@ -3200,7 +3289,8 @@ document.addEventListener('click',e=>{
     const day=days.find(d=>d.key===b.dataset.stamp);
     if(day){
       book.querySelectorAll('[aria-pressed]').forEach(el=>el.setAttribute('aria-pressed',el===b));
-      book.querySelector('.stamp-info').innerHTML=stampDetails(day);
+      book.querySelector('.stamp-info').innerHTML=stampDetails(day,journalIndex(ST.recs,book.dataset.today).get(day.key));
+      drawJournal();
     }
     return;
   }
