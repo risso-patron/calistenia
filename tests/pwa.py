@@ -1,4 +1,5 @@
 """Exercise the GitHub Pages subdirectory with a real service worker."""
+import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
@@ -220,6 +221,29 @@ def check_pwa(browser):
             p.evaluate("localStorage.setItem('mi-dojo-draft-v1','{bad')")
             p.reload()
             assert p.is_visible('[data-a=start]') and not p.is_visible('[data-a=restore]')
+            # Copia y combinación local, incluso sin conexión.
+            p.click('nav a[href="#progreso"]')
+            with p.expect_download() as backup:
+                click('downloadBackup')
+            payload=json.loads(backup.value.path().read_text())
+            assert payload['recs']==p.evaluate("JSON.parse(localStorage.getItem('f15-recs'))")
+            p.click('#importPanel summary')
+            payload['recs'].append(dict(id='m847',ts=847,date='2026-01-03',type='calm',kind='med',mins=5))
+            p.set_input_files('#backupFile',dict(name='historial.json',mimeType='application/json',
+                buffer=json.dumps(payload).encode()))
+            p.wait_for_selector('[data-a=impData]')
+            assert 'Duplicados · 1' in p.inner_text('#impMsg')
+            assert p.evaluate("JSON.parse(localStorage.getItem('f15-recs')).length===1")
+            p.fill('#imp','bad')
+            assert not p.is_visible('[data-a=impData]')
+            click('reviewBackup')
+            assert 'válida' in p.inner_text('#impMsg')
+            p.fill('#imp',json.dumps(payload))
+            click('reviewBackup')
+            click('impData')
+            assert 'Se importó 1 registro' in p.inner_text('#backupStatus')
+            p.reload()
+            assert p.evaluate("JSON.parse(localStorage.getItem('f15-recs')).length===2")
         finally:
             ctx.close()
             server.shutdown()

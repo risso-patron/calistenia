@@ -823,3 +823,20 @@ test('guardar y salir exige recuperar el mismo borrador con sus repeticiones y t
   assert.equal(c.saveForLater(),false);
   assert.equal(c.readDraft().reps,'13');
 });
+
+test('la vista previa separa registros nuevos, inválidos y duplicados sin escribir',()=>{
+  const c=context();
+  c.imp([train()]);
+  const raw=c.state.raw,writes=c.state.writes;
+  const text=JSON.stringify({app:'fuerza15',v:1,recs:[train(),med(),med(),null,adj()]});
+  const result=c.run('previewBackup('+JSON.stringify(text)+')');
+  assert.deepEqual(Array.from(result.added,r=>r.id),['m1','a3']);
+  assert.equal(result.invalid,1);
+  assert.equal(result.duplicates,2);
+  assert.equal(c.state.writes,writes);
+  assert.equal(c.state.raw,raw);
+  assert.deepEqual(c.records(),[train()]);
+  c.run('importData('+JSON.stringify(text)+')');
+  assert.equal(c.records().length,3);
+  assert.equal(c.state.writes,writes+1);
+});
