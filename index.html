@@ -266,22 +266,44 @@ body:has(dialog[open]) .ambient *,body:has(dialog[open]) .ambient *::before{anim
 .quest-heading h2,.achievements .quest-heading h2{font-size:clamp(21px,3vw,27px);margin:0}
 .quest-heading>b{color:#ffcb94;white-space:nowrap;font-variant-numeric:tabular-nums}
 .quest-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;list-style:none;padding:0;margin:14px 0 8px}
-.achievements .quest-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.album{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;list-style:none;padding:0}
+.album button,.badge-detail{border-radius:18px;overflow:hidden;background:#171e33;color:#fff6e5;text-align:center;border:1px solid #414965}
+.album button{display:flex;flex-direction:column;align-items:center;gap:9px;width:100%;height:100%;padding:0 0 16px}
+.album b{padding:0 5px;line-height:1.2}
+.album small{margin-top:auto;color:#c2c9df}
+.album button:hover{border-color:#ffd19c}
+.album .won button,dialog.badge-detail.won{border-color:#c4925b;background:linear-gradient(#312739,#181c31)}
+.album .won small,.badge-detail.won strong{color:#ffdb95}
+.badge-art{display:grid;place-items:center;width:100%;height:136px;background:linear-gradient(#09112930,#14192e99),var(--scene) center/cover}
+.badge-art svg{width:94px;color:var(--enamel);filter:drop-shadow(0 4px 8px #060919aa)}
+:not(.won)>button>.badge-art,.badge-detail:not(.won) .badge-art{filter:grayscale(1);opacity:.62}
+dialog.badge-detail{padding:0;width:min(410px,92vw);overflow-y:auto;max-height:90svh}
+.badge-detail .badge-art{height:180px}
+.badge-detail svg{width:130px}
+.badge-detail h2{margin:20px 10px 0;font:30px Georgia,serif}
+.badge-detail>p{margin:10px 16px}
+.badge-detail progress{display:block;margin:8px auto;accent-color:#ffb96e}
+.badge-detail .ren{margin:16px;padding:12px;font-size:14px;gap:12px}
+.badge-detail .portrait{height:54px;width:54px}
+.badge-detail form{margin:16px}
+@media(max-width:650px){
+  .album{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .album .badge-art{height:108px}
+  .album svg{width:80px}
+  .album small{font-size:12px}
+}
 .quest{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(125deg,#20243b,#141b30);padding:16px;line-height:1.35}
 .quest>div{flex:1}
 .quest>span{display:grid;place-items:center;flex:none;width:46px;height:46px;border:3px double #747c99;border-radius:50%;color:#c7cfe4;font:25px serif}
 .quest small,.quest strong{display:block;margin-top:4px;font-size:14px}
-.quest small,.goal-bar{color:var(--mut)}
+.quest small{color:var(--mut)}
 .quest.won{background:linear-gradient(130deg,#21383c,#152237);border-color:#416461}
 .quest.won>span{border-color:#f5c283;color:#ffcf98;background:#322533;transform:rotate(-8deg)}
 .quest strong,.rewards{color:#9de7c9}
 .quest button{font-size:14px;padding-inline:12px}
-.goal-bar{display:flex;align-items:center;gap:10px;font-size:14px;margin-top:6px}
-.goal-bar progress{flex:1;height:9px;accent-color:#ffb96e}
 .rewards{list-style:none;padding:10px 14px;border-left:3px solid #ffbc79;background:#172638;text-align:left;margin:8px auto;border-radius:5px}
-@media(max-width:920px){.missions .quest-grid{grid-template-columns:1fr}.achievements .quest-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:920px){.missions .quest-grid{grid-template-columns:1fr}}
 @media(max-width:620px){
-  .achievements .quest-grid{grid-template-columns:1fr}
   .quest{padding:12px;gap:10px}
   .missions .quest{display:grid;grid-template-columns:auto 1fr}
   .missions .quest>span{grid-row:1/3;align-self:start}
@@ -1232,9 +1254,19 @@ function levels(){
 const trains=()=>ST.recs.filter(r=>r.kind==='train');
 const nextDay=()=>ST.over||'ABCD'[trains().length%4];
 // Las misiones y los logros son vistas del historial. No escriben recompensas en la copia.
-function dojoMilestones(records,today){
+function dojoMilestones(records,today,withDates=false){
+  const dates={};
+  if(withDates)records=records.slice().sort((a,b)=>a.date.localeCompare(b.date));
   const days=new Map(),routines=new Set();
-  let sessions=0,minutes=0;
+  let sessions=0,minutes=0,balance=false;
+  const milestones=[
+    ['門','Cruzar el torii','Guarda un entrenamiento',()=>sessions,1],
+    ['静','Primer silencio','Suma 3 min de meditación',()=>minutes,3],
+    ['和','En armonía','Cumple ambas misiones el mismo día',()=>Number(balance),1],
+    ['道','Cuatro caminos','Entrena las rutinas A, B, C y D',()=>routines.size,4],
+    ['日','Siete amaneceres','Entrena o medita en 7 días distintos',()=>days.size,7],
+    ['心','Mente serena','Acumula 60 min de meditación',()=>minutes,60]
+  ];
   for(const r of records){
     if(r.kind!=='train'&&r.kind!=='med')continue;
     if(!days.has(r.date))days.set(r.date,{trained:false,minutes:0});
@@ -1244,19 +1276,18 @@ function dojoMilestones(records,today){
     }else{
       day.minutes+=r.mins;minutes+=r.mins;
     }
+    if(day.trained&&day.minutes>=3)balance=true;
+    if(withDates){
+      for(const [seal,,,read,target] of milestones){
+        if(!dates[seal]&&read()>=target)dates[seal]=r.date;
+      }
+    }
   }
   const current=days.get(today)||{trained:false,minutes:0};
-  const balance=[...days.values()].some(d=>d.trained&&d.minutes>=3);
-  const goals=[
-    ['門','Cruzar el torii','Guarda un entrenamiento',sessions,1],
-    ['静','Primer silencio','Suma 3 min de meditación',minutes,3],
-    ['和','En armonía','Cumple ambas misiones el mismo día',Number(balance),1],
-    ['道','Cuatro caminos','Entrena las rutinas A, B, C y D',routines.size,4],
-    ['日','Siete amaneceres','Entrena o medita en 7 días distintos',days.size,7],
-    ['心','Mente serena','Acumula 60 min de meditación',minutes,60]
-  ].map(([seal,title,description,value,target])=>({
-    seal,title,description,value:Math.min(value,target),target,earned:value>=target
-  }));
+  const goals=milestones.map(([seal,title,description,read,target])=>{
+    const value=read();
+    return {seal,title,description,earnedOn:dates[seal],value:Math.min(value,target),target,earned:value>=target};
+  });
   return {trained:current.trained,minutes:Math.min(3,current.minutes),goals};
 }
 function recordPractice(record){
@@ -1917,15 +1948,55 @@ function dailyMissions(){
     ${mission(minutes===3,'静','Calma',minutes+' de 3 min de meditación.','<button data-go="meditar">Meditar</button>')}
     </div><small class="mut">Son opcionales. Descansar no te quita logros.</small></section>`;
 }
+// Los emblemas se dibujan en el propio documento y usan paisajes disponibles sin conexión.
+const badges={
+  '門':['sendero','#ff936b','M9 13Q24 18 39 13M12 18H36M10 24H38M17 18L15 37M31 18L33 37M24 19V24','Cada vez que vuelves al dojo, vuelves a dar ese primer paso.'],
+  '静':['cascada','#87defa','M24 36Q11 24 24 10Q37 24 24 36ZM19 20Q15 17 10 17Q10 34 24 36Q38 34 38 17Q33 17 29 20M14 37H34','Aprendiste a hacer una pausa. Puedes volver a ella cuando lo necesites.'],
+  '和':['sakura','#ffb3d9','M24 10A14 14 0 1 0 24 38A14 14 0 1 0 24 10M24 10C11 10 11 24 24 24S37 38 24 38M24 16V18M24 30V32','Hoy hay lugar para la fuerza y la calma. Tú eliges el ritmo.'],
+  '道':['patio','#8ce5bf','M24 8L29 19 40 24 29 29 24 40 19 29 8 24 19 19ZM24 19L29 24 24 29 19 24ZM13 13L15 15M33 33L35 35M13 35L15 33M33 15L35 13','Has recorrido las cuatro rutinas. Recuerda cuál te hizo sentir mejor.'],
+  '日':['fuji','#ffcb75','M9 29H39M15 29A9 9 0 0 1 33 29M24 11V15M12 17L15 20M36 17L33 20M14 33H34M19 37H29','Siete días de práctica, cada uno a su manera. Los días de descanso también cuentan en tu camino.'],
+  '心':['monasterio','#c7afff','M30 10A15 15 0 1 0 39 27Q19 31 30 10ZM35 11V21M30 16H40M14 29Q18 35 25 35','Has reunido una hora de calma, respiración a respiración.']
+};
+function badgeArt(g){
+  const [scene,color,path]=badges[g.seal];
+  return `<span class="badge-art" aria-hidden="true" style="--scene:url(assets/${scene}.webp);--enamel:${color}">
+    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M32 2L53 11 62 32 53 53 32 62 11 53 2 32 11 11Z" fill="#10152b" stroke-width="2"/>
+      <circle cx="32" cy="32" r="24" stroke-width="1.2"/>
+      <circle cx="32" cy="32" r="27" stroke-dasharray="1 6.07"/>
+      <path transform="translate(8 8)" d="${path}" stroke-width="2.6"/>
+    </svg></span>`;
+}
+function badgeStatus(g){
+  if(g.earned)return '✓ '+new Date(g.earnedOn+'T12:00:00').toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'});
+  return 'Pendiente · '+g.value+'/'+g.target;
+}
 function achievementPanel(){
-  const {goals}=dojoMilestones(ST.recs,todayS());
+  const {goals}=dojoMilestones(ST.recs,todayS(),true);
   return `<section class="wrap blk achievements" aria-labelledby="achievements-title">
-    <div class="quest-heading"><h2 id="achievements-title">Logros del dojo</h2><b>${goals.filter(g=>g.earned).length} de ${goals.length}</b></div>
-    <ul class="quest-grid">${goals.map(g=>`<li class="quest ${g.earned?'won':''}">
-      <span lang="ja" aria-hidden="true">${g.seal}</span>
-      <div><b>${g.title}</b><small>${g.description}</small>
-      ${g.earned?'<strong>✓ Desbloqueado</strong>':`<div class="goal-bar"><progress aria-label="${g.title}" value="${g.value}" max="${g.target}"></progress> ${g.value}/${g.target}</div>`}</div>
-    </li>`).join('')}</ul></section>`;
+    <div class="quest-heading"><h2 id="achievements-title">Álbum de logros</h2><b>${goals.filter(g=>g.earned).length} de ${goals.length}</b></div>
+    <p class="mut small">Toca una insignia para ver cómo conseguirla o recordar cuándo la ganaste.</p>
+    <ul class="album">${goals.map(g=>`<li class="${g.earned?'won':''}">
+      <button data-badge="${g.seal}" aria-haspopup="dialog">${badgeArt(g)}
+        <b>${g.title}</b><small>${badgeStatus(g)}</small>
+      </button></li>`).join('')}</ul></section>`;
+}
+function inspectBadge(seal){
+  const g=dojoMilestones(ST.recs,todayS(),true).goals.find(goal=>goal.seal===seal);
+  if(!g)return;
+  const dialog=document.createElement('dialog');
+  dialog.className='badge-detail'+(g.earned?' won':'');
+  dialog.setAttribute('aria-labelledby','badge-title');
+  const tip=g.seal==='和'?'Guarda un entrenamiento y suma 3 minutos de meditación en la misma fecha.':
+    g.seal==='道'?'Rutinas pendientes · '+[...'ABCD'].filter(day=>!ST.recs.some(r=>r.kind==='train'&&r.day===day)).join(' · '):
+    g.seal==='日'?'Los siete días pueden ser consecutivos o estar separados.':'Cuando guardes una práctica que cumpla este objetivo, verás aquí la fecha.';
+  dialog.innerHTML=`${badgeArt(g)}<h2 id="badge-title">${g.title}</h2>
+    <p>${g.description}</p><strong>${g.earned?'Desbloqueada ':''}${badgeStatus(g)}</strong>
+    ${g.earned?'':`<progress aria-label="Avance" value="${g.value}" max="${g.target}"></progress>`}
+    ${renCard(g.earned?badges[seal][3]:tip,g.earned?'proud':'focus')}
+    <form method="dialog"><button autofocus>Volver al álbum</button></form>`;
+  dialog.onclose=()=>dialog.remove();
+  document.body.append(dialog);dialog.showModal();
 }
 const audioFiles=['audio/marea-suave.mp3','audio/meditacion-guiada.mp3'];
 let installPrompt,offlineReady=false,audioReady=false,downloading=false,offlineError=false;
@@ -2497,6 +2568,7 @@ document.addEventListener('click',e=>{
   }
   if(b.dataset.day){ST.over=b.dataset.day;render();return}
   if(b.dataset.lv){const [tr,n]=b.dataset.lv.split(':');addRec({id:'a'+Date.now(),kind:'adj',ts:Date.now(),date:todayS(),levels:{...levels(),[tr]:Number(n)}});render();return}
+  if(b.dataset.badge){inspectBadge(b.dataset.badge);return}
   if(b.dataset.stamp){
     const book=b.closest('.stamp-book');
     const days=stampDays(ST.recs,new Date(book.dataset.today+'T12:00:00'),Number(book.dataset.offset));
