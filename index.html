@@ -173,6 +173,27 @@ section.blk{padding-block:28px}
 @media(max-width:360px){
   #run .rtop button,#run .ract button{padding-inline:7px}
 }
+.hero .focus-choice{margin-top:10px;display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+.focus-choice input{width:20px;height:20px;accent-color:#ffbc79;flex:none}
+.focus-choice small{display:block;color:#ced3e4}
+#run .rtop [data-a=focusMode]{padding-inline:6px;min-width:44px;font-size:14px}
+#run .rtop [data-a=focusMode][aria-pressed=true]{color:#0b1021;background:#9de7c9}
+#run.on.focus-mode{background:#0b1021}
+#run.focus-mode .tatami{background:#151e32;border-color:#313d55}
+#run.focus-mode .tatami::before,#run.focus-mode .tatami::after{content:none}
+#run.focus-mode :is(.ambient,[data-a=ambient],.cues,.nxt,.recovery,.upcoming,.portrait,.ren strong,.sound-mix){display:none}
+#run.focus-mode .rin>.ren{display:block;text-align:center;background:transparent;border:0;padding:0;font-size:17px}
+#run.focus-mode .clock,#run.focus-mode time{color:#9de7c9}
+#run.focus-mode .bar i{transition:none}
+#run.focus-mode .rin .tgt{font-weight:700}
+@media(max-width:420px){
+ #run .rtop:not(:has(time)){flex-wrap:wrap;justify-content:flex-end}
+ #run .rtop:not(:has(time)) .ph{flex:1 0 100%;text-align:center;font-size:13px}
+}
+@media(max-height:550px) and (max-width:420px){
+ #run .rtop:has(time){gap:3px;padding-inline:3px}
+ #run .rtop:has(time) button:not([data-a=immerse]){font-size:13px;padding-inline:5px}
+}
 /* El patio comparte las figuras, el vestuario y el reloj del entrenamiento. */
 #run.on{background:linear-gradient(#0b1021df,#0b1021 78%),var(--scenery) center top/cover,#0b1021;color-scheme:dark;--ink:#fff8eb;--mut:#ced3e4;--card:#192138;--line:#414861;--acc:#9de7c9;color:var(--ink)}
 #run .rtop,#run .ract{background:#0b1021ed}
@@ -2130,7 +2151,7 @@ function restoreRun(){
   const {day,lv,i,stage,log,pain,steps,rem}=d;
   const now=Date.now(),paused=['t','rest'].includes(steps[i].k)||stage==='hold';
   ST.run={day,lv,options:d.options,i,stage,log,pain,steps,rem,paused,t0:now-d.elapsed,pauseStart:paused?now:null,endAt:0,done:null};
-  stageView='both';lastBeep=-1;
+  stageView='both';focusView='side';lastBeep=-1;
   $('#run').classList.add('on');document.body.style.overflow='hidden';
   renderRun();
   if(stage==='log'){$('#reps').value=d.reps;checkpoint()}
@@ -2151,7 +2172,7 @@ function startRun(){
 }
 const R=()=>ST.run,step=()=>R().steps[R().i];
 function go(i){
-  originalView='both';
+  originalView='both';focusView='side';
   stageView=immersive?'side':'both';
   const run=R();resumeRun(run);run.i=i;run.stage='';lastBeep=-1;const s=step();
   if(s.k==='t'||s.k==='rest'){run.rem=s.secs*1000;run.endAt=Date.now()+run.rem}
@@ -2166,6 +2187,19 @@ function logVal(s,v){
 }
 function peek(){const st=R().steps;for(let j=R().i+1;j<st.length;j++)if(st[j].k==='t'||st[j].k==='set')return st[j];return null}
 let animatedStep,stepStart,stageView='both';
+const focusKey='mi-dojo-focus';
+let focusMode=false,focusView='side';
+try{focusMode=localStorage.getItem(focusKey)==='on'}catch{}
+function setFocusMode(enabled){
+  focusMode=enabled;
+  try{localStorage.setItem(focusKey,enabled?'on':'off')}catch{toast('Esta preferencia solo durará durante esta visita.')}
+  const choice=$('#focusChoice');
+  if(choice)choice.checked=enabled;
+  if(!ST.run)return;
+  // No reconstruir la sesión al cambiar la vista. Conserva reloj, pausa y campo de repeticiones.
+  focusView=stageView==='front'?'front':'side';
+  updateArena();
+}
 const ambientKey='mi-dojo-ambient';
 let ambientOn=true;
 try{ambientOn=localStorage.getItem(ambientKey)!=='off'}catch{}
@@ -2207,10 +2241,10 @@ function atmosphere(id){
 
 function viewLabel(view,d){
   if(view==='both')return 'Ver de costado';
-  return view==='side'?'Ver '+FRONT[d].lab.toLowerCase():'Ver ambas vistas';
+  return view==='side'?'Ver '+FRONT[d].lab.toLowerCase():focusMode?'Ver de costado':'Ver ambas vistas';
 }
 function trainingStage(s,paused,scene='patio'){
-  const d=demoOf(s),angles=FRONT[d],view=angles?stageView:'side';
+  const d=demoOf(s),angles=FRONT[d],view=angles?(focusMode?focusView:stageView):'side';
   return `<section class="tatami"${paused?' data-paused':''} data-view="${view}" aria-label="Demostración de ${pupil==='aki'?'Aki':'Kai'}">
     ${ambientOn?atmosphere(scene):''}
     <div class="stage-tools"><strong>${pupil==='aki'?'Aki':'Kai'}${paused?' · Pausa':''}</strong>
@@ -2254,7 +2288,7 @@ function renderRun(){
   let body='',act='';
   if(s.k==='t'){
     const it=MOB[s.m],nx=peek();
-    body=`${trainingStage(s,run.paused,place.id)}<h2>${it.n}</h2>${s.side?`<div class="side">${s.side}</div>`:''}<div class="clock" id="clk" aria-live="off">${fmt(run.rem/1000)}</div>${trainingGuide(s,run)}${nx?`<p class="small mut">Después: ${nameOf(nx)}</p>`:''}`;
+    body=`${trainingStage(s,run.paused,place.id)}<h2>${it.n}</h2>${s.side?`<div class="side">${s.side}</div>`:''}<div class="clock" id="clk" aria-live="off">${fmt(run.rem/1000)}</div>${trainingGuide(s,run)}${nx?`<p class="small mut upcoming">Después: ${nameOf(nx)}</p>`:''}`;
     act=`<button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button data-a="skip">Saltar</button>`;
   }else if(s.k==='rest'){
     const nx=peek();
@@ -2285,7 +2319,7 @@ function renderRun(){
   }
   const timedStep=s.k==='t'||s.k==='rest'||run.stage==='hold';
   if(timedStep)tickT=setInterval(tick,200);
-  el.innerHTML=`<div class="rtop"><span class="ph">${ph}</span>${timedStep&&s.k!=='rest'?`<time aria-label="Tiempo restante">${fmt(run.rem/1000)}</time>`:''}${s.k==='end'?'':`<button data-a="immerse"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="expand-icon" d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/><path class="shrink-icon" d="M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3"/></svg></button>`}<button data-a="snd" aria-pressed="${ST.sound}">${ST.sound?'Sonido sí':'Sonido no'}</button><button data-a="exit">Salir</button></div><div><div class="bar"><i style="width:${Math.round(run.i/(n-1)*100)}%"></i></div><div class="rbody"><div class="rin">${body}${s.k==='end'?'':soundControl(place.id)}</div></div></div><div class="ract">${act}</div>`;
+  el.innerHTML=`<div class="rtop"><span class="ph">${ph}</span>${timedStep&&s.k!=='rest'?`<time aria-label="Tiempo restante">${fmt(run.rem/1000)}</time>`:''}${s.k==='end'?'':`<button data-a="focusMode" aria-label="Modo concentración" aria-pressed="${focusMode}" title="Modo concentración">Foco</button><button data-a="immerse"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="expand-icon" d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/><path class="shrink-icon" d="M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3"/></svg></button>`}<button data-a="snd" aria-pressed="${ST.sound}">${ST.sound?'Sonido sí':'Sonido no'}</button><button data-a="exit">Salir</button></div><div><div class="bar"><i style="width:${Math.round(run.i/(n-1)*100)}%"></i></div><div class="rbody"><div class="rin">${body}${s.k==='end'?'':soundControl(place.id)}</div></div></div><div class="ract">${act}</div>`;
   el.style.gridTemplateRows='auto minmax(0,1fr) auto';
   el.children[1].style.cssText='display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0';
   if(animatedStep!==s){
@@ -2306,6 +2340,9 @@ function showStageTools(){
 }
 function updateArena(){
   arena.classList.toggle('immersive',immersive);
+  const focusButton=arena.querySelector('[data-a=focusMode]');
+  arena.classList.toggle('focus-mode',focusMode&&!!focusButton);
+  focusButton?.setAttribute('aria-pressed',String(focusMode));
   const button=arena.querySelector('[data-a=immerse]');
   if(button){
     const label=immersive?'Salir del modo inmersivo':'Modo inmersivo';
@@ -2315,6 +2352,11 @@ function updateArena(){
   }
   const stage=arena.querySelector('.tatami');
   if(stage){
+    const switchView=stage.querySelector('[data-a=view]');
+    if(switchView){
+      stage.dataset.view=focusMode?focusView:stageView;
+      switchView.textContent=viewLabel(stage.dataset.view,demoOf(step()));
+    }
     for(const svg of stage.querySelectorAll('svg.fig')){
       if(!svg._normalBox)svg._normalBox=svg.getAttribute('viewBox');
       if(immersive&&!svg._wideBox)svg._wideBox=movementBox(svg);
@@ -2811,6 +2853,9 @@ ${pending?`<p>Sesión pendiente · Día ${pending.day} · ≈ ${estMin(pending.s
 <button class="big" data-a="restore">Retomar sesión</button> ` : ''}
 <button class="${pending?'':'big'}" data-a="start">${pending?'Empezar otra sesión':'Empezar entreno'}</button>
 <div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" ${preparation.feeling==='wrists'&&k!=='D'?'disabled':''} aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
+    <label class="focus-choice"><input type="checkbox" id="focusChoice" ${focusMode?'checked':''}>
+      <span>Modo concentración<small>Una vista, fondo liso y una indicación a la vez.</small></span>
+    </label>
 </div><img class="dawn" src="assets/${pupil}.webp" width="1248" height="832" fetchpriority="high" alt="${pupil==='aki'?'Aki':'Kai'} se prepara para entrenar al amanecer."></div></section>
 <div class="wrap welcome">${renWelcome(day)}${reminderPanel()}</div>
 ${dailyMissions()}
@@ -3383,6 +3428,7 @@ document.addEventListener('visibilitychange',refreshMissions);
 setInterval(refreshMissions,30000);
 addEventListener('hashchange',()=>{if(ST.med&&view()!=='meditar')medStop();render();scrollTo(0,0)});
 document.addEventListener('change',e=>{
+  if(e.target.id==='focusChoice'){setFocusMode(e.target.checked);return}
   if(e.target.closest('.adapt')){
     const id=e.target.id;
     const choice={minutes:Number($('#minutes').value),feeling:$('#feeling').value};
@@ -3500,6 +3546,7 @@ document.addEventListener('click',e=>{
     case 'install':installPrompt?.prompt();installPrompt=null;refreshOffline();break;
     case 'download':downloadTracks();break;
     case 'start':startRun();break;
+    case 'focusMode':setFocusMode(!focusMode);break;
     case 'immerse':toggleArena();break;
     case 'ambient':{
       ambientOn=!ambientOn;
@@ -3511,10 +3558,9 @@ document.addEventListener('click',e=>{
       break;
     }
     case 'view':{
-      stageView=stageView==='both'?'side':stageView==='side'?'front':'both';
-      const stage=b.closest('.tatami');
-      stage.dataset.view=stageView;
-      b.textContent=viewLabel(stageView,demoOf(step()));
+      if(focusMode)focusView=focusView==='side'?'front':'side';
+      else stageView=stageView==='both'?'side':stageView==='side'?'front':'both';
+      updateArena();
       break;
     }
     case 'skip':next();break;

@@ -116,6 +116,17 @@ with sync_playwright() as pw:
     assert 'Seguir' in p.locator('#run .ren').inner_text()
     frozen=chest.get_attribute('transform')
     time=p.locator('#clk').inner_text()
+    click('focusMode')
+    assert not ambient.is_visible() and not effects.is_visible()
+    assert not p.locator('#run .upcoming').is_visible()
+    assert p.locator('#run .ren p').is_visible()
+    assert p.locator('#clk').inner_text()==time
+    click('view')
+    assert stage.locator('svg[data-v=f]:visible').count()==1
+    click('view')
+    assert stage.get_attribute('data-view')=='side'
+    click('focusMode')
+    assert ambient.is_visible() and stage.get_attribute('data-view')=='side'
     click('view')
     assert stage.locator('svg[data-v=f]:visible').count()==1
     assert time==p.locator('#clk').inner_text()
@@ -442,14 +453,25 @@ with sync_playwright() as pw:
     click('skip')
     assert p.locator('#run .portrait').get_attribute('data-mood')=='focus'
     assert p.locator('#run .cues li').count()==2
+    click('focusMode')
+    assert not p.locator('#run .cues').is_visible()
+    assert p.locator('#run .wn').is_visible()
+    assert stage.locator('svg.fig:visible').count()==1
     click('done')
     p.fill('#reps','7')
+    click('focusMode')
+    assert p.input_value('#reps')=='7'
+    click('focusMode')
     click('snd')
     assert p.input_value('#reps')=='7'
     click('snd')
     assert p.locator('#run .tatami').count()==0
     click('save')
     assert p.locator('#run .nxt').count()==1
+    assert not p.locator('#run .nxt').is_visible()
+    assert p.locator('#clk').is_visible()
+    click('focusMode')
+    assert p.locator('#run .nxt').is_visible()
     recovery=p.locator('#run .rest .recovery .sweat')
     assert float(recovery.get_attribute('opacity'))>0
     assert p.locator('#run .nxt .sweat').count()==0
