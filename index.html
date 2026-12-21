@@ -279,6 +279,18 @@ body:has(dialog[open]) .ambient *,body:has(dialog[open]) .ambient *::before{anim
 .week-tip b{color:#ffcb94}
 .week-scroll details{font-size:14px;background:#10172a}
 .week-scroll details p{padding-bottom:12px;margin:0}
+.xp-panel{padding:clamp(14px,2vw,24px);border:1px solid #63536b;border-radius:18px;color:#fff8eb;background:linear-gradient(115deg,#181f37 35%,#39263a)}
+.xp-panel .quest-heading{flex-wrap:wrap}
+.xp-panel p{margin:10px 0}
+.xp-panel progress{display:block;width:100%;height:12px;accent-color:#ffb471}
+.xp-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px}
+.xp-grid button{display:grid;gap:6px;justify-items:start;text-align:left;padding:14px;background:#11182c;color:#fff8eb;border-color:#444863}
+.xp-grid button::before{content:'';display:block;width:44px;height:14px;border-radius:3px;background:linear-gradient(115deg,var(--sample) 58%,#fff5cf 58% 66%,var(--trim) 66%);transform:skew(-12deg)}
+.xp-grid button:hover{border-color:var(--sample)}
+.xp-grid small{color:var(--sample);align-self:end}
+.xp-panel details{background:#10172a;font-size:14px}
+.xp-panel details p{padding-bottom:10px;margin:0}
+@media(max-width:780px){.xp-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.xp-grid button{padding:10px;font-size:14px}}
 .missions{margin-top:24px}
 .quest-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .quest-heading h2,.achievements .quest-heading h2{font-size:clamp(21px,3vw,27px);margin:0}
@@ -1335,7 +1347,43 @@ function weeklyChallenges(records,today){
     challenge('Calma',day=>day?.minutes>=3)
   ]};
 }
+// Experiencia compartida por los dos discípulos. Una recompensa por práctica y fecha.
+const XP_STEP=100;
+const xpGear=[
+  {id:'tide',slot:'band',name:'Marea',xp:100,colors:['#4bf1cc','#156575']},
+  {id:'dusk',slot:'gi',name:'Ocaso',xp:200,colors:['#ff727f','#9d264c','#493868']},
+  {id:'comet',slot:'band',name:'Cometa',xp:300,colors:['#fff1ba','#af3961']},
+  {id:'aurora',slot:'gi',name:'Aurora',xp:400,colors:['#8eecff','#2779a9','#393367']}
+];
+function experience(records){
+  const days=new Map();
+  let movement=0,calm=0;
+  for(const r of records){
+    if(r.kind!=='train'&&r.kind!=='med')continue;
+    const day=days.get(r.date)||{trained:false,minutes:0};
+    if(r.kind==='train'){
+      if(!day.trained)movement+=20;
+      day.trained=true;
+    }else{
+      if(day.minutes<3&&day.minutes+r.mins>=3)calm+=10;
+      day.minutes+=r.mins;
+    }
+    days.set(r.date,day);
+  }
+  const total=movement+calm;
+  return {total,movement,calm,level:1+Math.floor(total/XP_STEP),progress:total%XP_STEP};
+}
+function wardrobeItems(slot){
+  return [...CLOSET[slot],...xpGear.filter(item=>item.slot===slot)];
+}
+function gearName(item){
+  return (item.slot==='gi'?'Uniforme ':'Accesorios ')+item.name;
+}
+function gearAvailable(item,count,xp){
+  return item.xp!==undefined?xp>=item.xp:count>=RANKS[item.level].min;
+}
 function recordPractice(record){
+  const base=experience(ST.recs);
   const priorWeek=weeklyChallenges(ST.recs,record.date);
   const before=dojoMilestones(ST.recs,record.date);
   addRec(record);
@@ -1353,6 +1401,12 @@ function recordPractice(record){
   weeklyChallenges(ST.recs,record.date).goals.forEach((goal,i)=>{
     if(goal.done&&!priorWeek.goals[i].done)rewards.push('Reto semanal cumplido · '+goal.title);
   });
+  const xp=experience(ST.recs);
+  if(xp.total>base.total)rewards.push('+'+(xp.total-base.total)+' XP · '+xp.total+' XP en total');
+  if(xp.level>base.level)rewards.push('Nivel de experiencia '+xp.level);
+  for(const item of xpGear){
+    if(base.total<item.xp&&item.xp<=xp.total)rewards.push('Vestuario desbloqueado · '+gearName(item));
+  }
   return rewards;
 }
 function daySet(){const m={};ST.recs.forEach(r=>{if(r.kind==='train'||r.kind==='med'){m[r.date]=m[r.date]||{};m[r.date][r.kind]=1}});return m}
@@ -1402,10 +1456,10 @@ const CLOSET={
     {id:'sun',name:'Sol',level:6,colors:['#ffce54','#a86515']}
   ]
 };
-function resolveOutfit(saved,count){
+function resolveOutfit(saved,count,xp=0){
   const outfit={};
-  for(const [slot,items] of Object.entries(CLOSET)){
-    outfit[slot]=items.find(item=>item.id===saved?.[slot]&&RANKS[item.level].min<=count)||items[0];
+  for(const slot of Object.keys(CLOSET)){
+    outfit[slot]=wardrobeItems(slot).find(item=>item.id===saved?.[slot]&&gearAvailable(item,count,xp))||CLOSET[slot][0];
   }
   return outfit;
 }
@@ -2218,7 +2272,7 @@ function equipped(){
   if(!outfits[pupil]){
     try{outfits[pupil]=JSON.parse(localStorage.getItem(outfitKey()))}catch{}
   }
-  return resolveOutfit(outfits[pupil],trains().length);
+  return resolveOutfit(outfits[pupil],trains().length,experience(ST.recs).total);
 }
 function paintOutfit(root,{gi,band}){
   const [shirt,shade,pants]=gi.colors||(pupil==='kai'?['#ff6b37','#b33121','#566fa6']:['#43d9c8','#06746f','#7766a2']);
@@ -2227,16 +2281,18 @@ function paintOutfit(root,{gi,band}){
     root.style.setProperty('--outfit-'+key,value);
   }
 }
-function openWardrobe(){
-  const draft=equipped(),count=trains().length;
+function openWardrobe(previewId){
+  const draft=equipped(),count=trains().length,xp=experience(ST.recs).total;
+  const reward=xpGear.find(item=>item.id===previewId);
+  if(reward)draft[reward.slot]=reward;
   const dialog=document.createElement('dialog');
   dialog.className='wardrobe';
   dialog.setAttribute('aria-labelledby','ward-title');
   function choices(slot,title){
-    return `<fieldset><legend>${title}</legend><div class="choices">${CLOSET[slot].map(item=>{
-      const threshold=RANKS[item.level].min;
+    return `<fieldset><legend>${title}</legend><div class="choices">${wardrobeItems(slot).map(item=>{
+      const threshold=item.xp?item.xp+' XP':RANKS[item.level].min+' entrenos';
       const color=item.colors?.[0]||(pupil==='kai'?'#ff7b28':slot==='gi'?'#43d9c8':'#fbc357');
-      return `<button data-slot="${slot}" data-item="${item.id}" style="--sample:${color}">${item.name}${threshold>count?`<small>${threshold} entrenos</small>`:''}</button>`;
+      return `<button data-slot="${slot}" data-item="${item.id}" style="--sample:${color}">${item.name}${gearAvailable(item,count,xp)?'':`<small>${threshold}</small>`}</button>`;
     }).join('')}</div></fieldset>`;
   }
   dialog.innerHTML=`<header><h2 id="ward-title">Vestuario de ${pupil==='kai'?'Kai':'Aki'}</h2><form method="dialog"><button>Cancelar</button></form></header>
@@ -2248,16 +2304,19 @@ function openWardrobe(){
   const update=()=>{
     paintOutfit(preview,draft);
     buttons.forEach(b=>b.setAttribute('aria-pressed',draft[b.dataset.slot].id===b.dataset.item));
-    const min=Math.max(...Object.values(draft).map(item=>RANKS[item.level].min));
-    save.disabled=min>count;
-    const left=min-count;
+    const missing=Object.values(draft).filter(item=>!gearAvailable(item,count,xp)).map(item=>{
+      if(item.xp)return (item.xp-xp)+' XP';
+      const left=RANKS[item.level].min-count;
+      return left===1?'1 entrenamiento':left+' entrenamientos';
+    });
+    save.disabled=missing.length>0;
     dialog.querySelector('[role=status]').textContent=save.disabled?
-      `Solo vista previa. ${left===1?'Falta 1 entrenamiento':'Faltan '+left+' entrenamientos'} para usar esta combinación.`:
+      'Solo vista previa. Para equipar esta combinación necesitas '+missing.join(' y ')+' más.':
       'Se aplica a las demostraciones y a la rutina. El cinturón depende de tu rango.';
   };
   buttons.forEach(b=>b.onclick=()=>{
     const {slot,item}=b.dataset;
-    draft[slot]=CLOSET[slot].find(option=>option.id===item);
+    draft[slot]=wardrobeItems(slot).find(option=>option.id===item);
     update();
   });
   save.onclick=()=>{
@@ -2421,6 +2480,22 @@ function changeStampPage(offset){
   $('.stamp-book').outerHTML=stampBook(offset);
   $('.stamp-nav button:not(:disabled)').focus({preventScroll:true});
 }
+function experiencePanel(){
+  const {total,movement,calm,level,progress}=experience(ST.recs);
+  return `<section class="wrap blk" aria-labelledby="xp-title"><div class="xp-panel">
+    <div class="quest-heading"><h2 id="xp-title">El camino del discípulo</h2><b>Nivel ${level}</b></div>
+    <p><strong>${total} XP</strong> · ${XP_STEP-progress} XP para el nivel ${level+1}</p>
+    <progress value="${progress}" max="${XP_STEP}" aria-label="Avance al nivel ${level+1}"></progress>
+    <div class="xp-grid">${xpGear.map(item=>`<button data-preview="${item.id}" aria-haspopup="dialog" style="--sample:${item.colors[0]};--trim:${item.colors[1]}">
+      <span>${gearName(item)}</span><small>${total>=item.xp?'✓ Disponible':'Nivel '+(1+item.xp/XP_STEP)+' · '+item.xp+' XP'}</small>
+    </button>`).join('')}</div>
+    <p class="small">Toca una recompensa para probársela a ${pupil==='aki'?'Aki':'Kai'}. Puedes cambiar de personaje en Ejercicios.</p>
+    <details><summary>¿Cómo gano experiencia?</summary>
+      <p>Movimiento · ${movement} XP. Sumas 20 XP por cada día con entrenamiento o movilidad.</p>
+      <p>Calma · ${calm} XP. Sumas 10 XP por cada día con al menos 3 minutos de meditación.</p>
+      <p>Cada ${XP_STEP} XP subes un nivel. Kai y Aki comparten experiencia. Descansar no resta puntos. El cinturón sigue dependiendo de los entrenamientos guardados.</p>
+    </details></div></section>`;
+}
 function vProg(){
   const lv=levels(),tr=trains();
   const medMin=ST.recs.filter(r=>r.kind==='med').reduce((a,r)=>a+(Number(r.mins)||0),0);
@@ -2431,6 +2506,7 @@ function vProg(){
 <div class="st"><div class="n">${tr.length}</div>entrenos completados</div>
 <div class="st"><div class="n">${tr.reduce((a,r)=>a+(Number(r.mins)||0),0)}</div>minutos entrenando</div>
 <div class="st"><div class="n">${medMin}</div>minutos meditando</div></div></section>
+${experiencePanel()}
 ${ranksPanel(tr)}
 ${evolutionPanel(tr.length)}
 ${adventureMap(tr.length)}
@@ -2646,6 +2722,7 @@ document.addEventListener('click',e=>{
   }
   if(b.dataset.day){ST.over=b.dataset.day;render();return}
   if(b.dataset.lv){const [tr,n]=b.dataset.lv.split(':');addRec({id:'a'+Date.now(),kind:'adj',ts:Date.now(),date:todayS(),levels:{...levels(),[tr]:Number(n)}});render();return}
+  if(b.dataset.preview){openWardrobe(b.dataset.preview);return}
   if(b.dataset.badge){inspectBadge(b.dataset.badge);return}
   if(b.dataset.stamp){
     const book=b.closest('.stamp-book');
