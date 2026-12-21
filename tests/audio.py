@@ -511,6 +511,33 @@ with sync_playwright() as pw:
     assert ev("records().at(-1).ex.find(e=>e.tr==='plank').sets.length===3")
     click('close')
     assert ev("!document.querySelector('main').inert && !document.querySelector('header.top').inert")
+    # Perfil temporal con cinco días distintos. Vista previa y persistencia del equipo.
+    ev("""() => {
+        const session=records().find(r=>r.kind==='train');
+        const data=Array.from({length:5},(_,i)=>({...session,id:'s'+(i+1),ts:i+1,date:'2026-10-0'+(i+1)}));
+        localStorage.setItem('f15-recs',JSON.stringify(data));
+        localStorage.setItem('mi-dojo-pupil','kai');
+    }""")
+    p.goto(Path('index.html').resolve().as_uri()+'#progreso')
+    p.reload()
+    p.set_viewport_size({'width':320,'height':800})
+    assert 'Nivel 2' in p.inner_text('.xp-panel')
+    assert '100 XP' in p.inner_text('.xp-panel strong')
+    assert ev("document.querySelector('.xp-panel').scrollWidth<=document.querySelector('.xp-panel').clientWidth")
+    p.click('[data-preview=dusk]')
+    assert p.locator('[data-equip]').is_disabled()
+    assert '100 XP' in p.inner_text('.wardrobe [role=status]')
+    p.keyboard.press('Escape')
+    p.wait_for_selector('.wardrobe',state='detached')
+    p.click('[data-preview=tide]')
+    assert p.locator('[data-item=tide]').get_attribute('aria-pressed')=='true'
+    p.click('[data-equip]')
+    p.reload()
+    assert ev("document.body.style.getPropertyValue('--outfit-wrap')==='#156575'")
+    p.click('nav a[href="#ejercicios"]')
+    p.click('button[data-pupil=aki]')
+    assert ev("document.body.style.getPropertyValue('--outfit-wrap')!=='#156575'")
+    assert ev('records().length===5')
     from pwa import check_pwa
     check_pwa(br)
     br.close()

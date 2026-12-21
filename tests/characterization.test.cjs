@@ -272,12 +272,12 @@ test('only newly earned missions and achievements are announced',()=>{
   const save=r=>c.run('recordPractice('+JSON.stringify(r)+')');
   assert.equal(save(med('m1',1,1)).length,0);
   assert.deepEqual(Array.from(save(med('m2',2,2))),[
-    'Misión cumplida · Meditación','Logro desbloqueado · Primer silencio','Reto semanal cumplido · Calma'
+    'Misión cumplida · Meditación','Logro desbloqueado · Primer silencio','Reto semanal cumplido · Calma','+10 XP · 10 XP en total'
   ]);
   assert.equal(save(med('m3',3,5)).length,0);
   assert.deepEqual(Array.from(save({...train(),day:'D'})),[
     'Misión cumplida · Entrenamiento','Logro desbloqueado · Cruzar el torii',
-    'Logro desbloqueado · En armonía','Reto semanal cumplido · Movimiento'
+    'Logro desbloqueado · En armonía','Reto semanal cumplido · Movimiento','+20 XP · 30 XP en total'
   ]);
   assert.equal(save(train('s4',4)).length,0);
   assert.equal(c.records().length,5);
@@ -523,4 +523,39 @@ test('metas independientes, máximo tres y un solo sello por actividad y fecha',
   assert.equal(calm.value,1);
   assert.equal(c.run("weeklyChallenges(ST.recs,'2026-12-11').goals[0].target"),3);
   assert.ok(c.run("weeklyChallenges(ST.recs,'2026-12-28').goals.every(g=>g.target===1)"));
+});
+
+test('XP por fecha y actividad, sin duplicar al importar y sin cambiar el cinturón',()=>{
+  const c=context();
+  c.imp([adj(),med('m1',1,1),med('m2',2,2),med('m3',3,15),train('s4'),train('s5')]);
+  const before=c.run('exportData()');
+  c.imp(JSON.parse(before));
+  const xp=c.run('experience(ST.recs)');
+  assert.equal(xp.total,30);
+  assert.equal(xp.calm,10);
+  assert.equal(xp.movement,20);
+  assert.equal(xp.level,1);
+  assert.equal(c.run('dojoRank().count'),2);
+  assert.equal(c.run('exportData()'),before);
+});
+
+test('cada recompensa exige su umbral y solo se anuncia una vez',()=>{
+  const c=context();
+  for(let i=1;i<=20;i++){
+    const r={...train('s'+i,i),date:'2026-11-'+String(i).padStart(2,'0')};
+    const result=c.run('recordPractice('+JSON.stringify(r)+')');
+    const xp=c.run('experience(ST.recs)');
+    assert.equal(xp.level,1+Math.floor(i/5));
+    assert.equal(xp.progress,i*20%100);
+    const unlocked=result.filter(t=>t.startsWith('Vestuario desbloqueado'));
+    assert.equal(unlocked.length,i%5===0?1:0);
+    if(i%5)continue;
+    const item=c.run('xpGear['+(i/5-1)+']');
+    assert.ok(unlocked[0].includes(item.name));
+    const outfit=points=>c.run(`resolveOutfit({${item.slot}:'${item.id}'},200,${points}).${item.slot}.id`);
+    assert.equal(outfit(item.xp-1),'classic');
+    assert.equal(outfit(item.xp),item.id);
+    const again=c.run('recordPractice('+JSON.stringify({...r,id:'s'+(100+i)})+')');
+    assert.ok(!again.some(t=>/XP|Vestuario desbloqueado|Nivel de experiencia/.test(t)));
+  }
 });
