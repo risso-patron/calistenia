@@ -146,6 +146,13 @@ with sync_playwright() as pw:
             assert p.locator('.tk .cur').count()==8
             assert p.locator('.inspect').count()==p.locator('.lvl').count()
             assert p.locator('.lvl .head').count()==p.locator('.lvl svg.fig').count()
+            # El cinturón sigue al torso y queda por delante de la pierna de perfil.
+            assert ev('''Array.from(document.querySelectorAll('.lvl .fig:not([data-v])')).every(svg=>{
+                const belt=svg.querySelector('.sideBelt'),leg=svg.querySelector('.thigh:not(.far)');
+                return belt && (leg.compareDocumentPosition(belt)&Node.DOCUMENT_POSITION_FOLLOWING)
+                    && belt.getAttribute('transform')===svg.querySelector('.gi').getAttribute('transform');
+            })''')
+            assert p.locator('.lvl .fig[data-v=f] .sideBelt').count()==0
             original=p.locator('.lvl .head').first.inner_html()
             p.click('button[data-pupil=aki]')
             assert original!=p.locator('.lvl .head').first.inner_html()
