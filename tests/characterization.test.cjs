@@ -342,7 +342,7 @@ test('seven silhouettes evolve while hands, feet and belt geometry remain identi
   const ctx=vm.createContext({});
   vm.runInContext(html.slice(html.indexOf('function silhouette('),html.indexOf('function pupilHead(')),ctx);
   const forms=context().run('RANKS.map((_,i)=>i/(RANKS.length-1))').map(t=>ctx.silhouette(t));
-  for(const part of ['arm','forearm','gi','thigh','shin']){
+  for(const part of ['arm','forearm','gi','giSide','thigh','thighSide','shin']){
     const paths=forms.map(form=>form[part].match(/ d="([^"]+)"/)[1]);
     assert.equal(new Set(paths).size,7,part);
   }
@@ -468,4 +468,15 @@ test('Ren respeta días locales, hora, descanso y entrenamientos registrados',()
   assert.match(ics,/RRULE:FREQ=WEEKLY;BYDAY=SU,TU\r\n/);
   assert.match(ics,/BEGIN:VALARM\r\n/);
   assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
+});
+
+test('la flexión modifica el ancho del brazo de forma continua y acotada',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('function armFlex('),html.indexOf('function drawFig(')),c);
+  const width=w=>c.armFlex([0,0],[0,10],w);
+  assert.equal(width([0,20]),1);
+  assert.equal(width([10,10]),1.09);
+  assert.equal(width([0,0]),1.18);
+  assert.equal(width([0,10]),1);
+  assert.equal(width([-10,10]),width([10,10]));
 });
