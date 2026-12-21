@@ -801,3 +801,25 @@ test('borradores anteriores y adaptados conservan la rutina y rechazan opciones 
   assert.equal(read({minutes:7,feeling:'normal'}),undefined);
   assert.equal(read({minutes:10,feeling:'wrists'}),undefined);
 });
+
+test('guardar y salir exige recuperar el mismo borrador con sus repeticiones y tiempo activo',()=>{
+  const c=adaptiveContext();
+  const run={day:'A',lv:c.levels,options:{minutes:5,feeling:'normal'},i:5,stage:'log',log:{},pain:'',
+    paused:true,t0:1000,pauseStart:22000,pausedMs:1000,rem:0};
+  c.R=()=>run;
+  c.$=()=>({value:'13'});
+  c.toast=()=>{};
+  c.remainingMs=()=>0;
+  c.localStorage.setItem=(_,v)=>{c.draft=v};
+  assert.equal(c.saveForLater(),true);
+  const saved=c.readDraft();
+  assert.equal(saved.elapsed,20000);
+  assert.equal(saved.reps,'13');
+  assert.equal(saved.steps.filter(s=>s.k==='set').length,3);
+  c.$=()=>({value:'9'});
+  c.localStorage.setItem=()=>{};
+  assert.equal(c.saveForLater(),false);
+  c.localStorage.setItem=()=>{throw Error('quota')};
+  assert.equal(c.saveForLater(),false);
+  assert.equal(c.readDraft().reps,'13');
+});

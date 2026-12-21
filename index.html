@@ -173,6 +173,16 @@ section.blk{padding-block:28px}
 @media(max-width:360px){
   #run .rtop button,#run .ract button{padding-inline:7px}
 }
+.pending-session,.exit-run{background:linear-gradient(115deg,#20283e,#17182e);border:1px solid #535471;border-radius:16px;color:#fff8eb;padding:16px}
+.pending-session{margin-bottom:16px}
+.pending-session strong,.exit-run strong{color:#a3e9cf}
+.pending-session p,.exit-run p{margin:6px 0 14px;line-height:1.45}
+.pending-session .big,.exit-run button{width:100%}
+.exit-run{width:min(90vw,390px);max-height:90svh}
+.exit-run h2{font-size:24px;margin:0 0 12px}
+.exit-run button{margin-top:8px;min-height:48px}
+.exit-run button[value=exit]{background:transparent;color:#ffb3a4;border-color:transparent}
+.exit-run [role=alert]{color:#ffb3a4}
 .hero .focus-choice{margin-top:10px;display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
 .focus-choice input{width:20px;height:20px;accent-color:#ffbc79;flex:none}
 .focus-choice small{display:block;color:#ced3e4}
@@ -2116,15 +2126,19 @@ function checkpoint(){
   const elapsed=Math.max(0,(run.paused?run.pauseStart:now)-run.t0-(run.pausedMs||0));
   const reps=$('#reps')?.value??'';
   try{
-    localStorage.setItem(draftKey,JSON.stringify({day,lv,options:run.options,i,stage,log,pain,elapsed,reps,rem:remainingMs(run,now)}));
+    const raw=JSON.stringify({day,lv,options:run.options,i,stage,log,pain,elapsed,reps,rem:remainingMs(run,now)});
+    localStorage.setItem(draftKey,raw);
+    return raw;
   }catch{
     if(!run.warned)toast('No se pudo guardar la sesión para retomarla.');
     run.warned=true;
   }
 }
-function readDraft(){
+function readDraft(expected){
   try{
-    const d=JSON.parse(localStorage.getItem(draftKey));
+    const raw=localStorage.getItem(draftKey);
+    if(expected!==undefined&&raw!==expected)return;
+    const d=JSON.parse(raw);
     if(!d||!['A','B','C','D'].includes(d.day)||!validLevels(d.lv)||
       !Object.keys(DEF).every(k=>own(d.lv,k))||!Number.isInteger(d.i)||
       ![d.elapsed,d.rem].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=86400000)||
@@ -2142,8 +2156,63 @@ function readDraft(){
     return {...d,steps};
   }catch{return}
 }
+function saveForLater(){
+  const raw=checkpoint();
+  return !!raw&&!!readDraft(raw);
+}
 function clearDraft(){
   try{localStorage.removeItem(draftKey)}catch{toast('No se pudo borrar la sesión pendiente.')}
+}
+function pendingStep(run){
+  const s=run.steps[run.i];
+  if(s.k==='end')return 'Revisa la sesión para terminar';
+  const label=s.k==='rest'?s.lab:nameOf(s);
+  const info=[label,s.side];
+  if(s.k==='set')info.push('Ronda '+s.r);
+  if(run.stage==='log')info.push('Anotar repeticiones');
+  if(s.k==='t'||s.k==='rest'||run.stage==='hold')info.push(fmt(run.rem/1000)+' restantes');
+  return info.filter(Boolean).join(' · ');
+}
+function askToLeave(run){
+  const paused=run.paused;
+  pauseRun(run);
+  syncLandscape();
+  const dialog=document.createElement('dialog');
+  dialog.className='exit-run';
+  dialog.setAttribute('aria-labelledby','exit-title');
+  dialog.innerHTML=`<form method="dialog">
+    <h2 id="exit-title">¿Seguimos más tarde?</h2>
+    <strong>${esc(pendingStep(run))}</strong>
+    <p>Guarda tu lugar en este dispositivo. El entrenamiento contará cuando lo termines.</p>
+    <div role="alert"></div>
+    <button class="prim" value="later" autofocus>Guardar y salir</button>
+    <button value="stay">${paused?'Volver a la pausa':'Seguir entrenando'}</button>
+    <button value="exit">Descartar sesión</button>
+  </form>`;
+  dialog.onsubmit=e=>{
+    if(e.submitter?.value==='later'&&!saveForLater()){
+      e.preventDefault();
+      dialog.querySelector('[role=alert]').textContent='No se pudo confirmar el guardado. La sesión sigue abierta. Puedes reintentar o volver al entrenamiento.';
+    }
+  };
+  dialog.onclose=()=>{
+    dialog.remove();
+    if(R()!==run)return;
+    const action=dialog.returnValue;
+    if(action!=='exit'&&action!=='later'){
+      if(!paused)resumeRun(run);
+      syncLandscape();
+      return;
+    }
+    if(action==='exit')clearDraft();
+    ST.run=null;
+    keepAwake(false);
+    renderRun();
+    render();
+    if(action==='later')$('[data-a=restore]')?.focus();
+  };
+  document.body.append(dialog);
+  dialog.showModal();
 }
 function restoreRun(){
   const d=readDraft();
@@ -2353,7 +2422,7 @@ function updateArena(){
   const stage=arena.querySelector('.tatami');
   if(stage){
     const switchView=stage.querySelector('[data-a=view]');
-    if(switchView){
+    if(switchView&&ST.run&&step().k!=='end'){
       stage.dataset.view=focusMode?focusView:stageView;
       switchView.textContent=viewLabel(stage.dataset.view,demoOf(step()));
     }
@@ -2846,11 +2915,13 @@ function vHoy(){
   const ds=daySet(),wk=lastDays(7),week7=wk.filter(d=>ds[d]&&ds[d].train).length;
   const mins=ST.recs.filter(r=>r.kind==='train'||r.kind==='med').reduce((a,r)=>a+(Number(r.mins)||0),0);
   return `<section class="hero"><div class="wrap hg"><div class="training">
+${pending?`<aside class="pending-session" aria-label="Sesión pendiente">
+<strong>Sesión pendiente · Día ${pending.day}</strong>
+<p>${esc(pendingStep(pending))}<br><small>Paso ${pending.i+1} de ${pending.steps.length}</small></p>
+<button class="big" data-a="restore">Retomar sesión</button></aside>`:''}
 <p class="k">Hoy toca · Día ${day}</p><h1>${D.n}</h1>
 ${preparationPanel()}
 <p class="meta" role="status">${sessionSummary(plan,st)}</p>
-${pending?`<p>Sesión pendiente · Día ${pending.day} · ≈ ${estMin(pending.steps)} min en total · Paso ${pending.i+1} de ${pending.steps.length}</p>
-<button class="big" data-a="restore">Retomar sesión</button> ` : ''}
 <button class="${pending?'':'big'}" data-a="start">${pending?'Empezar otra sesión':'Empezar entreno'}</button>
 <div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" ${preparation.feeling==='wrists'&&k!=='D'?'disabled':''} aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
     <label class="focus-choice"><input type="checkbox" id="focusChoice" ${focusMode?'checked':''}>
@@ -3581,25 +3652,7 @@ document.addEventListener('click',e=>{
     case 'close':ST.run=null;renderRun();render();break;
     case 'exit':
       if(run.i===run.steps.length-1&&run.done){ST.run=null;renderRun();render();break}
-      {
-        const dialog=document.createElement('dialog');
-        dialog.innerHTML='<form method="dialog"><h3>¿Salir sin guardar esta sesión?</h3><div class="seg"><button value="stay">Seguir entrenando</button><button class="prim" value="exit">Salir sin guardar</button></div></form>';
-        const paused=run.paused;
-        pauseRun(run);syncLandscape();
-        dialog.onclose=()=>{
-          dialog.remove();
-          if(R()!==run)return;
-          if(dialog.returnValue==='exit'){
-            clearDraft();ST.run=null;keepAwake(false);renderRun();render();
-          }else{
-            if(!paused)resumeRun(run);
-            syncLandscape();
-          }
-        };
-        document.body.append(dialog);
-        dialog.showModal();
-        break;
-      }
+      askToLeave(run);break;
     case 'snd':ST.sound=!ST.sound;try{localStorage.setItem('f15-sound',ST.sound?'1':'0')}catch(x){}if(ST.sound)beep(880,.25,.2);
       b.textContent=ST.sound?'Sonido sí':'Sonido no';
       b.setAttribute('aria-pressed',ST.sound);refreshSoundControls();syncLandscape();break;
