@@ -261,6 +261,24 @@ body:has(dialog[open]) .ambient *,body:has(dialog[open]) .ambient *::before{anim
  .destination progress{width:100%}
  .adventure .quest-heading{flex-wrap:wrap}
 }
+.week-scroll{margin-top:22px;padding:clamp(14px,2vw,24px);border:1px solid #454566;border-radius:18px;background:linear-gradient(115deg,#171e35 42%,#30253c);color:#fff8eb}
+.week-scroll>p{margin:8px 0 14px}
+.week-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:14px}
+.week-goal{--mark:#ffab7a;padding:14px;background:#10172a;border-radius:14px}
+.week-goal+div{--mark:#c6adff}
+.week-goal>div{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.week-goal strong{font-size:14px;color:var(--mark)}
+.week-goal.complete strong{color:#99e5c4}
+.week-goal p{margin:5px 0 12px;color:#c7cfe4}
+.week-goal ol{display:grid;grid-template-columns:repeat(7,1fr);padding:0;margin:0;list-style:none}
+.week-goal li{display:grid;justify-items:center;gap:5px;font-size:12px;color:#c7cfe4}
+.week-goal li b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#262e46;font-size:16px}
+.week-goal li.marked b{background:var(--mark);color:#151528}
+.week-goal li[aria-current] b{outline:1px solid var(--mark);outline-offset:2px}
+.week-scroll .week-tip{margin:16px 0;font-size:15px}
+.week-tip b{color:#ffcb94}
+.week-scroll details{font-size:14px;background:#10172a}
+.week-scroll details p{padding-bottom:12px;margin:0}
 .missions{margin-top:24px}
 .quest-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .quest-heading h2,.achievements .quest-heading h2{font-size:clamp(21px,3vw,27px);margin:0}
@@ -1290,7 +1308,35 @@ function dojoMilestones(records,today,withDates=false){
   });
   return {trained:current.trained,minutes:Math.min(3,current.minutes),goals};
 }
+// Fechas de calendario del dispositivo. UTC solo se usa para sumar días civiles.
+function weeklyChallenges(records,today){
+  const start=new Date(today+'T00:00:00Z');
+  start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7);
+  const dateAt=n=>new Date(start.getTime()+n*86400000).toISOString().slice(0,10);
+  const monday=dateAt(0),previous=dateAt(-7),sunday=dateAt(6);
+  const days=new Map();
+  for(const r of records){
+    if(r.date<previous||r.date>today||!['train','med'].includes(r.kind))continue;
+    const day=days.get(r.date)||{train:false,minutes:0};
+    if(r.kind==='train')day.train=true;
+    else day.minutes+=r.mins;
+    days.set(r.date,day);
+  }
+  function challenge(title,qualifies){
+    const marks=Array.from({length:14},(_,i)=>qualifies(days.get(dateAt(i-7))));
+    const prior=marks.slice(0,7).filter(Boolean).length;
+    const current=marks.slice(7),value=current.filter(Boolean).length;
+    // Una primera práctica es suficiente al empezar o volver de una pausa.
+    const target=Math.min(3,prior+1);
+    return {title,prior,target,current,value,done:value>=target};
+  }
+  return {monday,sunday,index:(new Date(today+'T00:00:00Z').getUTCDay()+6)%7,goals:[
+    challenge('Movimiento',day=>!!day?.train),
+    challenge('Calma',day=>day?.minutes>=3)
+  ]};
+}
 function recordPractice(record){
+  const priorWeek=weeklyChallenges(ST.recs,record.date);
   const before=dojoMilestones(ST.recs,record.date);
   addRec(record);
   const after=dojoMilestones(ST.recs,record.date);
@@ -1304,6 +1350,9 @@ function recordPractice(record){
     const count=trains().length,place=PLACES.find(p=>p.rank.min===count);
     if(place)rewards.push('Nueva evolución · '+place.rank.name,'Nuevo escenario en Progreso · '+place.name);
   }
+  weeklyChallenges(ST.recs,record.date).goals.forEach((goal,i)=>{
+    if(goal.done&&!priorWeek.goals[i].done)rewards.push('Reto semanal cumplido · '+goal.title);
+  });
   return rewards;
 }
 function daySet(){const m={};ST.recs.forEach(r=>{if(r.kind==='train'||r.kind==='med'){m[r.date]=m[r.date]||{};m[r.date][r.kind]=1}});return m}
@@ -1934,6 +1983,32 @@ ${r.min>0&&r.min<=count?`<button data-ritual="${r.min}" aria-label="Ver ceremoni
 function rewardList(rewards){
   return rewards?.length?`<ul class="rewards" aria-label="Misiones y logros">${rewards.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'';
 }
+function weeklyPanel(){
+  const today=todayS(),week=weeklyChallenges(ST.recs,today);
+  const {goals,index}=week,count=goals.filter(g=>g.done).length;
+  const short=date=>new Date(date+'T12:00:00').toLocaleDateString('es',{day:'numeric',month:'short'});
+  const days=['lunes','martes','miércoles','jueves','viernes','sábado','domingo'];
+  const advice=count===2?'Cumpliste ambos retos. Disfruta de tu progreso y descansa cuando lo necesites.':
+    goals.some(g=>g.current[index])?'Ya sumaste una práctica hoy. Puedes dejar la siguiente para otro día.':
+    goals.some(g=>g.target-g.value>7-index)?'Cada práctica cuenta. No hace falta recuperar los días que pasaron.':
+    'Elige una práctica que te apetezca. Puedes separar los días de actividad con descansos.';
+  return `<section class="wrap weekly" data-date="${today}" aria-labelledby="weekly-title">
+    <div class="week-scroll">
+      <div class="quest-heading"><h2 id="weekly-title">Retos de la semana</h2><b>${count} de 2</b></div>
+      <p class="small mut">${short(week.monday)} – ${short(week.sunday)} · Opcionales</p>
+      <div class="week-grid">${goals.map((g,i)=>`<div class="week-goal ${g.done?'complete':''}">
+        <div><b>${g.title}</b><strong>${g.done?'✓ ':''}${Math.min(g.value,g.target)} de ${g.target} ${g.target===1?'día':'días'}</strong></div>
+        <p class="small">${i?'Suma al menos 3 min de meditación por día.':'Guarda un entrenamiento o una sesión de movilidad.'}</p>
+        <ol>${g.current.map((marked,j)=>`<li ${j===index?'aria-current="date"':''} class="${marked?'marked':''}" aria-label="${days[j]}, ${marked?'cumplido':j>index?'próximo':'sin completar'}"><span aria-hidden="true">${'LMXJVSD'[j]}</span><b aria-hidden="true">${marked?'✓':'·'}</b></li>`).join('')}</ol>
+        </div>`).join('')}</div>
+      <p class="week-tip"><b>Sensei Ren</b> · ${advice}</p>
+      <details><summary>¿Cómo se eligen mis metas?</summary>
+        <p>La semana pasada sumaste ${goals[0].prior} ${goals[0].prior===1?'día':'días'} de movimiento y ${goals[1].prior} de calma. Para cada reto, Ren propone un día más, hasta un máximo de tres.</p>
+        <p>Los días cuentan una vez por reto. Cada lunes empiezas una semana nueva. Descansar no te quita insignias ni cambia tu cinturón.</p>
+      </details>
+    </div>
+  </section>`;
+}
 function dailyMissions(){
   const today=todayS(),{trained,minutes}=dojoMilestones(ST.recs,today);
   const count=Number(trained)+Number(minutes===3);
@@ -2064,6 +2139,7 @@ ${pending?`<p>Sesión pendiente · Día ${pending.day} · Paso ${pending.i+1} de
 </div><img class="dawn" src="assets/${pupil}.webp" width="1248" height="832" fetchpriority="high" alt="${pupil==='aki'?'Aki':'Kai'} se prepara para entrenar al amanecer."></div></section>
 <div class="wrap welcome">${renWelcome(day)}${reminderPanel()}</div>
 ${dailyMissions()}
+${weeklyPanel()}
 <section class="blk wrap"><h2>La sesión de hoy</h2><p>${beltLabel(dojoRank().rank)}</p>
 <button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button><div class="grid3">${items}</div></section>
 <section class="blk wrap"><div class="stats">
@@ -2521,6 +2597,8 @@ function refreshMissions(){
   refreshReminder();
   const panel=$('.missions');
   if(panel&&panel.dataset.date!==todayS())panel.outerHTML=dailyMissions();
+  const weekly=$('.weekly');
+  if(weekly&&weekly.dataset.date!==todayS())weekly.outerHTML=weeklyPanel();
   const book=$('.stamp-book');
   if(book&&book.dataset.offset==='0'&&book.dataset.today!==todayS())book.outerHTML=stampBook();
 }
