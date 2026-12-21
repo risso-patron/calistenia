@@ -570,3 +570,18 @@ test('los cuatro paisajes libres se pueden usar desde el primer día y se incluy
   }
   assert.equal(run("activePlace(0,'fuji').id"),'patio');
 });
+
+test('todos los ambientes generan audio finito, suave y sin salto en la unión',()=>{
+  const c=vm.createContext({Math});
+  vm.runInContext(html.slice(html.indexOf('const soundscapes='),html.indexOf('const volumeKey=')),c);
+  for(const id of context().run('[...PLACES,...SEASONS].map(p=>p.id)')){
+    const samples=c.synthLandscape(id);
+    assert.equal(samples.length,24*22050);
+    assert.equal(Math.abs(samples[0]),0);
+    assert.equal(Math.abs(samples.at(-1)),0);
+    let energy=0,peak=0;
+    for(const n of samples){energy+=n*n;peak=Math.max(peak,Math.abs(n))}
+    const rms=Math.sqrt(energy/samples.length);
+    assert.ok(peak<=.221&&rms>.03&&rms<.041,id);
+  }
+});
