@@ -51,3 +51,16 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/audio"
           "$RUNNER_TEMP/audio/bin/pip" install playwright==1.51.0
           "$RUNNER_TEMP/audio/bin/python" tests/audio.py
+  mobile-webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check startup and navigation in mobile WebKit
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mobile"
+          "$RUNNER_TEMP/mobile/bin/pip" install playwright==1.51.0
+          "$RUNNER_TEMP/mobile/bin/python" -m playwright install --with-deps webkit
+          "$RUNNER_TEMP/mobile/bin/python" tests/mobile_webkit.py
