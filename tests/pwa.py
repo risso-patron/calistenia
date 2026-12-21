@@ -1,0 +1,85 @@
+"""Exercise the GitHub Pages subdirectory with a real service worker."""
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+
+
+class Pages(SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        return super().translate_path(path.removeprefix('/calistenia'))
+
+    def log_message(self, *args):
+        pass
+
+
+def check_pwa(browser):
+    with ThreadingHTTPServer(('127.0.0.1', 0), Pages) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        ctx = browser.new_context(viewport={'width': 375, 'height': 800})
+        try:
+            p = ctx.new_page()
+            p.set_default_timeout(12000)
+            p.route('https://fonts.googleapis.com/**', lambda route: route.abort())
+            p.goto(f'http://127.0.0.1:{server.server_port}/calistenia/?#hoy')
+            p.wait_for_function('!!navigator.serviceWorker.controller')
+            click = lambda action: p.click(f'[data-a="{action}"]')
+            p.click('#offline summary')
+            click('download')
+            p.wait_for_function("document.querySelector('#offline').textContent.includes('dos pistas')")
+            ctx.set_offline(True)
+            p.reload()
+            assert p.evaluate("""async () => {
+                const m=await (await fetch('./manifest.webmanifest')).json();
+                for(const icon of m.icons){
+                    const img=new Image();
+                    img.src=icon.src;
+                    await img.decode();
+                    if(img.naturalWidth+'x'+img.naturalHeight!==icon.sizes)return false;
+                }
+                for(const name of ['marea-suave','meditacion-guiada']){
+                    const r=await fetch('audio/'+name+'.mp3',{headers:{Range:'bytes=10-29'}});
+                    if(r.status!==206||(await r.arrayBuffer()).byteLength!==20)return false;
+                }
+                return m.scope==='./' && m.display==='standalone';
+            }""")
+            p.click('[data-day=D]')
+            click('start')
+            click('pause')
+            clock = p.inner_text('#clk')
+            p.reload()
+            click('restore')
+            assert p.inner_text('#clk') == clock and p.inner_text('[data-a=pause]') == 'Seguir'
+            click('exit')
+            p.click('dialog [value=exit]')
+            p.wait_for_selector('#run.on', state='detached')
+            assert not p.evaluate("localStorage.getItem('mi-dojo-draft-v1')")
+            p.click('[data-day=A]')
+            click('start')
+            for _ in range(5):
+                click('skip')
+            click('done')
+            p.fill('#reps', '13')
+            p.reload()
+            click('restore')
+            assert p.input_value('#reps') == '13'
+            click('save')
+            p.reload()
+            click('restore')
+            assert p.evaluate("Object.values(JSON.parse(localStorage.getItem('mi-dojo-draft-v1')).log)[0][0]===13")
+            for _ in range(44):
+                if p.locator('[data-pain=no]').count():
+                    break
+                for action in ('skip', 'done', 'save', 'hold', 'stopHold'):
+                    if p.locator(f'#run [data-a="{action}"]').count():
+                        click(action)
+                        break
+            p.click('[data-pain=no]')
+            click('finish')
+            p.reload()
+            assert p.locator('[data-a=restore]').count() == 0
+            assert p.evaluate("JSON.parse(localStorage.getItem('f15-recs')).length===1")
+            p.evaluate("localStorage.setItem('mi-dojo-draft-v1','{bad')")
+            p.reload()
+            assert p.is_visible('[data-a=start]') and not p.is_visible('[data-a=restore]')
+        finally:
+            ctx.close()
+            server.shutdown()
