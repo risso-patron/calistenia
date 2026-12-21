@@ -12,18 +12,41 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
     url=f'http://127.0.0.1:{server.server_port}/calistenia/'
     browser=pw.webkit.launch()
     try:
-        page=browser.new_page(**pw.devices['iPhone SE'],locale='es-PA',timezone_id='America/Panama')
-        page.set_default_timeout(8000)
-        page.on('pageerror',lambda error:print('WebKit:',error,error.stack,flush=True))
+        device=pw.devices['iPhone SE']
+        for restricted in (False,True):
+            page=browser.new_page(**device,locale='es-PA',timezone_id='America/Panama')
+            page.set_default_timeout(8000)
+            errors=[]
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            page.route('https://fonts.googleapis.com/**',lambda r:r.abort())
+            if restricted:
+                page.add_init_script("""{
+                    window.IntersectionObserver=undefined;
+                    window.ResizeObserver=undefined;
+                    MediaQueryList.prototype.addEventListener=undefined;
+                    Array.prototype.findLast=undefined;
+                    Object.defineProperty(window,'localStorage',{get(){throw new Error('storage blocked')}});
+                }""")
+            page.goto(url)
+            assert not errors, errors
+            page.wait_for_selector('#main [data-a=start]')
+            if restricted:
+                assert page.is_visible('#storageNotice')
+            for view in ('ejercicios','progreso','meditar','hoy'):
+                page.click(f'nav a[href="#{view}"]')
+                page.wait_for_selector(f'nav a[href="#{view}"][aria-current=page]')
+                assert page.inner_text('#main').strip()
+            page.click('[data-a=start]')
+            page.wait_for_selector('#run .tatami')
+            assert not errors, errors
+            page.close()
+
+        # Si el navegador no ejecuta JavaScript, aún debe verse la ayuda.
+        page=browser.new_page(**device,java_script_enabled=False)
         page.route('https://fonts.googleapis.com/**',lambda r:r.abort())
         page.goto(url)
-        page.wait_for_selector('#main [data-a=start]')
-        for view in ('ejercicios','progreso','meditar','hoy'):
-            page.click(f'nav a[href="#{view}"]')
-            page.wait_for_selector(f'nav a[href="#{view}"][aria-current=page]')
-            assert page.inner_text('#main').strip()
-        page.click('[data-a=start]')
-        page.wait_for_selector('#run .tatami')
+        assert 'Activa JavaScript' in page.inner_text('#main')
+        assert page.is_visible('#boot a')
     finally:
         browser.close()
         server.shutdown()
