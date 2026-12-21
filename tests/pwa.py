@@ -119,10 +119,12 @@ def check_pwa(browser):
             assert '2 rondas' in p.inner_text('.hero .meta')
             p.select_option('#feeling','wrists')
             assert p.is_disabled('[data-day=A]')
-            assert 'Día D' in p.inner_text('.hero .k')
+            assert 'Día D' in p.text_content('.hero .k')
+            assert p.get_attribute('[data-day=D]','aria-pressed')=='true'
             assert 'sin banda' in p.inner_text('.hero .meta')
             p.select_option('#feeling','low')
-            assert 'Día A' in p.inner_text('.hero .k')
+            assert 'Día A' in p.text_content('.hero .k')
+            assert p.get_attribute('[data-day=A]','aria-pressed')=='true'
             assert '1 ronda' in p.inner_text('.hero .meta')
             assert '1 serie' in p.locator('.grid3 .ex').first.inner_text()
             assert p.locator('.adapt').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
