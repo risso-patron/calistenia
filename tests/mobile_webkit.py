@@ -57,13 +57,18 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
 
         # Una excepción temprana debe dejar una vía de rescate independiente.
         page=browser.new_page(**device)
-        page.add_init_script("""{
-            localStorage.setItem('f15-recs','[]');
-            window.matchMedia=()=>{throw new ReferenceError('test')};
-        }""")
+        # La excepción debe originarse en el propio documento. WebKit puede
+        # ocultar el tipo de error de un script inyectado por Playwright.
+        def break_startup(route):
+            response=route.fetch()
+            html=response.text().replace('const RM=matchMedia(',
+                "localStorage.setItem('f15-recs','[]'); missingStartupFunction(); const RM=matchMedia(",1)
+            route.fulfill(response=response,body=html)
+        page.route(url,break_startup)
         page.goto(url)
         page.wait_for_selector('#rescue')
-        assert 'ReferenceError' in page.inner_text('#boot-code')
+        code=page.inner_text('#boot-code')
+        assert 'ReferenceError' in code, code
         with page.expect_download() as copy:
             page.click('#rescue')
         assert copy.value.path().read_text()=='[]'
