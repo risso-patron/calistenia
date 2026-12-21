@@ -74,6 +74,9 @@ with sync_playwright() as pw:
     click('start')
     stage=p.locator('#run .tatami')
     assert stage.locator('svg.fig:visible').count()==2
+    chest=stage.locator('.chest').first
+    p.wait_for_function("prev=>document.querySelector('#run .chest').getAttribute('transform')!==prev",arg=chest.get_attribute('transform'))
+    assert ev("new Set([...document.querySelectorAll('#run .chest')].map(e=>e.getAttribute('transform'))).size===1")
     assert 'patio.webp' in stage.evaluate("el=>getComputedStyle(el,'::before').backgroundImage")
     ambient=stage.locator('.ambient')
     effects=stage.locator('[data-a=ambient]')
@@ -111,10 +114,12 @@ with sync_playwright() as pw:
     assert stage.get_attribute('data-view')=='side'
     assert ambient.evaluate("e=>e.getAnimations({subtree:true}).every(a=>a.playState==='paused')")
     assert 'Seguir' in p.locator('#run .ren').inner_text()
+    frozen=chest.get_attribute('transform')
     time=p.locator('#clk').inner_text()
     click('view')
     assert stage.locator('svg[data-v=f]:visible').count()==1
     assert time==p.locator('#clk').inner_text()
+    assert frozen==stage.locator('svg[data-v=f] .chest').get_attribute('transform')
     click('pause')
     click('view')
     assert stage.locator('svg.fig:visible').count()==2
@@ -163,8 +168,11 @@ with sync_playwright() as pw:
             assert p.locator('dialog .fig[data-v=f]').count()==1
             head=p.locator('dialog .head')
             start=head.get_attribute('transform')
+            lips=head.locator('.lips').get_attribute('d')
             p.locator('dialog input').press('End')
             assert start!=head.get_attribute('transform')
+            assert lips!=head.locator('.lips').get_attribute('d')
+            assert head.locator('.eye-closed').count()==2
             assert 'NaN' not in p.locator('dialog .fig').inner_html()
             p.click('dialog [data-slow]')
             assert p.locator('dialog [data-slow]').get_attribute('aria-pressed')=='true'

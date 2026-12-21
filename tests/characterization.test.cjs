@@ -191,7 +191,7 @@ function movement(){
   return vm.runInContext(html.slice(html.indexOf('const S={h:'),html.indexOf('let pupil='))+
     html.slice(html.indexOf('const tempos='),html.indexOf('function drawFig('))+
     html.slice(html.indexOf('function movementBox('),html.indexOf('function leaveArena('))+
-    '\n;({poseAt,motionAt,POSE,FRONT,movementBox})',ctx);
+    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt})',ctx);
 }
 
 test('all projections stay finite and planted supports remain fixed',()=>{
@@ -595,5 +595,38 @@ test('el encuadre inmersivo contiene las articulaciones en todo el movimiento',(
     for(let i=0;i<=50;i++)for(const [px,py] of Object.values(poseAt(d,fr,i/50))){
       assert.ok(px>=x&&px<=x+w&&py>=y&&py<=y+h,d);
     }
+  }
+});
+
+test('la marcha alterna el apoyo y el brazo contrario en ambas vistas',()=>{
+  const {poseAt}=movement();
+  for(const front of [true,false]){
+    const [left,right]=front?['l','r']:['','2'];
+    for(let i=0;i<=100;i++){
+      const p=poseAt('march',front,i/100);
+      assert.equal(Math.max(p['f'+left][1],p['f'+right][1]),100);
+      for(const side of [left,right]){
+        if(p['f'+side][1]===100)continue;
+        const other=side===left?right:left;
+        assert.ok(p['w'+other][1]<p['w'+side][1]);
+      }
+    }
+  }
+});
+
+test('respiración 4-6, parpadeo y esfuerzo siguen el reloj del ejercicio',()=>{
+  const {gestureAt,motionAt}=movement();
+  const breath=s=>gestureAt('stand','m:breathe',motionAt('stand','m:breathe',s),s,false);
+  assert.equal(breath(0).breath,0);
+  assert.equal(breath(4).breath,1);
+  assert.equal(breath(10).breath,0);
+  assert.equal(breath(4).effort,0);
+  assert.equal(gestureAt('push','push:4',1,3,false).effort,1);
+  assert.equal(gestureAt('push','push:4',0,0,false).effort,0);
+  for(const aki of [false,true]){
+    const frames=Array.from({length:1300},(_,i)=>gestureAt('march','m:march',0,i/100,aki));
+    assert.ok(frames.some(f=>f.blink===1));
+    assert.ok(frames.filter(f=>f.blink>0).length<65);
+    assert.ok(frames.every(f=>Object.values(f).every(Number.isFinite)));
   }
 });
