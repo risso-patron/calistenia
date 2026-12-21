@@ -191,7 +191,7 @@ def check_pwa(browser):
             p.click('dialog [value=later]')
             assert 'sigue abierta' in p.inner_text('.exit-run [role=alert]')
             assert p.input_value('#reps')=='13'
-            p.evaluate('Storage.prototype.setItem=window.realWrite')
+            p.evaluate('() => { Storage.prototype.setItem=window.realWrite; delete window.realWrite; }')
             p.click('dialog [value=later]')
             p.wait_for_selector('.pending-session')
             assert 'Anotar repeticiones' in p.inner_text('.pending-session')
