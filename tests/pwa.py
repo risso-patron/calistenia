@@ -223,6 +223,7 @@ def check_pwa(browser):
             assert p.is_visible('[data-a=start]') and not p.is_visible('[data-a=restore]')
             # Copia y combinación local, incluso sin conexión.
             p.click('nav a[href="#progreso"]')
+            p.click('#tab-historial')
             with p.expect_download() as backup:
                 click('downloadBackup')
             payload=json.loads(backup.value.path().read_text())
