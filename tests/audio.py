@@ -238,6 +238,20 @@ with sync_playwright() as pw:
     assert p.locator('.achievements li').count()==6
     assert p.locator('.achievements .won').count()==3
     check_mood('.rank-summary','proud',1,0)
+    album_before=ev('JSON.stringify(records())')
+    assert p.locator('.album svg').count()==6
+    assert ev("document.querySelector('.album').scrollWidth<=document.querySelector('.album').clientWidth")
+    p.click('[data-badge="和"]')
+    assert 'Desbloqueada' in p.inner_text('dialog.badge-detail strong')
+    p.keyboard.press('Escape')
+    p.wait_for_selector('.badge-detail',state='detached')
+    assert ev("document.activeElement.dataset.badge==='和'")
+    p.click('[data-badge="道"]')
+    assert 'A · B · C' in p.inner_text('.badge-detail .ren')
+    assert p.locator('.badge-detail progress').get_attribute('value')=='1'
+    p.click('.badge-detail form button')
+    p.wait_for_selector('.badge-detail',state='detached')
+    assert ev('JSON.stringify(records())')==album_before
     before_stamps=ev('JSON.stringify(records())')
     today=p.locator('.cal [aria-current=date]')
     assert today.locator('.seal').count()==2

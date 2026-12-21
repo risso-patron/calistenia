@@ -480,3 +480,15 @@ test('la flexión modifica el ancho del brazo de forma continua y acotada',()=>{
   assert.equal(width([0,10]),1);
   assert.equal(width([-10,10]),width([10,10]));
 });
+
+test('el álbum fecha cada insignia al cumplir su objetivo sin ordenar ni modificar la copia',()=>{
+ const c=context();
+ const history=Array.from('ABCD',(day,i)=>({...train('s'+i,i),date:'2026-12-0'+(1+i),day}));
+ for(let i=0;i<4;i++)history.push({...med('m'+i,i+5,15),date:'2026-12-0'+(4+i)});
+ c.imp(history.reverse());
+ const before=c.run('exportData()');
+ const dates=c.run("dojoMilestones([...ST.recs].reverse(),'2026-12-20',true).goals.map(g=>g.earnedOn)");
+ assert.deepEqual(Array.from(dates),[1,4,4,4,7,7].map(n=>'2026-12-0'+n));
+ assert.equal(c.run('exportData()'),before);
+ assert.equal(c.run("dojoMilestones([], '2026-12-20',true).goals.every(g=>!g.earnedOn)"),true);
+});
