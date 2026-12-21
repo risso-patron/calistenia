@@ -825,6 +825,17 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
  .sakura:has(.breath) .garden svg{top:65%;transform:translate(-69%,-65%)}
 }
 
+.progress-tabs{display:none}
+@media(max-width:720px){
+ .progress-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:5px 6px;
+   background:var(--bg);position:sticky;top:52px;z-index:10;border-bottom:1px solid var(--line)}
+ .progress-tabs button{padding:0 2px;border:0;border-radius:10px;background:transparent;
+   color:var(--mut);font-size:clamp(13px,3.6vw,16px);overflow-wrap:anywhere}
+ .progress-tabs [aria-selected=true]{background:#352236;color:#ffbd94;box-shadow:inset 0 -3px #ff794c}
+ .progress-pane:not(.selected){display:none}
+ .progress-pane{padding-top:8px}
+ .progress-pane :focus-visible{scroll-margin-top:118px}
+}
 .shortcuts,.compare-levels{display:none}
 @media(max-width:720px){
  header.top .wrap{min-height:52px;padding-inline:14px}
@@ -3460,11 +3471,59 @@ function experiencePanel(){
       <p>Cada ${XP_STEP} XP subes un nivel. Kai y Aki comparten experiencia. Descansar no resta puntos. El cinturón sigue dependiendo de los entrenamientos guardados.</p>
     </details></div></section>`;
 }
+const progressTabs={resumen:'Resumen',aventura:'Aventura',logros:'Logros',historial:'Historial'};
+const compactProgress=matchMedia('(max-width:720px)');
+function activateProgress(key,remember=true){
+  const tabs=$('.progress-tabs');
+  if(!tabs)return;
+  if(!own(progressTabs,key))key='resumen';
+  for(const button of tabs.querySelectorAll('button')){
+    const active=button.dataset.progress===key;
+    button.tabIndex=active?0:-1;
+    button.setAttribute('aria-selected',String(active));
+    const pane=document.getElementById(button.getAttribute('aria-controls'));
+    pane.classList.toggle('selected',active);
+    if(compactProgress.matches){
+      pane.setAttribute('role','tabpanel');
+      pane.setAttribute('aria-labelledby',button.id);
+      pane.tabIndex=0;
+    }else{
+      pane.removeAttribute('role');
+      pane.removeAttribute('aria-labelledby');
+      pane.removeAttribute('tabindex');
+    }
+  }
+  if(remember){
+    // Solo esta entrada del navegador. Conservar el historial de entrenamientos intacto.
+    try{history.replaceState({...history.state,dojoTab:key},'')}catch{}
+  }
+  if(key==='resumen')drawChart();
+}
+function syncProgress(){
+  if($('.progress-tabs'))activateProgress(history.state?.dojoTab,false);
+}
+if(compactProgress.addEventListener)compactProgress.addEventListener('change',syncProgress);
+else if(compactProgress.addListener)compactProgress.addListener(syncProgress);
+document.addEventListener('keydown',event=>{
+  const tab=event.target.closest?.('[data-progress]');
+  if(!tab)return;
+  const buttons=Array.from(tab.parentElement.querySelectorAll('button'));
+  const i=buttons.indexOf(tab),n=buttons.length;
+  const next={ArrowRight:(i+1)%n,ArrowLeft:(i+n-1)%n,Home:0,End:n-1}[event.key];
+  if(typeof next!=='number')return;
+  event.preventDefault();
+  buttons[next].focus({preventScroll:true});
+  buttons[next].click();
+});
 function vProg(){
   const lv=levels(),tr=trains();
   const medMin=ST.recs.filter(r=>r.kind==='med').reduce((a,r)=>a+(Number(r.mins)||0),0);
   const hist=ST.recs.filter(r=>r.kind==='train'||r.kind==='med').slice().sort((a,b)=>b.ts-a.ts).slice(0,10);
   return `${landscape('sendero','道','Progreso','Mi camino')}
+<div class="progress-tabs" role="tablist" aria-label="Progreso">
+${Object.entries(progressTabs).map(([key,label])=>`<button role="tab" id="tab-${key}" data-progress="${key}" aria-controls="pane-${key}">${label}</button>`).join('')}
+</div>
+<div class="progress-pane" id="pane-resumen">
 <section class="blk wrap journey" aria-label="Resumen de actividad"><div class="stats">
 <div class="st"><div class="n hot">${streak()}</div>días seguidos</div>
 <div class="st"><div class="n">${tr.length}</div>entrenos completados</div>
@@ -3472,16 +3531,23 @@ function vProg(){
 <div class="st"><div class="n">${medMin}</div>minutos meditando</div></div></section>
 ${renReport()}
 ${experiencePanel()}
-${ranksPanel(tr)}
-${evolutionPanel(tr.length)}
-${adventureMap(tr.length)}
-${achievementPanel()}
-<section class="blk wrap">${stampBook()}</section>
 <section class="blk wrap two">
 <div><h2>Niveles</h2>${ORDER.map(k=>`<div class="lvrow"><span>${TR[k].n}</span><div class="tr"><i style="width:${lv[k]/TR[k].lv.length*100}%"></i></div><span class="small">${lv[k]}/${TR[k].lv.length}</span></div>`).join('')}</div></section>
 <section class="blk wrap" id="volume"><h2>Volumen por sesión</h2><div class="tchips">${ORDER.map(k=>`<button data-tr="${k}" aria-pressed="${k===ST.track}">${TR[k].n}</button>`).join('')}</div><svg id="ch" role="img" aria-label="Gráfica de volumen"></svg><p class="small mut">Suma de repeticiones (o segundos) de las series registradas. La etiqueta N indica el nivel usado.</p></section>
+</div>
+<div class="progress-pane" id="pane-aventura">
+${adventureMap(tr.length)}
+${evolutionPanel(tr.length)}
+</div>
+<div class="progress-pane" id="pane-logros">
+${ranksPanel(tr)}
+${achievementPanel()}
+</div>
+<div class="progress-pane" id="pane-historial">
+<section class="blk wrap" id="historyList"><h2>Historial</h2><div class="hist">${hist.length?hist.map(r=>`<div><span>${esc(r.date)} · ${r.kind==='med'?'Meditación':'Día '+esc(r.day)}</span><span class="mut">${Number(r.mins)||0} min${r.pain&&r.pain!=='no'?' · muñecas: '+esc(r.pain):''}</span></div>`).join(''):'<p class="mut">Aún no hay sesiones. La primera aparecerá aquí.</p>'}</div></section>
+<section class="blk wrap">${stampBook()}</section>
 ${backupPanel()}
-<section class="blk wrap" id="historyList"><h2>Historial</h2><div class="hist">${hist.length?hist.map(r=>`<div><span>${esc(r.date)} · ${r.kind==='med'?'Meditación':'Día '+esc(r.day)}</span><span class="mut">${Number(r.mins)||0} min${r.pain&&r.pain!=='no'?' · muñecas: '+esc(r.pain):''}</span></div>`).join(''):'<p class="mut">Aún no hay sesiones. La primera aparecerá aquí.</p>'}</div></section>`;
+</div>`;
 }
 function drawChart(){
   const svg=$('#ch');if(!svg)return;const W=svg.clientWidth||600,H=240,m={l:36,r:12,t:22,b:28};
@@ -3652,9 +3718,12 @@ function setupShortcuts(v){
 }
 function jumpToPanel(panel){
   if(!panel)return;
+  const pane=panel.closest('.progress-pane');
+  if(pane&&compactProgress.matches)activateProgress(pane.id.slice(5));
   if(!panel.hasAttribute('tabindex'))panel.tabIndex=-1;
   panel.focus({preventScroll:true});
-  const offset=$('header.top').getBoundingClientRect().height+10;
+  const bar=pane?$('.progress-tabs'):null;
+  const offset=$('header.top').getBoundingClientRect().height+(bar?bar.offsetHeight:0)+10;
   scrollTo(0,panel.id==='main'?0:window.scrollY+panel.getBoundingClientRect().top-offset);
 }
 $('#sectionJump').addEventListener('change',event=>{
@@ -3669,6 +3738,7 @@ function render(){
   paintOutfit(document.body,equipped());
   document.body.style.setProperty('--belt',dojoRank().rank.color);
   const v=view();$('#main').innerHTML=VIEWS[v]();
+  if(v==='progreso')syncProgress();
   setupShortcuts(v);
   // El botón queda junto a la práctica elegida, antes de las opciones en móvil.
   const play=$('.tea [data-a=medGo]');
@@ -3727,7 +3797,20 @@ document.addEventListener('change',e=>{
   e.target.value='';
 });
 document.addEventListener('click',e=>{
+  if(e.target.closest('.welcome a[href="#progreso"]')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
+    addEventListener('hashchange',()=>jumpToPanel($('.ranks')),{once:true});
+  }
   const b=e.target.closest('button,[data-go]');if(!b)return;const a=b.dataset.a,run=R();
+  if(b.dataset.progress){
+    const tabs=b.closest('.progress-tabs');
+    const pinned=tabs.getBoundingClientRect().top<=$('header.top').offsetHeight+1;
+    activateProgress(b.dataset.progress);
+    if(pinned){
+      const pane=document.getElementById(b.getAttribute('aria-controls'));
+      scrollTo(0,window.scrollY+pane.getBoundingClientRect().top-tabs.offsetHeight-$('header.top').offsetHeight);
+    }
+    return;
+  }
   if(b.dataset.report){
     b.closest('.ren-report').outerHTML=renReport(b.dataset.report);
     $('.ren-report [aria-pressed=true]').focus({preventScroll:true});
@@ -3809,7 +3892,7 @@ document.addEventListener('click',e=>{
     case 'openMap':{
       addEventListener('hashchange',()=>{
         const section=$(a==='evolution'?'.evolution':'.adventure');
-        if(section){section.querySelector('h2').focus({preventScroll:true});section.scrollIntoView({block:'center'})}
+        if(section)jumpToPanel(section.querySelector('h2'));
       },{once:true});
       location.hash='progreso';
       break;

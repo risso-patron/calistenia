@@ -81,9 +81,23 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     assert visible.count()==1 and chosen in visible.inner_text()
                     jump('#group-mob')
                 if view=='progreso':
+                    records=page.evaluate("localStorage.getItem('f15-recs')")
+                    assert page.is_visible('.journey')
+                    for key in ('aventura','logros','historial','resumen'):
+                        page.click('#tab-'+key)
+                        assert page.is_visible('#pane-'+key)
+                        assert page.locator('.progress-pane:visible').count()==1
+                        assert page.locator('#tab-'+key).get_attribute('aria-selected')=='true'
+                        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
                     jump('#historyList')
+                    assert page.is_visible('#pane-historial')
                     jump('.backup')
+                    jump('.achievements')
                     jump('.adventure')
+                    assert page.locator('.adventure').bounding_box()['y']>=page.locator('.progress-tabs').evaluate('el=>el.getBoundingClientRect().bottom')
+                    page.reload()
+                    page.wait_for_selector('#pane-aventura')
+                    assert page.evaluate("localStorage.getItem('f15-recs')")==records
                 if view=='meditar':
                     assert not page.is_visible('#sectionJump')
                     above_nav('[data-a=medGo]')

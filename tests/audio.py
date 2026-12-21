@@ -231,6 +231,11 @@ with sync_playwright() as pw:
             p.click('#group-core summary')
             assert p.locator('#group-core details').evaluate('d => d.open')
         else:
+            assert p.locator('.progress-pane:visible').count()==1
+            p.locator('#tab-resumen').press('ArrowLeft')
+            assert p.is_visible('.backup')
+            p.locator('#tab-historial').press('Home')
+            assert p.is_visible('.journey')
             assert p.locator('.journey .n').all_text_contents()[-1]=='15'
             report=p.locator('.ren-report')
             assert '15 min' in report.inner_text()
@@ -302,6 +307,7 @@ with sync_playwright() as pw:
     p.click('.badge-detail form button')
     p.wait_for_selector('.badge-detail',state='detached')
     assert ev('JSON.stringify(records())')==album_before
+    p.click('#tab-historial')
     before_stamps=ev('JSON.stringify(records())')
     today=p.locator('.cal [aria-current=date]')
     assert today.locator('.seal').count()==2
@@ -316,6 +322,7 @@ with sync_playwright() as pw:
     click('newerStamps')
     assert today.locator('.seal').count()==2
     assert ev('JSON.stringify(records())')==before_stamps
+    p.click('#tab-aventura')
     assert 'Aki' in p.locator('#evolution-title').inner_text()
     current=p.locator('.comparison figure').first
     preview=p.locator('.comparison figure').last
@@ -330,6 +337,7 @@ with sync_playwright() as pw:
     assert current.evaluate(transforms)==preview.evaluate(transforms)
     assert current.locator('.head').inner_html()==preview.locator('.head').inner_html()
     assert ev('JSON.stringify(records())')==history
+    p.click('#tab-logros')
     p.click('.ranks summary')
     assert p.locator('.ranks li').count()==7
     assert p.locator('.ranks .earned').count()==1
@@ -346,6 +354,8 @@ with sync_playwright() as pw:
     }''')
     p.reload()
     check_mood('.rank-summary','care',1,1)
+    assert p.locator('.progress-pane:visible').count()==4
+    p.set_viewport_size({'width':375,'height':800})
     p.click('nav a[href="#hoy"]')
     check_mood('.welcome','care',1,1)
     p.evaluate('''() => {
@@ -372,6 +382,7 @@ with sync_playwright() as pw:
     p.wait_for_function("document.activeElement.id==='evolution-title'")
     assert 'Kai' in p.locator('#evolution-title').inner_text()
     journal_before=ev('JSON.stringify(records())')
+    p.click('#tab-historial')
     p.select_option('#journalJump',value='2020-01-01')
     assert p.locator('.cal [aria-pressed=true]').get_attribute('data-stamp')=='2020-01-01'
     assert 'Ascenso a Discípulo' in p.locator('.stamp-info').inner_text()
@@ -379,6 +390,7 @@ with sync_playwright() as pw:
     assert p.locator('.stamp-info article').count()==5
     assert p.locator('.stamp-book').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     assert ev('JSON.stringify(records())')==journal_before
+    p.click('#tab-aventura')
     assert current.locator('.fig').get_attribute('data-stage')=='1'
     p.select_option('#compareRank',index=6)
     p.click('nav a[href="#ejercicios"]')
@@ -391,6 +403,7 @@ with sync_playwright() as pw:
     assert p.locator('.ranks li.earned').count()==2
     assert p.locator('.route button.open').count()==2
     assert p.locator('.route button').count()==7
+    p.click('#tab-aventura')
     for stop in ['patio','cascada','sendero','pagoda','sakura','monasterio','fuji']:
         p.click('[data-stop='+stop+']')
         p.locator('.atlas img').evaluate('img=>img.decode()')
