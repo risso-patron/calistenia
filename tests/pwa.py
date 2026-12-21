@@ -41,6 +41,25 @@ def check_pwa(browser):
                 }
                 return m.scope==='./' && m.display==='standalone';
             }""")
+            # El horario y su exportación también funcionan sin red.
+            click('schedule')
+            for box in p.locator('.schedule [name=day]').all():
+                box.uncheck()
+            p.click('.schedule .prim')
+            assert 'Elige' in p.inner_text('.schedule [role=status]')
+            for box in p.locator('.schedule [name=day]').all():
+                box.check()
+            p.fill('.schedule [name=time]', '00:00')
+            with p.expect_download() as exported:
+                p.click('.schedule [value=calendar]')
+            assert b'BEGIN:VALARM' in exported.value.path().read_bytes()
+            p.reload()
+            click('dismissReminder')
+            p.reload()
+            assert not p.is_visible('[data-a=dismissReminder]')
+            click('schedule')
+            p.click('.schedule [name=disable]')
+            assert not p.evaluate("localStorage.getItem('mi-dojo-ren-v1')")
             p.click('[data-day=D]')
             click('start')
             click('pause')
