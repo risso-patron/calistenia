@@ -271,9 +271,14 @@ test('only newly earned missions and achievements are announced',()=>{
   const c=context();
   const save=r=>c.run('recordPractice('+JSON.stringify(r)+')');
   assert.equal(save(med('m1',1,1)).length,0);
-  assert.equal(save(med('m2',2,2)).length,2);
+  assert.deepEqual(Array.from(save(med('m2',2,2))),[
+    'Misión cumplida · Meditación','Logro desbloqueado · Primer silencio','Reto semanal cumplido · Calma'
+  ]);
   assert.equal(save(med('m3',3,5)).length,0);
-  assert.equal(save({...train(),day:'D'}).length,3);
+  assert.deepEqual(Array.from(save({...train(),day:'D'})),[
+    'Misión cumplida · Entrenamiento','Logro desbloqueado · Cruzar el torii',
+    'Logro desbloqueado · En armonía','Reto semanal cumplido · Movimiento'
+  ]);
   assert.equal(save(train('s4',4)).length,0);
   assert.equal(c.records().length,5);
 });
@@ -491,4 +496,31 @@ test('el álbum fecha cada insignia al cumplir su objetivo sin ordenar ni modifi
  assert.deepEqual(Array.from(dates),[1,4,4,4,7,7].map(n=>'2026-12-0'+n));
  assert.equal(c.run('exportData()'),before);
  assert.equal(c.run("dojoMilestones([], '2026-12-20',true).goals.every(g=>!g.earnedOn)"),true);
+});
+
+test('retos de lunes a domingo entre años, con reinicio sin perder logros',()=>{
+  const c=context();
+  c.imp([{...train(),date:'2027-01-03'},{...med(),date:'2027-01-03'}]);
+  const before=c.run('exportData()');
+  const sunday=c.run("weeklyChallenges(ST.recs,'2027-01-03')");
+  assert.equal(sunday.monday,'2026-12-28');
+  assert.equal(sunday.sunday,'2027-01-03');
+  assert.ok(sunday.goals.every(g=>g.done&&g.current[6]));
+  const monday=c.run("weeklyChallenges(ST.recs,'2027-01-04')");
+  assert.ok(monday.goals.every(g=>g.target===2&&!g.done&&g.value===0));
+  assert.equal(c.run('exportData()'),before);
+});
+
+test('metas independientes, máximo tres y un solo sello por actividad y fecha',()=>{
+  const c=context();
+  c.imp([1,2,3,4,5,5,8,10,11].map((n,i)=>({...train('s'+i),date:'2026-12-'+String(n).padStart(2,'0')})));
+  c.imp([med('m1',1,1),med('m2',2,2),med('m3',3,10)].map(r=>({...r,date:'2026-12-09'})));
+  const [move,calm]=c.run("weeklyChallenges(ST.recs,'2026-12-10').goals");
+  assert.equal(move.prior,5);
+  assert.equal(move.target,3);
+  assert.equal(move.value,2);
+  assert.equal(calm.target,1);
+  assert.equal(calm.value,1);
+  assert.equal(c.run("weeklyChallenges(ST.recs,'2026-12-11').goals[0].target"),3);
+  assert.ok(c.run("weeklyChallenges(ST.recs,'2026-12-28').goals.every(g=>g.target===1)"));
 });

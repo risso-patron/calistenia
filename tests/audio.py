@@ -215,6 +215,12 @@ with sync_playwright() as pw:
           return img.offsetLeft===-pos[0]*el.clientWidth && img.offsetTop===-pos[1]*el.clientHeight;
         }""",[column,row])
     assert p.locator('.missions .won').count()==1
+    assert p.locator('.weekly .complete').count()==1
+    assert p.locator('.weekly .marked').count()==1
+    p.click('.weekly summary')
+    assert 'máximo de tres' in p.inner_text('.weekly details')
+    assert ev("document.querySelector('.weekly').scrollWidth<=document.querySelector('.weekly').clientWidth")
+    p.click('.weekly summary')
     click('chooseTraining')
     assert ev("document.activeElement.matches('.chips [aria-pressed=true]')")
     check_mood('.welcome','welcome',0,0)
@@ -233,6 +239,8 @@ with sync_playwright() as pw:
     assert 'Primer entrenamiento' in p.locator('#run .ren').inner_text()
     click('close')
     assert p.locator('.missions .won').count()==2
+    assert p.locator('.weekly .complete').count()==2
+    assert p.locator('.weekly [aria-current=date].marked').count()==2
     assert 'Ya entrenaste' in p.locator('.welcome').inner_text()
     p.click('.welcome a')
     assert p.locator('.achievements li').count()==6
