@@ -1,5 +1,4 @@
 """Exercise Mi Dojo in mobile WebKit, including the root URL without a hash."""
-from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from playwright.sync_api import sync_playwright

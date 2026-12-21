@@ -52,7 +52,7 @@ jobs:
           "$RUNNER_TEMP/audio/bin/pip" install playwright==1.51.0
           "$RUNNER_TEMP/audio/bin/python" tests/audio.py
   mobile-webkit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
