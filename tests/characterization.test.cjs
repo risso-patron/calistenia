@@ -672,3 +672,44 @@ test('reverencia con apoyo fijo, puño al pecho por logro y en alto por ascenso'
     if(kind==='rank')assert.ok(end.w[1]<end.h[1]);
   }
 });
+
+function journalContext(){
+  const c=context();
+  c.run(html.slice(html.indexOf('function journalIndex('),html.indexOf('function stampDetails(')));
+  return c;
+}
+test('el diario reconstruye logros, minutos y ascensos sin alterar el orden de importación',()=>{
+  const c=journalContext();
+  const list=[med(),train('s8',8),adj(),...Array.from({length:4},(_,i)=>({
+    ...train('s'+(i+1),i+1),date:'2026-12-02'
+  })),{...train('s9',9),date:'2027-01-01'}];
+  c.imp(list);
+  const before=c.records(),writes=c.state.writes;
+  const days=c.run("journalIndex(ST.recs,'2026-12-19')");
+  assert.equal(days.size,2);
+  const first=days.get('2026-12-02'),last=days.get(date);
+  assert.equal(first.count,4);
+  assert.equal(first.minutes,60);
+  assert.deepEqual(Array.from(first.highlights,h=>h.title),['Cruzar el torii']);
+  assert.equal(last.count,5);
+  assert.equal(last.minutes,18);
+  assert.deepEqual(Array.from(last.highlights,h=>h.title),['Ascenso a Discípulo','Primer silencio','En armonía']);
+  assert.deepEqual(c.records(),before);
+  assert.equal(c.state.writes,writes);
+});
+test('el salto del diario respeta los bloques de 28 días y el año bisiesto',()=>{
+  const {run}=journalContext();
+  assert.equal(run("journalOffset('2024-03-28','2024-03-01')"),0);
+  assert.equal(run("journalOffset('2024-03-28','2024-02-29')"),28);
+  assert.equal(run("journalOffset('2024-01-01','2023-11-06')"),56);
+  assert.equal(run("journalOptions(journalIndex([], '2024-01-01'))"),'');
+});
+test('el diario distingue repeticiones, segundos por lado y molestias',()=>{
+  const {run}=journalContext();
+  run("TR.push.lv=[{n:'Flexión'},{n:'Plancha lateral',u:'s',s:1}];const DAYS={A:{n:'Entreno'}};function inkSeal(){return ''}");
+  const r={...train(),pain:'leve',ex:[...train().ex,{tr:'push',lv:2,sets:[15,18]}]};
+  const detail=run('journalSession('+JSON.stringify(r)+')');
+  assert.match(detail,/3 · 3 · 3 rep\./);
+  assert.match(detail,/15 · 18 s por lado/);
+  assert.match(detail,/Molestia leve/);
+});

@@ -274,6 +274,8 @@ with sync_playwright() as pw:
     assert today.locator('.seal').count()==2
     today.click()
     assert 'Día D' in p.locator('.stamp-info').inner_text()
+    assert 'En armonía' in p.locator('.stamp-info').inner_text()
+    assert p.locator('.journal-rank svg').get_attribute('data-stage')=='0'
     assert p.locator('.stamp-info div').count()==2
     assert ev("document.querySelector('.cal').scrollWidth<=document.querySelector('.cal').clientWidth")
     click('olderStamps')
@@ -336,6 +338,14 @@ with sync_playwright() as pw:
     click('evolution')
     p.wait_for_function("document.activeElement.id==='evolution-title'")
     assert 'Kai' in p.locator('#evolution-title').inner_text()
+    journal_before=ev('JSON.stringify(records())')
+    p.select_option('#journalJump',value='2020-01-01')
+    assert p.locator('.cal [aria-pressed=true]').get_attribute('data-stamp')=='2020-01-01'
+    assert 'Ascenso a Discípulo' in p.locator('.stamp-info').inner_text()
+    assert p.locator('.journal-rank svg').get_attribute('data-stage')=='1'
+    assert p.locator('.stamp-info article').count()==5
+    assert p.locator('.stamp-book').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    assert ev('JSON.stringify(records())')==journal_before
     assert current.locator('.fig').get_attribute('data-stage')=='1'
     p.select_option('#compareRank',index=6)
     p.click('nav a[href="#ejercicios"]')
