@@ -60,9 +60,26 @@ def check_pwa(browser):
             click('schedule')
             p.click('.schedule [name=disable]')
             assert not p.evaluate("localStorage.getItem('mi-dojo-ren-v1')")
+            # Selección y descarga previa de los cuatro paisajes, sin conexión.
+            click('openMap')
+            p.wait_for_selector('.season-list')
+            assert p.locator('.season-list button').count()==4
+            assert p.evaluate("document.querySelector('.season-list').scrollWidth<=document.querySelector('.season-list').clientWidth")
+            for place in ('lluvia','nevada','ocaso','luna'):
+                p.click(f'[data-place={place}]')
+                p.locator('.atlas img').evaluate('img=>img.decode()')
+                assert p.locator('.atlas img').get_attribute('src')==f'assets/{place}.webp'
+            p.reload()
+            assert p.is_visible('[data-place=luna][aria-pressed=true]')
+            p.click('nav a[href="#hoy"]')
             p.click('[data-day=D]')
             click('start')
+            assert p.is_visible('#run .ambient.fireflies')
+            click('ambient')
+            assert not p.locator('#run .ambient').count()
+            click('ambient')
             click('pause')
+            assert p.locator('#run .ambient').evaluate('el=>el.getAnimations({subtree:true}).every(a=>a.playState==="paused")')
             clock = p.inner_text('#clk')
             p.reload()
             click('restore')

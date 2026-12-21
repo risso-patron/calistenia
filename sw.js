@@ -1,6 +1,6 @@
 const base=self.registration.scope;
 const prefix='dojo-shell:'+base;
-const shell=prefix+'v1';
+const shell=prefix+'v2';
 const audioCache='dojo-audio:'+base;
 const home=new URL('index.html',base).href;
 const assets=[
@@ -14,6 +14,10 @@ const assets=[
   'assets/icon-192.png',
   'assets/icon-512.png',
   'assets/kai.webp',
+  'assets/lluvia.webp',
+  'assets/luna.webp',
+  'assets/nevada.webp',
+  'assets/ocaso.webp',
   'assets/monasterio.webp',
   'assets/pagoda.webp',
   'assets/patio.webp',
