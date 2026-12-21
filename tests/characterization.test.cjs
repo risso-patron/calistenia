@@ -322,7 +322,7 @@ test('new scenery is announced once per rank, only for training',()=>{
 test('every destination has a bounded, decorative scene independent of exercise figures',()=>{
   const ctx=vm.createContext({});
   vm.runInContext(html.slice(html.indexOf('const ambientKey='),html.indexOf('function viewLabel(')),ctx);
-  for(const id of context().run('PLACES.map(p=>p.id)')){
+  for(const id of context().run('[...PLACES,...SEASONS].map(p=>p.id)')){
     const markup=ctx.atmosphere(id);
     assert.match(markup,/aria-hidden="true"/);
     assert.doesNotMatch(markup,/undefined|NaN|class="fig|<button/);
@@ -558,4 +558,15 @@ test('cada recompensa exige su umbral y solo se anuncia una vez',()=>{
     const again=c.run('recordPractice('+JSON.stringify({...r,id:'s'+(100+i)})+')');
     assert.ok(!again.some(t=>/XP|Vestuario desbloqueado|Nivel de experiencia/.test(t)));
   }
+});
+
+test('los cuatro paisajes libres se pueden usar desde el primer día y se incluyen sin conexión',()=>{
+  const {run}=context();
+  const sw=fs.readFileSync(require('node:path').join(__dirname,'../sw.js'),'utf8');
+  for(const id of ['lluvia','nevada','ocaso','luna']){
+    assert.equal(run(`activePlace(0,'${id}').id`),id);
+    assert.ok(sw.includes(`'assets/${id}.webp'`));
+    assert.ok(fs.existsSync(require('node:path').join(__dirname,'../assets',id+'.webp')));
+  }
+  assert.equal(run("activePlace(0,'fuji').id"),'patio');
 });
