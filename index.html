@@ -67,6 +67,12 @@ body:has(.hero,.landscape){color-scheme:dark;--bg:#0b1021;--ink:#fff8eb;--card:#
 .training{padding:36px 0;z-index:1}
 .hero .k{font-weight:800;margin:0 0 12px;letter-spacing:.13em;text-transform:uppercase;color:#ff8960;font-size:14px}
 .hero h1{font-size:clamp(32px,4vw,54px);text-wrap:balance;letter-spacing:-.035em}
+.adapt{display:grid;grid-template-columns:1fr 1fr;gap:10px;border:1px solid #484760;background:linear-gradient(115deg,#1a2239,#2b2135);padding:12px;border-radius:16px;margin-top:14px}
+.adapt label{font-size:14px;min-width:0}
+.adapt select{display:block;width:100%;min-width:0;font:inherit;font-size:16px;color:#fff8eb;background:#101629;border:1px solid #65657a;border-radius:10px;min-height:44px;margin-top:6px;padding:4px}
+.adapt select:focus-visible{outline:3px solid var(--acc)}
+.adapt strong{grid-column:1/-1;color:#ffcb94;font-size:14px}
+@media(max-width:399px),(min-width:761px) and (max-width:1030px){.adapt{grid-template-columns:1fr}}
 .hero .meta{margin:14px 0 24px;font-size:17px;color:#dadbed}
 .big{background:var(--hot);color:#190b08;border:0;font-size:18px;padding:0 28px;min-height:56px;font-weight:800}
 .big::before{content:"";display:inline-block;border:7px solid transparent;border-left:11px solid currentColor;margin-right:6px}
@@ -1977,23 +1983,47 @@ document.addEventListener('visibilitychange',()=>{
 
 /* ---------- Construcción del entreno ---------- */
 function timed(list,ph){const out=[];list.forEach(([m,s])=>{if(MOB[m].s){out.push({k:'t',m,secs:s,side:'Lado izquierdo',ph});out.push({k:'t',m,secs:s,side:'Lado derecho',ph})}else out.push({k:'t',m,secs:s,ph})});return out}
-function buildSteps(day,lv){
-  const D=DAYS[day];let st;
-  if(D.mob)st=timed(D.mob,'Movilidad');
+// Preferencias de esta visita. El borrador conserva la elección de la sesión iniciada.
+let preparation={minutes:0,feeling:'normal'};
+function validPreparation(p){
+  return isObject(p)&&[0,5,10,15].includes(p.minutes)&&['normal','low','wrists'].includes(p.feeling);
+}
+function sessionPlan(day,{minutes=0,feeling='normal'}={}){
+  const low=feeling==='low';
+  if(feeling==='wrists')day='D';
+  if(day==='D'){
+    if(!minutes&&feeling==='normal')return {day,mob:DAYS.D.mob};
+    // Cada bloque dura cinco minutos, contando los dos lados.
+    const block=[['march',40],['arms',30],['lunge',30],['book',30],['bridgeS',40],['fold',30],['breathe',40]];
+    const blocks=low?1:(minutes||5)/5;
+    return {day,mob:block,blocks};
+  }
+  const rounds=Math.max(1,(minutes||15)/5-(low?1:0));
+  const warm=minutes===5?[['march',20],['arms',15],['disloc',15],['sqact',15]]:
+    minutes===10?[['march',30],['arms',25],['disloc',25],['sqact',30]]:WARM;
+  const cool=minutes===5?[['lunge',15],['fold',10],['breathe',20]]:
+    minutes===10?[['lunge',25],['fold',20],['breathe',40]]:COOL;
+  return {day,rounds,warm,cool,rest:low?30:20};
+}
+function buildSteps(day,lv,options){
+  const plan=sessionPlan(day,options),D=DAYS[plan.day];
+  let st;
+  if(plan.mob)st=Array.from({length:plan.blocks||1},(_,i)=>
+    timed(plan.mob,plan.blocks>1?`Movilidad · ${i+1} de ${plan.blocks}`:'Movilidad')).flat();
   else{
-    st=timed(WARM,'Calentamiento');st.push({k:'rest',secs:15,lab:'Prepárate'});
-    for(let r=1;r<=3;r++)D.tr.forEach((tr,j)=>{
+    st=timed(plan.warm,'Calentamiento');st.push({k:'rest',secs:15,lab:'Prepárate'});
+    for(let r=1;r<=plan.rounds;r++)D.tr.forEach((tr,j)=>{
       const L=TR[tr].lv[lv[tr]-1];
       if(L.u==='s'&&L.s){st.push({k:'set',tr,lv:lv[tr],r,side:'Lado izquierdo'});st.push({k:'rest',secs:8,lab:'Cambia de lado'});st.push({k:'set',tr,lv:lv[tr],r,side:'Lado derecho'})}
       else st.push({k:'set',tr,lv:lv[tr],r});
       const endR=j===D.tr.length-1;
-      if(!(r===3&&endR))st.push({k:'rest',secs:endR?45:20,lab:endR?'Descanso entre rondas':'Descanso'});
+      if(!(r===plan.rounds&&endR))st.push({k:'rest',secs:endR?45:plan.rest,lab:endR?'Descanso entre rondas':'Descanso'});
     });
-    st.push(...timed(COOL,'Vuelta a la calma'));
+    st.push(...timed(plan.cool,'Vuelta a la calma'));
   }
   st.push({k:'end'});return st;
 }
-const estMin=st=>Math.round(st.reduce((a,s)=>a+(s.secs||(s.k==='set'?40:0)),0)/60);
+const estMin=st=>Math.round(st.reduce((a,s)=>a+(s.secs||(s.k==='set'?(Lof(s).u==='s'?Lof(s).t[1]:40):0)),0)/60);
 const Lof=s=>TR[s.tr].lv[s.lv-1];
 const nameOf=s=>s.k==='t'?MOB[s.m].n:s.k==='set'?Lof(s).n:'';
 const demoOf=s=>s.k==='t'?MOB[s.m].d:Lof(s).d;
@@ -2065,7 +2095,7 @@ function checkpoint(){
   const elapsed=Math.max(0,(run.paused?run.pauseStart:now)-run.t0-(run.pausedMs||0));
   const reps=$('#reps')?.value??'';
   try{
-    localStorage.setItem(draftKey,JSON.stringify({day,lv,i,stage,log,pain,elapsed,reps,rem:remainingMs(run,now)}));
+    localStorage.setItem(draftKey,JSON.stringify({day,lv,options:run.options,i,stage,log,pain,elapsed,reps,rem:remainingMs(run,now)}));
   }catch{
     if(!run.warned)toast('No se pudo guardar la sesión para retomarla.');
     run.warned=true;
@@ -2078,12 +2108,14 @@ function readDraft(){
       !Object.keys(DEF).every(k=>own(d.lv,k))||!Number.isInteger(d.i)||
       ![d.elapsed,d.rem].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=86400000)||
       !['','no','leve','dolor'].includes(d.pain)||typeof d.reps!=='string'||!isObject(d.log))return;
-    const steps=buildSteps(d.day,d.lv),s=steps[d.i];
+    if(d.options!==undefined&&(!validPreparation(d.options)||sessionPlan(d.day,d.options).day!==d.day))return;
+    const plan=sessionPlan(d.day,d.options);
+    const steps=buildSteps(d.day,d.lv,d.options),s=steps[d.i];
     if(!s)return;
     const stages=s.k!=='set'?['']:Lof(s).u==='s'?['ready','hold']:['do','log'];
     if(!stages.includes(d.stage))return;
     for(const [tr,sets] of Object.entries(d.log)){
-      if(!DAYS[d.day].tr?.includes(tr)||!Array.isArray(sets)||sets.length>3||
+      if(!DAYS[d.day].tr?.includes(tr)||!Array.isArray(sets)||sets.length>plan.rounds||
         !sets.every(n=>Number.isInteger(n)&&n>=0&&n<=200))return;
     }
     return {...d,steps};
@@ -2097,7 +2129,7 @@ function restoreRun(){
   if(!d){render();return}
   const {day,lv,i,stage,log,pain,steps,rem}=d;
   const now=Date.now(),paused=['t','rest'].includes(steps[i].k)||stage==='hold';
-  ST.run={day,lv,i,stage,log,pain,steps,rem,paused,t0:now-d.elapsed,pauseStart:paused?now:null,endAt:0,done:null};
+  ST.run={day,lv,options:d.options,i,stage,log,pain,steps,rem,paused,t0:now-d.elapsed,pauseStart:paused?now:null,endAt:0,done:null};
   stageView='both';lastBeep=-1;
   $('#run').classList.add('on');document.body.style.overflow='hidden';
   renderRun();
@@ -2111,8 +2143,8 @@ document.addEventListener('input',e=>{if(e.target.id==='reps')checkpoint()});
 setInterval(()=>{if(ST.run&&!ST.run.paused)checkpoint()},5000);
 function startRun(){
   if(readDraft()&&!confirm('¿Descartar la sesión pendiente y empezar otra?'))return;
-  const day=nextDay(),lv=levels();
-  ST.run={day,lv,steps:buildSteps(day,lv),i:-1,log:{},t0:Date.now(),paused:false,rem:0,endAt:0,stage:'',pain:'',done:null};
+  const options={...preparation},day=sessionPlan(nextDay(),options).day,lv=levels();
+  ST.run={day,lv,options,steps:buildSteps(day,lv,options),i:-1,log:{},t0:Date.now(),paused:false,rem:0,endAt:0,stage:'',pain:'',done:null};
   beep(660,.2,.18);keepAwake(true);
   $('#run').classList.add('on');document.body.style.overflow='hidden';
   go(0);
@@ -2218,7 +2250,7 @@ function renderRun(){
   el.style.setProperty('--scenery',`url("assets/${place.id}.webp")`);
   el.dataset.scenery=place.id;
   const s=step(),n=run.steps.length;
-  const ph=s.k==='t'?s.ph:s.k==='set'?`Ronda ${s.r} de 3 · Día ${run.day}`:s.k==='rest'?s.lab:'Sesión terminada';
+  const ph=s.k==='t'?s.ph:s.k==='set'?`Ronda ${s.r} de ${sessionPlan(run.day,run.options).rounds} · Día ${run.day}`:s.k==='rest'?s.lab:'Sesión terminada';
   let body='',act='';
   if(s.k==='t'){
     const it=MOB[s.m],nx=peek();
@@ -2420,7 +2452,7 @@ function finishRun(){
   const rewards=recordPractice({id:'s'+Date.now(),kind:'train',ts:Date.now(),date:todayS(),day:run.day,mins,ex,pain:run.pain,levels:lv},()=>{badge=true});
   const count=trains().length,award=earnedPromotion(old.length,count,run.pain,storageIssue);
   const salute=award?'rank':badge&&run.pain==='no'&&!storageIssue?'badge':'bow';
-  clearDraft();ST.over=null;run.done={mins,msgs,rewards,count,salute};renderRun();
+  clearDraft();preparation={minutes:0,feeling:'normal'};ST.over=null;run.done={mins,msgs,rewards,count,salute};renderRun();
   showPromotion(award);
 }
 
@@ -2744,25 +2776,46 @@ async function downloadTracks(){
   }catch{toast('Revisa tu conexión y el espacio disponible e inténtalo de nuevo.')}
   finally{downloading=false;refreshOffline()}
 }
+function preparationPanel(){
+  const options=(pairs,current)=>pairs.map(([value,text])=>`<option value="${value}" ${current===value?'selected':''}>${text}</option>`).join('');
+  return `<div class="adapt">
+    <strong>Sensei Ren · Prepara tu sesión</strong>
+    <label>¿Cómo te sientes?<select id="feeling">
+      ${options([['normal','Bien'],['low','Poca energía'],['wrists','Muñecas sensibles']],preparation.feeling)}</select></label>
+    <label>¿Cuánto tiempo tienes?<select id="minutes">
+      ${options([[0,'Rutina habitual'],[5,'5 min'],[10,'10 min'],[15,'15 min']],preparation.minutes)}</select></label>
+  </div>`;
+}
+function sessionSummary(plan,steps){
+  const {rounds,blocks}=plan;
+  const length=estMin(steps);
+  const structure=plan.mob?(blocks?`${blocks} ${blocks===1?'bloque':'bloques'} de movilidad y respiración`:'9 movimientos guiados para recuperar'):
+    `Calentamiento, 3 ejercicios × ${rounds} ${rounds===1?'ronda':'rondas'} y vuelta a la calma`;
+  const note=preparation.feeling==='wrists'?'Movilidad sin banda ni apoyo de manos. Se registra como día D y cuenta en la rotación. Si duele, detente.':
+    preparation.feeling==='low'?(plan.mob?'Un solo bloque suave.':'Descansos de 30 s entre ejercicios.'):
+    preparation.minutes&&!plan.mob?'La duración depende de tu ritmo.':'';
+  return `≈ ${length} min · ${structure}${note?`<br><small>${note}</small>`:''}`;
+}
 function vHoy(){
   const pending=readDraft();
-  const day=nextDay(),lv=levels(),D=DAYS[day],st=buildSteps(day,lv);
-  const items=D.tr?D.tr.map(tr=>{const L=TR[tr].lv[lv[tr]-1];return `<div class="ex">${demo(L.d,tr+':'+lv[tr])}<div><b>${L.n}</b><span>3 series · ${tgt(L)}</span><br><span class="lvb">${TR[tr].n} · nivel ${lv[tr]}</span></div></div>`}).join('')
-   :D.mob.map(([m,s])=>`<div class="ex">${demo(MOB[m].d,'m:'+m)}<div><b>${MOB[m].n}</b><span>${s} s${MOB[m].s?' por lado':''}</span></div></div>`).join('');
+  const plan=sessionPlan(nextDay(),preparation),day=plan.day,lv=levels(),D=DAYS[day],st=buildSteps(day,lv,preparation);
+  const items=D.tr?D.tr.map(tr=>{const L=TR[tr].lv[lv[tr]-1];return `<div class="ex">${demo(L.d,tr+':'+lv[tr])}<div><b>${L.n}</b><span>${plan.rounds} ${plan.rounds===1?'serie':'series'} · ${tgt(L)}</span><br><span class="lvb">${TR[tr].n} · nivel ${lv[tr]}</span></div></div>`}).join('')
+   :plan.mob.map(([m,s])=>`<div class="ex">${demo(MOB[m].d,'m:'+m)}<div><b>${MOB[m].n}</b><span>${s} s${MOB[m].s?' por lado':''}</span></div></div>`).join('');
   const ds=daySet(),wk=lastDays(7),week7=wk.filter(d=>ds[d]&&ds[d].train).length;
   const mins=ST.recs.filter(r=>r.kind==='train'||r.kind==='med').reduce((a,r)=>a+(Number(r.mins)||0),0);
   return `<section class="hero"><div class="wrap hg"><div class="training">
 <p class="k">Hoy toca · Día ${day}</p><h1>${D.n}</h1>
-<p class="meta">≈ ${estMin(st)} min · ${D.tr?'calentamiento, 3 ejercicios × 3 rondas y vuelta a la calma':'9 movimientos guiados para recuperar'}</p>
-${pending?`<p>Sesión pendiente · Día ${pending.day} · Paso ${pending.i+1} de ${pending.steps.length}</p>
+${preparationPanel()}
+<p class="meta" role="status">${sessionSummary(plan,st)}</p>
+${pending?`<p>Sesión pendiente · Día ${pending.day} · ≈ ${estMin(pending.steps)} min en total · Paso ${pending.i+1} de ${pending.steps.length}</p>
 <button class="big" data-a="restore">Retomar sesión</button> ` : ''}
 <button class="${pending?'':'big'}" data-a="start">${pending?'Empezar otra sesión':'Empezar entreno'}</button>
-<div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
+<div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" ${preparation.feeling==='wrists'&&k!=='D'?'disabled':''} aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
 </div><img class="dawn" src="assets/${pupil}.webp" width="1248" height="832" fetchpriority="high" alt="${pupil==='aki'?'Aki':'Kai'} se prepara para entrenar al amanecer."></div></section>
 <div class="wrap welcome">${renWelcome(day)}${reminderPanel()}</div>
 ${dailyMissions()}
 ${weeklyPanel()}
-<section class="blk wrap"><h2>La sesión de hoy</h2><p>${beltLabel(dojoRank().rank)}</p>
+<section class="blk wrap"><h2>La sesión de hoy</h2>${plan.blocks>1?`<p>Repite estos movimientos en orden durante ${plan.blocks} bloques.</p>`:''}<p>${beltLabel(dojoRank().rank)}</p>
 <button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button>
 ${soundControl(activePlace().id)}<div class="grid3">${items}</div></section>
 <section class="blk wrap"><div class="stats">
@@ -3158,7 +3211,7 @@ ${achievementPanel()}
 <section class="blk wrap">${stampBook()}</section>
 <section class="blk wrap two">
 <div><h2>Niveles</h2>${ORDER.map(k=>`<div class="lvrow"><span>${TR[k].n}</span><div class="tr"><i style="width:${lv[k]/TR[k].lv.length*100}%"></i></div><span class="small">${lv[k]}/${TR[k].lv.length}</span></div>`).join('')}</div></section>
-<section class="blk wrap"><h2>Volumen por sesión</h2><div class="tchips">${ORDER.map(k=>`<button data-tr="${k}" aria-pressed="${k===ST.track}">${TR[k].n}</button>`).join('')}</div><svg id="ch" role="img" aria-label="Gráfica de volumen"></svg><p class="small mut">Suma de repeticiones (o segundos) de las 3 series. La etiqueta N indica el nivel usado.</p></section>
+<section class="blk wrap"><h2>Volumen por sesión</h2><div class="tchips">${ORDER.map(k=>`<button data-tr="${k}" aria-pressed="${k===ST.track}">${TR[k].n}</button>`).join('')}</div><svg id="ch" role="img" aria-label="Gráfica de volumen"></svg><p class="small mut">Suma de repeticiones (o segundos) de las series registradas. La etiqueta N indica el nivel usado.</p></section>
 <section class="blk wrap"><h2>Copia de seguridad</h2><p class="mut" style="max-width:70ch">Copia tus datos para llevarlos a otro navegador o a la versión de la app en tu propio dominio.</p>
 <p><button data-a="copyData">Copiar mis datos</button></p>
 <details><summary>Importar una copia</summary><textarea id="imp" rows="4" style="width:100%;font:14px monospace;border-radius:10px;padding:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)" placeholder="Pega aquí el texto copiado"></textarea><p><button data-a="impData">Importar</button> <span id="impMsg" class="small"></span></p></details></section>
@@ -3330,6 +3383,15 @@ document.addEventListener('visibilitychange',refreshMissions);
 setInterval(refreshMissions,30000);
 addEventListener('hashchange',()=>{if(ST.med&&view()!=='meditar')medStop();render();scrollTo(0,0)});
 document.addEventListener('change',e=>{
+  if(e.target.closest('.adapt')){
+    const id=e.target.id;
+    const choice={minutes:Number($('#minutes').value),feeling:$('#feeling').value};
+    if(!validPreparation(choice))return;
+    preparation=choice;
+    render();
+    document.getElementById(id).focus({preventScroll:true});
+    return;
+  }
   if(e.target.id==='journalJump'&&e.target.value){
     changeStampPage(journalOffset(todayS(),e.target.value),e.target.value);
     return;
