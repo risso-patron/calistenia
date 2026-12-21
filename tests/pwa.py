@@ -116,12 +116,42 @@ def check_pwa(browser):
             assert not p.evaluate("localStorage.getItem('mi-dojo-draft-v1')")
             p.click('[data-day=A]')
             click('start')
+            # Pantalla completa y continuidad de audio al cambiar de vista.
+            click('immerse')
+            p.wait_for_selector('#run.immersive')
+            if p.evaluate('document.fullscreenEnabled'):
+                p.wait_for_function('document.fullscreenElement===document.documentElement')
+            p.wait_for_selector('#run.quiet')
+            p.locator('#run .tatami').click()
             click('view')
             assert p.evaluate('loops.size===1')
+            assert p.get_attribute('#run .tatami','data-view')=='front'
+            click('pause')
+            clock=p.inner_text('#run time')
+            for width,height in [(320,568),(568,320),(844,390),(390,844)]:
+                p.set_viewport_size({'width':width,'height':height})
+                assert p.evaluate('''() => {
+                    const buttons=document.querySelectorAll('#run .rtop button,#run .ract button,#run time');
+                    return [...buttons].every(b=>{
+                        const r=b.getBoundingClientRect();
+                        return r.width>0 && r.left>=0 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1;
+                    });
+                }''')
+            assert p.inner_text('#run time')==clock
+            click('pause')
             for _ in range(5):
                 click('skip')
             click('done')
             p.fill('#reps', '13')
+            click('immerse')
+            p.wait_for_function('!document.fullscreenElement')
+            assert p.input_value('#reps')=='13'
+            p.evaluate("Object.defineProperty(document,'fullscreenEnabled',{value:false,configurable:true})")
+            click('immerse')
+            assert p.is_visible('#run.immersive')
+            p.keyboard.press('Escape')
+            assert not p.is_visible('#run.immersive')
+            assert p.input_value('#reps')=='13'
             p.reload()
             click('restore')
             assert p.input_value('#reps') == '13'

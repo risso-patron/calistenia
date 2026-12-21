@@ -190,7 +190,8 @@ function movement(){
   const ctx=vm.createContext({});
   return vm.runInContext(html.slice(html.indexOf('const S={h:'),html.indexOf('let pupil='))+
     html.slice(html.indexOf('const tempos='),html.indexOf('function drawFig('))+
-    '\n;({poseAt,motionAt,POSE,FRONT})',ctx);
+    html.slice(html.indexOf('function movementBox('),html.indexOf('function leaveArena('))+
+    '\n;({poseAt,motionAt,POSE,FRONT,movementBox})',ctx);
 }
 
 test('all projections stay finite and planted supports remain fixed',()=>{
@@ -446,7 +447,7 @@ test('rest extensions survive pauses and session minutes exclude time spent paus
 });
 test('advancing while paused starts a fresh timed step and clears the pause',()=>{
   const run={i:0,t0:0,endAt:30000,paused:true,pauseStart:5000,rem:25000,steps:[{k:'t'},{k:'rest',secs:15}]};
-  const ctx=vm.createContext({Date:{now:()=>18000},R:()=>run,step:()=>run.steps[run.i],renderRun(){}});
+  const ctx=vm.createContext({immersive:false,Date:{now:()=>18000},R:()=>run,step:()=>run.steps[run.i],renderRun(){}});
   vm.runInContext(html.slice(html.indexOf('function remainingMs('),html.indexOf('function paintClock('))+
     html.slice(html.indexOf('function go(i)'),html.indexOf('const next=()=>go(')),ctx);
   ctx.go(1);
@@ -583,5 +584,16 @@ test('todos los ambientes generan audio finito, suave y sin salto en la unión',
     for(const n of samples){energy+=n*n;peak=Math.max(peak,Math.abs(n))}
     const rms=Math.sqrt(energy/samples.length);
     assert.ok(peak<=.221&&rms>.03&&rms<.041,id);
+  }
+});
+
+test('el encuadre inmersivo contiene las articulaciones en todo el movimiento',()=>{
+  const {poseAt,POSE,FRONT,movementBox}=movement();
+  for(const fr of [false,true])for(const d of Object.keys(fr?FRONT:POSE)){
+    const [x,y,w,h]=movementBox({dataset:{d,v:fr?'f':''}}).split(' ').map(Number);
+    assert.ok(w>0&&h>0,d);
+    for(let i=0;i<=50;i++)for(const [px,py] of Object.values(poseAt(d,fr,i/50))){
+      assert.ok(px>=x&&px<=x+w&&py>=y&&py<=y+h,d);
+    }
   }
 });

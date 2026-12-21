@@ -249,6 +249,41 @@ body:has(dialog[open]) .ambient *,body:has(dialog[open]) .ambient *::before{anim
   #run .rin>.ren .portrait{width:44px;height:44px}
   .tatami[data-view=both] .dual .fig{height:min(41vw,25svh)}
 }
+#run .rtop [data-a=immerse]{display:grid;place-items:center;width:44px;padding:0;color:#ffcf98}
+#run .rtop [data-a=immerse] svg{width:22px;fill:none;stroke:currentColor;stroke-width:2}
+#run .rtop [aria-pressed=true] .expand-icon,#run .rtop [aria-pressed=false] .shrink-icon{display:none}
+#run.immersive .rtop{padding:4px 10px}
+#run.immersive .rtop time{display:block;font-size:clamp(20px,5vh,36px);font-weight:800;font-variant-numeric:tabular-nums}
+#run.immersive .ract{padding-block:6px}
+#run.immersive .rbody:has(.tatami){padding:0}
+#run.immersive .rin:has(.tatami){display:flex;flex-direction:column;height:100%;max-width:none;gap:4px;padding-bottom:6px}
+#run.immersive .rin:has(.tatami)>:not(.tatami,h2,.tgt,.side){display:none}
+#run.immersive .rin h2{font-size:clamp(18px,3.2vh,32px);padding:0 8px}
+#run.immersive .rin .tgt{font-size:16px}
+#run.immersive .tatami{flex:1;min-height:105px;border:0;border-radius:0;display:grid;grid-template-rows:minmax(0,1fr)}
+#run.immersive .tatami .dual{max-width:none;min-height:0;grid-template-rows:minmax(0,1fr)}
+#run.immersive .tatami figure{min-height:0;height:100%}
+#run.immersive .tatami figcaption{position:absolute;bottom:0;left:8px;pointer-events:none}
+#run.immersive .tatami[data-view=both] figure:last-child figcaption{left:auto;right:8px}
+#run.immersive .rin .tatami .fig{max-width:none;max-height:none;height:100%;width:100%}
+#run.immersive .stage-tools{position:absolute;inset:0 0 auto;z-index:1;background:#090e20ea}
+#run.immersive.quiet .stage-tools:not(:focus-within){opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){#run.immersive .stage-tools{transition:opacity .2s}}
+@media(max-width:520px){
+  #run .rtop{gap:4px;padding-inline:5px}
+  #run .rtop button{padding-inline:7px;font-size:14px}
+  #run.immersive .rtop:has(time) .ph{display:none}
+  #run.immersive .rtop time{margin-right:auto}
+}
+@media(max-height:550px){
+  #run .rtop:has(time) .ph{display:none}
+  #run .rtop time{margin-right:auto}
+  #run.immersive .rin:has(.tatami){display:grid;grid-template-columns:1fr minmax(125px,29%);grid-template-rows:1fr auto auto 1fr;padding:0}
+  #run.immersive .rin>.tatami{grid-row:1/-1;grid-column:1;height:100%}
+  #run.immersive .rin:has(.tatami)>h2{grid-row:2;grid-column:2;align-self:end}
+  #run.immersive .rin:has(.tatami)>.side{grid-row:3;grid-column:2}
+  #run.immersive .rin:has(.tatami)>.tgt{grid-row:4;grid-column:2;align-self:start}
+}
 </style>
 <div id="run" role="dialog" aria-modal="true" aria-label="Entrenamiento en curso"></div>
 
@@ -1870,7 +1905,8 @@ function startRun(){
 }
 const R=()=>ST.run,step=()=>R().steps[R().i];
 function go(i){
-  stageView='both';
+  originalView='both';
+  stageView=immersive?'side':'both';
   const run=R();resumeRun(run);run.i=i;run.stage='';lastBeep=-1;const s=step();
   if(s.k==='t'||s.k==='rest'){run.rem=s.secs*1000;run.endAt=Date.now()+run.rem}
   else if(s.k==='set')run.stage=Lof(s).u==='s'?'ready':'do';
@@ -1955,6 +1991,7 @@ function renderRun(){
   $('#main').inert=!!run;
   $('header.top').inert=!!run;
   clearInterval(tickT);tickT=null;
+  if(immersive&&(!run||step().k==='end'))leaveArena();
   if(!run){el.classList.remove('on');el.innerHTML='';document.body.style.overflow='';return}
   const place=activePlace();
   el.style.setProperty('--scenery',`url("assets/${place.id}.webp")`);
@@ -1994,11 +2031,96 @@ function renderRun(){
   }
   const timedStep=s.k==='t'||s.k==='rest'||run.stage==='hold';
   if(timedStep)tickT=setInterval(tick,200);
-  el.innerHTML=`<div class="rtop"><span class="ph">${ph}</span>${timedStep&&s.k!=='rest'?`<time aria-label="Tiempo restante">${fmt(run.rem/1000)}</time>`:''}<button data-a="snd" aria-pressed="${ST.sound}">${ST.sound?'Sonido sí':'Sonido no'}</button><button data-a="exit">Salir</button></div><div><div class="bar"><i style="width:${Math.round(run.i/(n-1)*100)}%"></i></div><div class="rbody"><div class="rin">${body}${s.k==='end'?'':soundControl(place.id)}</div></div></div><div class="ract">${act}</div>`;
+  el.innerHTML=`<div class="rtop"><span class="ph">${ph}</span>${timedStep&&s.k!=='rest'?`<time aria-label="Tiempo restante">${fmt(run.rem/1000)}</time>`:''}${s.k==='end'?'':`<button data-a="immerse"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="expand-icon" d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/><path class="shrink-icon" d="M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3"/></svg></button>`}<button data-a="snd" aria-pressed="${ST.sound}">${ST.sound?'Sonido sí':'Sonido no'}</button><button data-a="exit">Salir</button></div><div><div class="bar"><i style="width:${Math.round(run.i/(n-1)*100)}%"></i></div><div class="rbody"><div class="rin">${body}${s.k==='end'?'':soundControl(place.id)}</div></div></div><div class="ract">${act}</div>`;
   el.style.gridTemplateRows='auto minmax(0,1fr) auto';
   el.children[1].style.cssText='display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0';
   if(animatedStep!==s){animatedStep=s;stepStart=motionClock}
-  hookFigs(el,stepStart);checkpoint();
+  hookFigs(el,stepStart);updateArena();checkpoint();
+}
+// El modo ampliado también funciona si el navegador no ofrece pantalla completa.
+let immersive=false,ownsScreen=false,toolsTimer,originalView='both';
+const arena=$('#run');
+function showStageTools(){
+  clearTimeout(toolsTimer);
+  arena.classList.remove('quiet');
+  if(!immersive||ST.run?.paused||!arena.querySelector('.tatami'))return;
+  toolsTimer=setTimeout(()=>arena.classList.add('quiet'),3200);
+}
+function updateArena(){
+  arena.classList.toggle('immersive',immersive);
+  const button=arena.querySelector('[data-a=immerse]');
+  if(button){
+    const label=immersive?'Salir del modo inmersivo':'Modo inmersivo';
+    button.title=label;
+    button.setAttribute('aria-label',label);
+    button.setAttribute('aria-pressed',String(immersive));
+  }
+  const stage=arena.querySelector('.tatami');
+  if(stage){
+    for(const svg of stage.querySelectorAll('svg.fig')){
+      if(!svg._normalBox)svg._normalBox=svg.getAttribute('viewBox');
+      if(immersive&&!svg._wideBox)svg._wideBox=movementBox(svg);
+      svg.setAttribute('viewBox',immersive?svg._wideBox:svg._normalBox);
+    }
+  }
+  showStageTools();
+}
+function movementBox(svg){
+  // Un solo encuadre para el recorrido completo evita saltos de zoom entre repeticiones.
+  const {d,v,tempo}=svg.dataset,front=v==='f',prop=front?{}:PROP[d]||{};
+  const points=[];
+  for(let i=0;i<=24;i++)points.push(...Object.values(poseAt(d,front,i/24,tempo)));
+  if(prop.box)points.push(prop.box,[prop.box[0]+prop.box[2],prop.box[1]]);
+  if(Array.isArray(prop.band))points.push(prop.band);
+  if(front)for(const [anchor] of FRONT[d].bands||[])if(Array.isArray(anchor))points.push(anchor);
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  const left=Math.min(...xs)-17,top=Math.min(...ys)-17;
+  const bottom=Math.max(108,Math.max(...ys)+12);
+  return [left,top,Math.max(...xs)+17-left,bottom-top].join(' ');
+}
+function leaveArena(){
+  immersive=false;
+  const stage=arena.querySelector('.tatami');
+  const angle=stage?.querySelector('[data-a=view]');
+  if(angle&&ST.run&&step().k!=='end'){
+    stage.dataset.view=stageView=originalView;
+    angle.textContent=viewLabel(stageView,demoOf(step()));
+  }
+  updateArena();
+  if(ownsScreen&&document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
+  ownsScreen=false;
+}
+function toggleArena(){
+  if(immersive){leaveArena();return}
+  originalView=stageView;
+  immersive=true;
+  const stage=arena.querySelector('.tatami');
+  if(stage?.dataset.view==='both'){
+    stage.dataset.view=stageView='side';
+    stage.querySelector('[data-a=view]').textContent=viewLabel(stageView,demoOf(step()));
+  }
+  updateArena();
+  if(document.fullscreenEnabled&&document.documentElement.requestFullscreen&&!document.fullscreenElement){
+    const root=document.documentElement;
+    root.requestFullscreen().then(()=>{
+      if(!immersive&&document.fullscreenElement===root)document.exitFullscreen().catch(()=>{});
+      else ownsScreen=document.fullscreenElement===root;
+    }).catch(()=>{}); // La vista ampliada permanece activa dentro de la ventana.
+  }
+}
+document.addEventListener('fullscreenchange',()=>{
+  if(ownsScreen&&!document.fullscreenElement)leaveArena();
+});
+document.addEventListener('keydown',e=>{
+  if(!immersive||document.querySelector('dialog[open]'))return;
+  if(e.key==='Escape')leaveArena();
+  else if(e.key==='Tab')showStageTools();
+});
+arena.addEventListener('click',e=>{
+  if(immersive&&e.detail>0&&e.target.closest('.stage-tools button'))e.target.closest('button').blur();
+});
+for(const event of ['pointerdown','pointermove','focusin']){
+  arena.addEventListener(event,()=>{if(immersive)showStageTools()});
 }
 function tick(){
   const run=R();if(!run||run.paused)return;const s=step();
@@ -2960,6 +3082,7 @@ document.addEventListener('click',e=>{
     case 'install':installPrompt?.prompt();installPrompt=null;refreshOffline();break;
     case 'download':downloadTracks();break;
     case 'start':startRun();break;
+    case 'immerse':toggleArena();break;
     case 'ambient':{
       ambientOn=!ambientOn;
       const stage=b.closest('.tatami');
