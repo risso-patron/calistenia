@@ -24,6 +24,24 @@ function context(o={}){
   const run=code=>vm.runInContext(code,c);
   return {run,state,imp:v=>run('importData('+JSON.stringify(JSON.stringify(v))+')'),records:()=>JSON.parse(run('JSON.stringify(ST.recs)'))};
 }
+test('sellos agrupan prácticas por fecha local sin cambiar el historial',()=>{
+ const c=vm.createContext({});
+ vm.runInContext(html.slice(html.indexOf('const pad='),html.indexOf('const todayS='))+
+   html.slice(html.indexOf('function stampDays('),html.indexOf('function inkSeal(')),c);
+ const now=new Date(2024,2,1,0,1);
+ const records=[train(),train('s3'),med(),adj()].map(r=>({...r,date:'2024-02-29'}));
+ const before=JSON.stringify(records);
+ const days=c.stampDays(records,now);
+ assert.equal(days.length,28);
+ assert.equal(days[26].key,'2024-02-29');
+ assert.equal(days[26].train,2);
+ assert.equal(days[26].med,1);
+ assert.equal(days[26].sessions.length,3);
+ assert.equal(days[27].sessions.length,0);
+ assert.equal(c.stampDays(records,now,28)[27].key,'2024-02-02');
+ assert.equal(c.stampDays([],new Date(2025,0,1))[26].key,'2024-12-31');
+ assert.equal(JSON.stringify(records),before);
+});
 test('empty export preserves v1 envelope',()=>{
  const {run}=context();assert.deepEqual(JSON.parse(run('exportData()')),{app:'fuerza15',v:1,recs:[]});
 });

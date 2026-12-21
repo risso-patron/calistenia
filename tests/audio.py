@@ -231,6 +231,18 @@ with sync_playwright() as pw:
     assert p.locator('.achievements li').count()==6
     assert p.locator('.achievements .won').count()==3
     check_mood('.rank-summary','proud',1,0)
+    before_stamps=ev('JSON.stringify(records())')
+    today=p.locator('.cal [aria-current=date]')
+    assert today.locator('.seal').count()==2
+    today.click()
+    assert 'Día D' in p.locator('.stamp-info').inner_text()
+    assert p.locator('.stamp-info div').count()==2
+    assert ev("document.querySelector('.cal').scrollWidth<=document.querySelector('.cal').clientWidth")
+    click('olderStamps')
+    assert p.locator('.cal .seal').count()==0
+    click('newerStamps')
+    assert today.locator('.seal').count()==2
+    assert ev('JSON.stringify(records())')==before_stamps
     assert 'Aki' in p.locator('#evolution-title').inner_text()
     current=p.locator('.comparison figure').first
     preview=p.locator('.comparison figure').last

@@ -478,9 +478,29 @@ dialog.wardrobe{width:760px;max-width:95vw;max-height:92svh;background:#10172c;c
 details{background:var(--card);border-radius:12px;padding:0 14px}
 summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 details ul{margin-top:0}
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;max-width:420px}
-.cal i{aspect-ratio:1;border-radius:8px;background:var(--line);font-style:normal;font-size:12px;display:grid;place-items:center;color:var(--mut)}
-.cal i.on{background:var(--hot);color:var(--on)}.cal i.med{background:var(--acc);color:var(--bg)}.cal i.both{background:linear-gradient(135deg,var(--hot) 50%,var(--acc) 50%);color:var(--bg)}
+.stamp-book{padding:clamp(10px,2vw,20px);border-radius:18px;border:1px solid #52465a;color:#fff8eb;background:radial-gradient(ellipse at top right,#40263e,transparent 58%),#131a30}
+.stamp-book h2{margin:0;font:normal 30px Georgia,serif}
+.stamp-nav,.stamp-key,.stamp-info div{display:flex;gap:6px;align-items:center}
+.stamp-nav{justify-content:space-between;text-align:center;font-size:14px;margin:10px 0}
+.stamp-nav button{padding:0;width:44px;flex:none;font-size:24px}
+.stamp-key{color:#e5dce3;flex-wrap:wrap;font-size:13px;margin-bottom:12px}
+.seal{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.seal.train{color:#ff956f;transform:rotate(-8deg)}
+.seal.med{color:#c7aeff;transform:rotate(7deg)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.cal small{color:#cec9d6}
+.cal button{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:60px;gap:3px;padding:2px 0;border:1px solid transparent;background:#2b2b43;font-size:13px;color:#fff8eb}
+.cal button:disabled{opacity:1;background:#1c2238;color:#b9bdcd}
+.cal button[aria-current]{text-decoration:underline;text-underline-offset:3px}
+.cal button[aria-pressed=true]{border-color:#ffcd88;background:#433047}
+.cal i{display:flex;align-items:center;justify-content:center;width:100%;flex-wrap:wrap;min-height:24px;font-style:normal}
+.cal .seal{width:min(90%,25px);height:auto}
+.cal i:has(>:nth-child(2)) .seal{width:min(48%,22px)}
+.cal sup{font-size:10px}
+.stamp-info{margin-top:14px;border-top:1px solid #49415a;padding-top:12px;font-size:14px}
+.stamp-info strong{color:#ffcd88}
+.stamp-info div{margin-top:8px}
+.stamp-info b{margin-left:auto;white-space:nowrap}
 .tchips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .tchips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #ch{width:100%;height:240px;display:block}
@@ -2135,8 +2155,69 @@ function drawEvolution(frame,level=Number(frame.dataset.level)){
   drawFig(model,0);
   model.setAttribute('viewBox','50 -2 60 110');
 }
+/* Libro de sellos */
+function stampDays(records,now,offset=0){
+  const date=new Date(now);
+  date.setHours(12,0,0,0);
+  date.setDate(date.getDate()-27-offset);
+  const days=new Map();
+  for(let i=0;i<28;i++){
+    const key=dstr(date);
+    days.set(key,{key,date:new Date(date),sessions:[],train:0,med:0});
+    date.setDate(date.getDate()+1);
+  }
+  for(const r of records){
+    const day=days.get(r.date);
+    if(day&&(r.kind==='train'||r.kind==='med')){
+      day.sessions.push(r);
+      day[r.kind]++;
+    }
+  }
+  return [...days.values()];
+}
+function inkSeal(kind){
+  const gate=kind==='train';
+  const border=gate?'<rect x="2" y="2" width="28" height="28" rx="5"/>':'<circle cx="16" cy="16" r="14"/>';
+  const mark=gate?'M6 8Q16 11 26 8M8 12H24M7 16H25M11 12L10 25M21 12L22 25M16 12V16':
+    'M16 24Q8 17 16 7Q24 17 16 24ZM12 14Q9 12 6 12Q6 23 16 24Q26 23 26 12Q23 12 20 14';
+  return `<svg class="seal ${kind}" viewBox="0 0 32 32" aria-hidden="true">${border}<path d="${mark}"/></svg>`;
+}
+function stampDetails(day){
+  const title=day.date.toLocaleDateString('es',{day:'numeric',month:'long',year:'numeric'});
+  return `<strong>${title}</strong>${day.sessions.map(r=>`<div>${inkSeal(r.kind)}
+    <span>${r.kind==='train'?'Día '+r.day+' · '+DAYS[r.day].n:MED[r.type].n}</span><b>${r.mins} min</b></div>`).join('')}`;
+}
+function stampBook(offset=0){
+  const now=new Date(),days=stampDays(ST.recs,now,offset);
+  const short=d=>d.date.toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'});
+  const latest=days.findLast(d=>d.sessions.length);
+  const total=k=>days.reduce((sum,d)=>sum+d[k],0);
+  return `<div class="stamp-book" data-offset="${offset}" data-today="${dstr(now)}">
+    <h2>Sellos del dojo</h2>
+    <div class="stamp-nav">
+      <button data-a="olderStamps" aria-label="28 días anteriores">‹</button>
+      <span aria-live="polite">${short(days[0])} – ${short(days[27])}</span>
+      <button data-a="newerStamps" aria-label="28 días siguientes" ${offset?'':'disabled'}>›</button>
+    </div>
+    <div class="stamp-key">${inkSeal('train')} Entrenos · ${total('train')} ${inkSeal('med')} Meditaciones · ${total('med')}</div>
+    <div class="cal">
+      ${days.slice(0,7).map(d=>`<small>${d.date.toLocaleDateString('es',{weekday:'short'})}</small>`).join('')}
+      ${days.map(d=>{
+        const label=short(d)+', entrenos '+d.train+', meditaciones '+d.med;
+        const marks=['train','med'].filter(k=>d[k]).map(k=>inkSeal(k)+(d[k]>1?`<sup>×${d[k]}</sup>`:'')).join('');
+        return `<button data-stamp="${d.key}" aria-label="${label}" ${d.key===dstr(now)?'aria-current="date"':''}
+          ${marks?`aria-pressed="${d===latest}"`:'disabled'}>${d.date.getDate()}<i aria-hidden="true">${marks}</i></button>`;
+      }).join('')}
+    </div>
+    <div class="stamp-info" aria-live="polite">${latest?stampDetails(latest):'Sin sesiones en estas cuatro semanas. Cada práctica guardada añade un sello.'}</div>
+  </div>`;
+}
+function changeStampPage(offset){
+  $('.stamp-book').outerHTML=stampBook(offset);
+  $('.stamp-nav button:not(:disabled)').focus({preventScroll:true});
+}
 function vProg(){
-  const lv=levels(),ds=daySet(),cal=lastDays(28),tr=trains();
+  const lv=levels(),tr=trains();
   const medMin=ST.recs.filter(r=>r.kind==='med').reduce((a,r)=>a+(Number(r.mins)||0),0);
   const hist=ST.recs.filter(r=>r.kind==='train'||r.kind==='med').slice().sort((a,b)=>b.ts-a.ts).slice(0,10);
   return `${landscape('sendero','道','Progreso','Mi camino')}
@@ -2149,7 +2230,7 @@ ${ranksPanel(tr)}
 ${evolutionPanel(tr.length)}
 ${adventureMap(tr.length)}
 ${achievementPanel()}
-<section class="blk wrap two"><div><h2>Últimos 28 días</h2><div class="cal">${cal.map(d=>{const x=ds[d]||{};return `<i class="${x.train&&x.med?'both':x.train?'on':x.med?'med':''}" title="${d}">${Number(d.slice(8))}</i>`}).join('')}</div><p class="small mut">Naranja: entreno · Lavanda: meditación</p></div>
+<section class="blk wrap two">${stampBook()}
 <div><h2>Niveles</h2>${ORDER.map(k=>`<div class="lvrow"><span>${TR[k].n}</span><div class="tr"><i style="width:${lv[k]/TR[k].lv.length*100}%"></i></div><span class="small">${lv[k]}/${TR[k].lv.length}</span></div>`).join('')}</div></section>
 <section class="blk wrap"><h2>Volumen por sesión</h2><div class="tchips">${ORDER.map(k=>`<button data-tr="${k}" aria-pressed="${k===ST.track}">${TR[k].n}</button>`).join('')}</div><svg id="ch" role="img" aria-label="Gráfica de volumen"></svg><p class="small mut">Suma de repeticiones (o segundos) de las 3 series. La etiqueta N indica el nivel usado.</p></section>
 <section class="blk wrap"><h2>Copia de seguridad</h2><p class="mut" style="max-width:70ch">Copia tus datos para llevarlos a otro navegador o a la versión de la app en tu propio dominio.</p>
@@ -2311,6 +2392,8 @@ function refreshMissions(){
   refreshReminder();
   const panel=$('.missions');
   if(panel&&panel.dataset.date!==todayS())panel.outerHTML=dailyMissions();
+  const book=$('.stamp-book');
+  if(book&&book.dataset.offset==='0'&&book.dataset.today!==todayS())book.outerHTML=stampBook();
 }
 document.addEventListener('visibilitychange',refreshMissions);
 setInterval(refreshMissions,30000);
@@ -2356,11 +2439,26 @@ document.addEventListener('click',e=>{
   }
   if(b.dataset.day){ST.over=b.dataset.day;render();return}
   if(b.dataset.lv){const [tr,n]=b.dataset.lv.split(':');addRec({id:'a'+Date.now(),kind:'adj',ts:Date.now(),date:todayS(),levels:{...levels(),[tr]:Number(n)}});render();return}
+  if(b.dataset.stamp){
+    const book=b.closest('.stamp-book');
+    const days=stampDays(ST.recs,new Date(book.dataset.today+'T12:00:00'),Number(book.dataset.offset));
+    const day=days.find(d=>d.key===b.dataset.stamp);
+    if(day){
+      book.querySelectorAll('[aria-pressed]').forEach(el=>el.setAttribute('aria-pressed',el===b));
+      book.querySelector('.stamp-info').innerHTML=stampDetails(day);
+    }
+    return;
+  }
   if(b.dataset.tr){ST.track=b.dataset.tr;document.querySelectorAll('[data-tr]').forEach(x=>x.setAttribute('aria-pressed',x===b));drawChart();return}
   if(b.dataset.mt){MS.type=b.dataset.mt;render();return}
   if(b.dataset.mm){MS.min=Number(b.dataset.mm);render();return}
   if(b.dataset.pain){run.pain=b.dataset.pain;renderRun();return}
   switch(a){
+    case 'olderStamps':case 'newerStamps':{
+      const offset=Number(b.closest('.stamp-book').dataset.offset);
+      changeStampPage(Math.max(0,offset+(a==='olderStamps'?28:-28)));
+      break;
+    }
     case 'wardrobe':openWardrobe();break;
     case 'inspect':inspectExercise(b.closest('.lvl'));break;
     case 'evolution':
