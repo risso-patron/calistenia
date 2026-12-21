@@ -500,6 +500,21 @@ dialog.promotion::backdrop{background:#060716d9}
 .landscape h1{font:normal clamp(34px,5vw,60px)/1.1 Georgia,serif;letter-spacing:-.03em;text-wrap:balance}
 .landscape p{margin:0 0 8px;color:#ffcf98;font-size:14px;letter-spacing:.13em;text-transform:uppercase;font-weight:700}
 .landscape span{font:20px serif;border-right:1px solid #ffcf9888;padding-right:10px;margin-right:10px}
+.report-sheet{padding:clamp(12px,2vw,24px);border:1px solid #49445e;border-radius:18px;background:linear-gradient(118deg,#1a223a,#15182d 65%,#302136)}
+.report-top,.report-top [role=group],.report-body dl div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.report-top{flex-wrap:wrap;border-bottom:1px solid #46415b;padding-bottom:14px;margin-bottom:16px}
+.report-top h2{font:normal clamp(22px,3vw,30px) Georgia,serif;margin:0}
+.report-top h2 span{display:inline-block;color:#ff956f;border:1px solid;border-radius:5px;padding:2px;transform:rotate(-7deg);margin-right:4px}
+.report-top button{font-size:14px;padding:6px 10px}
+.report-top button[aria-pressed=true]{color:#ffcf99;background:#422d3e;border-color:#ffad7f}
+.report-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,3vw,36px)}
+.report-dates,.report-task strong{color:#ffcd95;font-weight:bold}
+.report-body p,.report-body dl{margin:5px 0}
+.report-body dl div{padding:6px 0;border-bottom:1px solid #393951;font-size:15px}
+.report-body dd{margin:0;text-align:right;font-weight:700;color:#acf0d7}
+.report-task{margin-top:14px;padding:6px 14px;border-left:3px solid #ff976b}
+.report-task small{color:var(--mut)}
+@media(max-width:780px){.report-body{grid-template-columns:minmax(0,1fr)}.report-top button{font-size:13px;padding:5px 7px}}
 section.library,section.journey{padding-top:8px}
 .library .jump{display:flex;align-items:center;gap:16px;justify-content:space-between;flex-wrap:wrap;margin-bottom:26px}
 .jump p{max-width:56ch;margin:0}
@@ -1563,6 +1578,46 @@ function weeklyChallenges(records,today){
     challenge('Calma',day=>day?.minutes>=3)
   ]};
 }
+// Se usan las mismas fechas civiles y metas que en los retos de Hoy.
+function renWeek(records,today,previous=false){
+  const current=weeklyChallenges(records,today);
+  const shift=(key,n)=>new Date(Date.parse(key)+n*86400000).toISOString().slice(0,10);
+  const start=previous?shift(current.monday,-7):current.monday;
+  const end=previous?shift(current.monday,-1):today;
+  const trained=new Set(),active=new Set();
+  let sessions=0,minutes=0,meditation=0,reps=0,seconds=0,care=false;
+  for(const r of records){
+    if(r.date<start||r.date>end||r.kind==='adj')continue;
+    active.add(r.date);
+    if(r.kind==='med'){meditation+=r.mins;continue}
+    sessions++;
+    trained.add(r.date);
+    minutes+=r.mins;
+    if(r.pain!=='no')care=true;
+    for(const exercise of r.ex){
+      // El registro bilateral conserva un único valor por lado.
+      const value=exercise.sets.reduce((sum,v)=>sum+v,0);
+      if(TR[exercise.tr].lv[exercise.lv-1].u==='s')seconds+=value;
+      else reps+=value;
+    }
+  }
+  const closed=previous?7:current.index;
+  const unlogged=closed-trained.size+Number(!previous&&trained.has(today));
+  const next=previous?current:weeklyChallenges(records.filter(r=>r.date<=today),shift(current.sunday,1));
+  const [move,calm]=next.goals;
+  const recentCare=previous&&records.some(r=>r.kind==='train'&&r.date>end&&r.date<=today&&r.pain!=='no');
+  const goal=care||recentCare||move.prior>calm.prior?calm:move;
+  const mood=care||recentCare?'care':!active.size?'welcome':trained.size>=3?'proud':sessions?'focus':'calm';
+  const message=recentCare?'Esta semana registraste molestias. Te propongo concentrarte en la calma.':
+    care?'Registraste molestias en las muñecas. Esta vez te propongo una pausa de calma.':
+    !active.size?'Todavía no hay prácticas registradas en este período. Una sesión corta es un buen comienzo.':
+    !sessions?'Dedicaste tiempo a la calma. Puedes sumar movimiento cuando te apetezca.':
+    trained.size>=3?'Volviste al dojo en varios días distintos. Puedes mantener ese ritmo sin añadir más sesiones.':
+    !meditation?'Ya reservaste tiempo para moverte. Prueba a cerrar un día con unos minutos de calma.':
+    'Combinaste entrenamiento y meditación. Sigue dejando espacio para ambos a tu ritmo.';
+  return {start,end,elapsed:previous?7:current.index+1,active:active.size,trained:trained.size,unlogged,sessions,minutes,meditation,reps,seconds,
+    mood,message,goal,missionStart:next.monday,missionEnd:next.sunday};
+}
 // Experiencia compartida por los dos discípulos. Una recompensa por práctica y fecha.
 const XP_STEP=100;
 const xpGear=[
@@ -2509,6 +2564,47 @@ ${r.min>0&&r.min<=count?`<button data-ritual="${r.min}" aria-label="Ver ceremoni
 function rewardList(rewards){
   return rewards?.length?`<ul class="rewards" aria-label="Misiones y logros">${rewards.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'';
 }
+function renReport(period){
+  const today=todayS();
+  const last=period==='current'?null:renWeek(ST.recs,today,true);
+  const previous=period?period==='previous':last.active>0;
+  const r=previous?last:renWeek(ST.recs,today);
+  const short=date=>new Date(date+'T12:00:00').toLocaleDateString('es',{day:'numeric',month:'short'});
+  const range=(a,b)=>a===b?short(a):short(a)+' – '+short(b);
+  const g=r.goal,days=g.target===1?'un día':g.target+' días distintos';
+  const mission=g.title==='Calma'?`Medita ${days}, al menos 3 minutos por día.`:
+    `Registra un entrenamiento o una sesión de movilidad en ${days}.`;
+  return `<section class="wrap ren-report" data-date="${today}" aria-labelledby="report-title">
+    <div class="report-sheet">
+      <div class="report-top">
+        <h2 id="report-title"><span lang="ja" aria-hidden="true">週</span> Informe semanal de Ren</h2>
+        <div role="group" aria-label="Semana del informe">
+          <button data-report="previous" aria-pressed="${previous}">Semana pasada</button>
+          <button data-report="current" aria-pressed="${!previous}">Esta semana</button>
+        </div>
+      </div>
+      <div class="report-body" aria-live="polite">
+        <div><p class="report-dates">${range(r.start,r.end)} · ${previous?'Semana completa':'Hasta hoy'}</p>
+          <dl>
+            <div><dt>Días con actividad</dt><dd>${r.active} de ${r.elapsed}</dd></div>
+            <div><dt>Entrenamientos</dt><dd>${r.sessions} · ${r.minutes} min</dd></div>
+            <div><dt>Volumen registrado</dt><dd>${r.reps} rep. · ${r.seconds} s</dd></div>
+            <div><dt>Meditación</dt><dd>${r.meditation} min</dd></div>
+            <div><dt>Días sin entreno registrado</dt><dd>${r.unlogged}</dd></div>
+          </dl>
+          <p class="small mut">Solo se cuentan días completos sin entreno. En ejercicios por lado se muestra el valor de un lado.</p>
+        </div>
+        <div>${renCard(r.message,r.mood)}
+          <div class="report-task">
+            <strong>${previous?'Misión de esta semana':'Propuesta para la próxima semana'} · ${g.title}</strong>
+            <p>${mission}</p>
+            <small>${range(r.missionStart,r.missionEnd)} · ${previous?(g.done?'✓ Cumplida':g.value+' de '+g.target+' días'):'Se ajusta hasta el domingo'}</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
 function weeklyPanel(){
   const today=todayS(),week=weeklyChallenges(ST.recs,today);
   const {goals,index}=week,count=goals.filter(g=>g.done).length;
@@ -3053,6 +3149,7 @@ function vProg(){
 <div class="st"><div class="n">${tr.length}</div>entrenos completados</div>
 <div class="st"><div class="n">${tr.reduce((a,r)=>a+(Number(r.mins)||0),0)}</div>minutos entrenando</div>
 <div class="st"><div class="n">${medMin}</div>minutos meditando</div></div></section>
+${renReport()}
 ${experiencePanel()}
 ${ranksPanel(tr)}
 ${evolutionPanel(tr.length)}
@@ -3224,6 +3321,8 @@ function refreshMissions(){
   if(panel&&panel.dataset.date!==todayS())panel.outerHTML=dailyMissions();
   const weekly=$('.weekly');
   if(weekly&&weekly.dataset.date!==todayS())weekly.outerHTML=weeklyPanel();
+  const report=$('.ren-report');
+  if(report&&report.dataset.date!==todayS())report.outerHTML=renReport();
   const book=$('.stamp-book');
   if(book&&book.dataset.offset==='0'&&book.dataset.today!==todayS()){book.outerHTML=stampBook();drawJournal()}
 }
@@ -3247,6 +3346,11 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,[data-go]');if(!b)return;const a=b.dataset.a,run=R();
+  if(b.dataset.report){
+    b.closest('.ren-report').outerHTML=renReport(b.dataset.report);
+    $('.ren-report [aria-pressed=true]').focus({preventScroll:true});
+    return;
+  }
   if(b.dataset.ritual){
     const count=Number(b.dataset.ritual);
     if(count<=trains().length)showPromotion(promotionAt(count),true);

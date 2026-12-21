@@ -713,3 +713,41 @@ test('el diario distingue repeticiones, segundos por lado y molestias',()=>{
   assert.match(detail,/15 · 18 s por lado/);
   assert.match(detail,/Molestia leve/);
 });
+
+test('informe de Ren separa sesiones, días activos, repeticiones y segundos al cambiar de año',()=>{
+  const c=context();
+  c.run("TR.push.lv[1].u='s'");
+  const records=[train(),{...train('s4'),ex:[{tr:'push',lv:2,sets:[15,20]}]},med(),adj()]
+    .map(r=>({...r,date:'2026-12-31'}));
+  records.push({...med('m7'),date:'2027-01-03'},{...train('s8'),date:'2027-01-04'});
+  c.imp(records);
+  const writes=c.state.writes;
+  const r=c.run("renWeek(ST.recs,'2027-01-04',true)");
+  assert.deepEqual([r.start,r.end,r.elapsed],['2026-12-28','2027-01-03',7]);
+  assert.deepEqual([r.active,r.trained,r.unlogged,r.sessions],[2,1,6,2]);
+  assert.deepEqual([r.minutes,r.meditation,r.reps,r.seconds],[30,6,9,35]);
+  assert.deepEqual([r.goal.title,r.goal.value,r.goal.target],['Movimiento',1,2]);
+  assert.equal(c.state.writes,writes);
+});
+test('el informe parcial excluye el futuro y no considera hoy como día sin entreno',()=>{
+  const c=context();
+  c.imp([{...train(),date:'2026-12-21'},{...train('s4'),date:'2026-12-23',pain:'dolor'}]);
+  const r=c.run("renWeek(ST.recs,'2026-12-22')");
+  assert.deepEqual([r.sessions,r.elapsed,r.unlogged,r.goal.title,r.mood],[1,2,0,'Calma','focus']);
+  assert.equal(r.missionStart,'2026-12-28');
+  assert.equal(r.goal.value,0);
+  const empty=c.run("renWeek([], '2026-12-21')");
+  assert.deepEqual([empty.unlogged,empty.active,empty.mood,empty.goal.target],[0,0,'welcome',1]);
+});
+test('Ren prioriza la calma con molestias y mantiene el objetivo de Hoy',()=>{
+  const c=context();
+  c.imp([{...train(),pain:'leve'},med(),{...med('m5'),date:'2026-12-21'}]);
+  const preview=c.run("renWeek(ST.recs,'2026-12-20')");
+  const closed=c.run("renWeek(ST.recs,'2026-12-21',true)");
+  assert.equal(preview.goal.title,'Calma');
+  assert.equal(preview.mood,'care');
+  assert.equal(closed.goal.target,preview.goal.target);
+  assert.equal(closed.goal.value,1);
+  const recent=c.run("renWeek([{...ST.recs.find(r=>r.kind==='train'),date:'2026-12-21'}],'2026-12-21',true)");
+  assert.equal(recent.goal.title,'Calma');
+});
