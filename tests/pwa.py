@@ -17,6 +17,17 @@ def check_pwa(browser):
         ctx = browser.new_context(viewport={'width': 375, 'height': 800})
         try:
             p = ctx.new_page()
+            p.add_init_script("""{
+              window.loops=new Set();
+              const start=AudioBufferSourceNode.prototype.start;
+              AudioBufferSourceNode.prototype.start=function(...args){
+                if(this.loop){
+                  window.loops.add(this);
+                  this.addEventListener('ended',()=>window.loops.delete(this));
+                }
+                return start.apply(this,args);
+              };
+            }""")
             p.set_default_timeout(12000)
             p.route('https://fonts.googleapis.com/**', lambda route: route.abort())
             p.goto(f'http://127.0.0.1:{server.server_port}/calistenia/?#hoy')
@@ -75,21 +86,38 @@ def check_pwa(browser):
             p.click('[data-day=D]')
             click('start')
             assert p.is_visible('#run .ambient.fireflies')
+            volume=p.locator('#run .sound-mix input')
+            assert volume.input_value()=='0' and p.evaluate("loops.size===0")
+            assert 'Grillos' in p.inner_text('#run .sound-mix')
+            volume.press('End')
+            p.wait_for_function("loops.size===1 && [...loops][0].context.state==='running'")
+            click('snd')
+            p.wait_for_function("loops.size===0")
+            click('snd')
+            p.wait_for_function("loops.size===1")
             click('ambient')
             assert not p.locator('#run .ambient').count()
+            assert p.evaluate('loops.size===1')
             click('ambient')
             click('pause')
             assert p.locator('#run .ambient').evaluate('el=>el.getAnimations({subtree:true}).every(a=>a.playState==="paused")')
+            p.wait_for_function("loops.size===0")
             clock = p.inner_text('#clk')
             p.reload()
             click('restore')
             assert p.inner_text('#clk') == clock and p.inner_text('[data-a=pause]') == 'Seguir'
+            assert volume.input_value()=='100' and p.evaluate("loops.size===0")
+            click('pause')
+            p.wait_for_function("loops.size===1")
             click('exit')
+            p.wait_for_function("loops.size===0")
             p.click('dialog [value=exit]')
             p.wait_for_selector('#run.on', state='detached')
             assert not p.evaluate("localStorage.getItem('mi-dojo-draft-v1')")
             p.click('[data-day=A]')
             click('start')
+            click('view')
+            assert p.evaluate('loops.size===1')
             for _ in range(5):
                 click('skip')
             click('done')
@@ -109,6 +137,7 @@ def check_pwa(browser):
                         click(action)
                         break
             p.click('[data-pain=no]')
+            p.wait_for_function("loops.size===0")
             click('finish')
             p.reload()
             assert p.locator('[data-a=restore]').count() == 0

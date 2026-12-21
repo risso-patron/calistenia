@@ -312,6 +312,10 @@ body:has(dialog[open]) .ambient *,body:has(dialog[open]) .ambient *::before{anim
 .xp-panel details{background:#10172a;font-size:14px}
 .xp-panel details p{padding-bottom:10px;margin:0}
 @media(max-width:780px){.xp-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.xp-grid button{padding:10px;font-size:14px}}
+.sound-mix{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding:6px 14px;margin-bottom:14px;border:1px solid #414c65;border-radius:14px;background:#161f36;color:#f4f1ea;text-align:left;font-size:14px}
+.sound-mix input{flex:1;min-width:92px;max-width:340px;min-height:44px;margin:0;accent-color:#ffab7a}
+.sound-mix output{font-size:13px;color:#ffcb94;font-variant-numeric:tabular-nums}
+@media(max-width:520px){.sound-mix span{width:100%}}
 .missions{margin-top:24px}
 .quest-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .quest-heading h2,.achievements .quest-heading h2{font-size:clamp(21px,3vw,27px);margin:0}
@@ -1561,6 +1565,144 @@ function renFinish(count,pain){
 
 /* ---------- Sonido ---------- */
 let ac;
+// Texturas originales sintetizadas localmente. Un único bucle por escenario.
+const soundscapes={
+  patio:['Brisa en el bambú',.055,.14,0.22,'birds'],
+  cascada:['Agua de la cascada',.18,.6,.11,'water'],
+  sendero:['Bosque y aves',.075,.18,.28,'birds'],
+  pagoda:['Viento y campanillas',.038,.14,.32,'bells'],
+  sakura:['Hojas y campanillas',.11,.22,.25,'bells'],
+  monasterio:['Viento de montaña',.024,.06,.48,'bells'],
+  fuji:['Aves al amanecer',.036,.08,.28,'birds'],
+  lluvia:['Lluvia en las hojas',.16,.68,.13,'drops'],
+  nevada:['Brisa entre los cedros',.028,.075,.42,'wind'],
+  ocaso:['Olas en la orilla',.085,.32,.65,'surf'],
+  luna:['Grillos junto al lago',.044,.105,.23,'night']
+};
+function synthLandscape(id,rate=22050){
+  const [,cut,hiss,swell,kind]=soundscapes[id];
+  const seconds=24,samples=new Float32Array(seconds*rate),tau=2*Math.PI;
+  let low=0,slow=0,phase=0;
+  // Los ciclos de volumen terminan en la misma fase en la que empezaron.
+  for(let i=0;i<samples.length;i++){
+    const noise=Math.random()*2-1;
+    low+=cut*(noise-low);
+    slow+=.008*(low-slow);
+    if(i%32===0){
+      const a=tau*i/samples.length;
+      phase=1+swell*(.7*Math.sin(a*(kind==='surf'?4:2))+.3*Math.sin(a*5));
+    }
+    samples[i]=phase*(low-slow+hiss*(noise-low)*.55);
+  }
+  // Cada detalle entra y sale en silencio. Las colas se envuelven al inicio del bucle.
+  function note(at,duration,hz,slide,gain,decay){
+    const offset=Math.round(at*rate);
+    for(let i=0;i<duration*rate;i++){
+      const t=i/rate,u=t/duration;
+      const envelope=Math.min(1,t/.012)*(1-u)*Math.exp(-decay*u);
+      samples[(offset+i)%samples.length]+=gain*envelope*Math.sin(tau*t*(hz+slide*u/2));
+    }
+  }
+  for(let t=.6;t<seconds;t+=.7+Math.random()*3){
+    if(kind==='birds'){
+      const pitch=1500+Math.random()*600;
+      note(t,.23,pitch,480,.042,1);
+      note(t+.27,.28,pitch+240,-360,.035,1);
+    }
+    if(kind==='night'){
+      const pitch=3050+Math.random()*150;
+      for(let n=0;n<4;n++)note(t+n*.085,.068,pitch,60,.021,.4);
+    }
+    if(kind==='water'||kind==='drops'){
+      for(let n=0;n<12;n++)note(t+Math.random()*2,.09,450+Math.random()*1150,380,kind==='drops'?0.18:0.09,4);
+    }
+  }
+  if(kind==='bells'){
+    for(const [at,hz] of [[2,523],[10,784],[11.1,659],[19,392]]){
+      note(at,4,hz,0,.054,4);
+      note(at,2,hz*2.01,0,.014,5);
+    }
+  }
+  // Igualar el nivel medio de los escenarios y suavizar la unión del bucle.
+  let energy=0;
+  for(const v of samples)energy+=v*v;
+  const scale=.04/Math.sqrt(energy/samples.length);
+  for(let i=0;i<samples.length;i++){
+    const edge=Math.min(1,i/128,(samples.length-1-i)/128);
+    samples[i]=Math.max(-.22,Math.min(.22,samples[i]*scale))*edge;
+  }
+  return samples;
+}
+const volumeKey='mi-dojo-ambience-volume';
+let ambienceVolume=0,bed=null,landscapeBuffer=null;
+try{
+  const n=Number(localStorage.getItem(volumeKey));
+  if(Number.isInteger(n)&&n>=0&&n<=100)ambienceVolume=n;
+}catch{}
+function soundControl(id){
+  return `<label class="sound-mix"><span>${soundscapes[id][0]}</span>
+    <input type="range" min="0" max="100" value="${ambienceVolume}" aria-label="Volumen del ambiente">
+    <output>${volumeLabel()}</output></label>`;
+}
+function volumeLabel(){
+  return !ST.sound?'Silenciado':ambienceVolume?ambienceVolume+' %':'Apagado';
+}
+function fadeOutBed(){
+  if(!bed)return;
+  const {source,gain}=bed;
+  bed=null;
+  gain.gain.setTargetAtTime(0,ac.currentTime,.025);
+  source.onended=()=>{source.disconnect();gain.disconnect()};
+  source.stop(ac.currentTime+.16);
+}
+function syncLandscape(){
+  const run=ST.run;
+  if(!run||run.paused||run.done||step().k==='end'||!ambienceVolume||!ST.sound||document.hidden){
+    fadeOutBed();return;
+  }
+  const id=activePlace().id;
+  try{
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    if(ac.state==='suspended')ac.resume().catch(()=>toast('No se pudo activar el sonido.'));
+    if(bed?.id!==id){
+      fadeOutBed();
+      if(landscapeBuffer?.id!==id){
+        const samples=synthLandscape(id);
+        const buffer=ac.createBuffer(1,samples.length,22050);
+        buffer.copyToChannel(samples,0);
+        landscapeBuffer={id,buffer};
+      }
+      const source=ac.createBufferSource(),gain=ac.createGain();
+      source.buffer=landscapeBuffer.buffer;
+      source.loop=true;
+      gain.gain.value=0;
+      source.connect(gain).connect(ac.destination);
+      source.start();
+      bed={id,source,gain};
+    }
+    bed.gain.gain.setTargetAtTime(.55*ambienceVolume/100,ac.currentTime,.12);
+  }catch{
+    fadeOutBed();
+    toast('No se pudo iniciar el sonido ambiental.');
+  }
+}
+function refreshSoundControls(){
+  document.querySelectorAll('.sound-mix').forEach(label=>{
+    label.querySelector('input').value=ambienceVolume;
+    label.querySelector('output').textContent=volumeLabel();
+  });
+}
+document.addEventListener('input',e=>{
+  if(!e.target.matches('.sound-mix input'))return;
+  ambienceVolume=e.target.valueAsNumber;
+  try{localStorage.setItem(volumeKey,String(ambienceVolume))}catch{}
+  refreshSoundControls();
+  syncLandscape();
+});
+document.addEventListener('visibilitychange',syncLandscape);
+addEventListener('pagehide',fadeOutBed);
+addEventListener('pageshow',syncLandscape);
+
 function beep(f=880,d=.12,v=.25){if(!ST.sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume().catch(()=>toast('No se pudo activar el sonido'));const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
 const chime=()=>{beep(660,.6,.2);setTimeout(()=>beep(880,.6,.18),250);setTimeout(()=>beep(990,.9,.15),500)};
 let wake=null,wakeWanted=false,wakePending=false;
@@ -1809,6 +1951,7 @@ function trainingGuide(s,run){
 }
 function renderRun(){
   const run=R(),el=$('#run');
+  syncLandscape();
   $('#main').inert=!!run;
   $('header.top').inert=!!run;
   clearInterval(tickT);tickT=null;
@@ -1851,7 +1994,7 @@ function renderRun(){
   }
   const timedStep=s.k==='t'||s.k==='rest'||run.stage==='hold';
   if(timedStep)tickT=setInterval(tick,200);
-  el.innerHTML=`<div class="rtop"><span class="ph">${ph}</span>${timedStep&&s.k!=='rest'?`<time aria-label="Tiempo restante">${fmt(run.rem/1000)}</time>`:''}<button data-a="snd" aria-pressed="${ST.sound}">${ST.sound?'Sonido sí':'Sonido no'}</button><button data-a="exit">Salir</button></div><div><div class="bar"><i style="width:${Math.round(run.i/(n-1)*100)}%"></i></div><div class="rbody"><div class="rin">${body}</div></div></div><div class="ract">${act}</div>`;
+  el.innerHTML=`<div class="rtop"><span class="ph">${ph}</span>${timedStep&&s.k!=='rest'?`<time aria-label="Tiempo restante">${fmt(run.rem/1000)}</time>`:''}<button data-a="snd" aria-pressed="${ST.sound}">${ST.sound?'Sonido sí':'Sonido no'}</button><button data-a="exit">Salir</button></div><div><div class="bar"><i style="width:${Math.round(run.i/(n-1)*100)}%"></i></div><div class="rbody"><div class="rin">${body}${s.k==='end'?'':soundControl(place.id)}</div></div></div><div class="ract">${act}</div>`;
   el.style.gridTemplateRows='auto minmax(0,1fr) auto';
   el.children[1].style.cssText='display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0';
   if(animatedStep!==s){animatedStep=s;stepStart=motionClock}
@@ -2228,7 +2371,8 @@ ${pending?`<p>Sesión pendiente · Día ${pending.day} · Paso ${pending.i+1} de
 ${dailyMissions()}
 ${weeklyPanel()}
 <section class="blk wrap"><h2>La sesión de hoy</h2><p>${beltLabel(dojoRank().rank)}</p>
-<button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button><div class="grid3">${items}</div></section>
+<button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button>
+${soundControl(activePlace().id)}<div class="grid3">${items}</div></section>
 <section class="blk wrap"><div class="stats">
 <div class="st"><div class="n hot">${streak()}</div>días seguidos</div>
 <div class="st"><div class="n">${week7}<span class="mut" style="font-size:.5em">/7</span></div>entrenos en 7 días<div class="week">${wk.map(d=>`<i class="${ds[d]&&ds[d].train?'on':ds[d]&&ds[d].med?'med':''}" title="${d}"></i>`).join('')}</div></div>
@@ -2854,7 +2998,7 @@ document.addEventListener('click',e=>{
         const dialog=document.createElement('dialog');
         dialog.innerHTML='<form method="dialog"><h3>¿Salir sin guardar esta sesión?</h3><div class="seg"><button value="stay">Seguir entrenando</button><button class="prim" value="exit">Salir sin guardar</button></div></form>';
         const paused=run.paused;
-        pauseRun(run);
+        pauseRun(run);syncLandscape();
         dialog.onclose=()=>{
           dialog.remove();
           if(R()!==run)return;
@@ -2862,6 +3006,7 @@ document.addEventListener('click',e=>{
             clearDraft();ST.run=null;keepAwake(false);renderRun();render();
           }else{
             if(!paused)resumeRun(run);
+            syncLandscape();
           }
         };
         document.body.append(dialog);
@@ -2870,7 +3015,7 @@ document.addEventListener('click',e=>{
       }
     case 'snd':ST.sound=!ST.sound;try{localStorage.setItem('f15-sound',ST.sound?'1':'0')}catch(x){}if(ST.sound)beep(880,.25,.2);
       b.textContent=ST.sound?'Sonido sí':'Sonido no';
-      b.setAttribute('aria-pressed',ST.sound);break;
+      b.setAttribute('aria-pressed',ST.sound);refreshSoundControls();syncLandscape();break;
     case 'medGo':{const v=$('#voice');ST.voice=!!(v&&v.checked);medStart();break}
     case 'motion':
       stillGarden=!stillGarden;
