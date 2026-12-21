@@ -119,15 +119,40 @@ section.blk{padding-block:28px}
     <p>Si la pantalla no cambia, vuelve a cargar la app con conexión. No hace falta borrar tus datos.</p>
     <a href="./index.html?recargar=1#hoy">Volver a cargar Mi Dojo</a>
     <p id="boot-code" role="status"></p>
+    <button id="rescue" hidden>Descargar historial local</button>
+    <p id="rescue-note" hidden>Guarda esta copia en un lugar privado. Puede incluir registros de molestias.</p>
   </section>
 </main>
 <script>
 (function(){
   var panel=document.getElementById('boot');
+  // Recuperación independiente del arranque. Nunca modifica el historial.
+  var rescue=document.getElementById('rescue');
+  var note=document.getElementById('rescue-note');
+  function offerRescue(){
+    if(!panel.isConnected)return;
+    try{
+      var raw=window.localStorage.getItem('f15-recs');
+      if(!raw)return;
+      rescue.hidden=false;
+      note.hidden=false;
+      rescue.onclick=function(){
+        var link=document.createElement('a');
+        link.href=URL.createObjectURL(new Blob([raw],{type:'application/json'}));
+        link.download='Mi-Dojo-recuperacion.json';
+        link.click();
+        setTimeout(function(){URL.revokeObjectURL(link.href)},60000);
+      };
+    }catch(error){
+      note.hidden=false;
+      note.textContent='El navegador no permite leer el historial. No borres los datos de este sitio.';
+    }
+  }
   function failed(event){
     if(!panel.isConnected)return;
     panel.querySelector('h1').textContent='No se pudo abrir Mi Dojo';
-    document.getElementById('boot-code').textContent='Inicio · '+(event.error&&event.error.name||'Error')+' · '+(event.lineno||0);
+    offerRescue();
+    document.getElementById('boot-code').textContent='Inicio · '+(event.error&&event.error.name||'Error')+' · '+(event.lineno||0)+' · '+(event.colno||0);
   }
   window.addEventListener('error',failed);
   window.addEventListener('load',function(){window.removeEventListener('error',failed)});
@@ -193,6 +218,9 @@ section.blk{padding-block:28px}
 @media(max-width:360px){
   #run .rtop button,#run .ract button{padding-inline:7px}
 }
+.backup label{display:block;margin:12px 0}
+.backup input,.backup textarea{display:block;width:100%;margin-top:6px;padding:10px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;font-size:16px}
+.backup button[hidden]{display:none}
 .pending-session,.exit-run{background:linear-gradient(115deg,#20283e,#17182e);border:1px solid #535471;border-radius:16px;color:#fff8eb;padding:16px}
 .pending-session{margin-bottom:16px}
 .pending-session strong,.exit-run strong{color:#a3e9cf}
@@ -795,8 +823,8 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
 </style>
 
 <script>
-{
-const $=s=>document.querySelector(s);
+(function(){
+function $(selector){return document.querySelector(selector)}
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const dstr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -1488,7 +1516,7 @@ function cleanHistory(list){
   }
   return {records,rejected};
 }
-let storageIssue='',lastRaw=null,recoveryRaw=null;
+let storageIssue='',lastRaw=null,recoveryRaw=null,storageReady=false;
 const storageMessages={
   read:'No se pudo leer el historial. No se sobrescribirá. Copia los datos de esta sesión antes de recargar.',
   corrupt:'El historial original contiene datos no válidos o duplicados. Se muestran los registros válidos sin sobrescribir el original. Guarda ambas copias antes de recargar.',
@@ -1496,16 +1524,18 @@ const storageMessages={
   write:'No se pudo guardar el historial en el dispositivo. Los datos están en memoria; copia tus datos antes de cerrar o reintenta el guardado.'
 };
 function updateStorageNotice(){
-  const notice=$('#storageNotice');
+  if(typeof document==='undefined')return;
+  const notice=document.getElementById('storageNotice');
   if(!notice)return;
   notice.hidden=!storageIssue;
-  $('#storageMessage').textContent=storageMessages[storageIssue]||'';
-  $('#showOriginal').hidden=recoveryRaw===null;
-  $('#retryStorage').hidden=storageIssue!=='write';
+  document.getElementById('storageMessage').textContent=storageMessages[storageIssue]||'';
+  document.getElementById('showOriginal').hidden=recoveryRaw===null;
+  document.getElementById('retryStorage').hidden=storageIssue!=='write';
 }
 function warnBeforeUnload(e){e.preventDefault();e.returnValue=''}
 function setStorageIssue(issue){
-  storageIssue=issue;updateStorageNotice();
+  storageIssue=issue;
+  if(storageReady)updateStorageNotice();
   if(typeof window!=='undefined'){
     if(issue)window.addEventListener('beforeunload',warnBeforeUnload);
     else window.removeEventListener('beforeunload',warnBeforeUnload);
@@ -2095,7 +2125,7 @@ function toast(t){let el=document.getElementById('toast');if(!el){el=document.cr
 /* ---------- Copia de seguridad ---------- */
 // Mantener el identificador de las copias v1 anteriores al cambio de nombre.
 function exportData(){return JSON.stringify({app:'fuerza15',v:1,recs:ST.recs})}
-function importData(txt){
+function previewBackup(txt){
   let d;try{d=JSON.parse(txt)}catch(e){return 'El texto no es una copia válida.'}
   if(!Array.isArray(d)&&(!isObject(d)||(own(d,'app')&&d.app!=='fuerza15')||(own(d,'v')&&d.v!==1)))return 'La copia no corresponde a una versión compatible de Mi Dojo.';
   const list=Array.isArray(d)?d:d.recs;if(!Array.isArray(list))return 'No encontré sesiones en ese texto.';
@@ -2103,18 +2133,62 @@ function importData(txt){
   for(const r of list){
     if(!validRecord(r)){invalid++;continue}
     if(have.has(r.id)){duplicates++;continue}
-    const c=JSON.parse(JSON.stringify(r));ST.recs.push(c);have.add(c.id);added.push(c);
+    have.add(r.id);added.push(r);
   }
+  return {added,invalid,duplicates};
+}
+function importData(txt){
+  const result=previewBackup(txt);
+  if(typeof result==='string')return result;
+  const {added,invalid,duplicates}=result;
+  for(const r of added)ST.recs.push(r);
   if(added.length)ST.recs.sort((a,b)=>a.ts-b.ts);
   const saved=added.length||storageIssue==='write'?saveLocal():!storageIssue;
   if(saved)added.forEach(sendRemote);
   render();
-  let msg=saved?`Importadas ${added.length} sesiones nuevas.`:`Añadidas ${added.length} sesiones en memoria; no guardadas en el dispositivo.`;
+  let msg=saved&&added.length===1?"Se importó 1 registro.":saved?`Importadas ${added.length} sesiones nuevas.`:`Añadidas ${added.length} sesiones en memoria; no guardadas en el dispositivo.`;
   if(invalid)msg+=` ${invalid} registros no válidos omitidos.`;
   if(duplicates)msg+=` ${duplicates} duplicados omitidos.`;
   return msg;
 }
 
+function backupPanel(){
+  return `<section class="blk wrap backup"><h2>Copia de seguridad</h2>
+    <p>Guarda tu historial de entrenos, meditaciones y ajustes de nivel. La sesión pendiente y las preferencias se quedan en este dispositivo.</p>
+    <p class="mut small">El archivo incluye tus registros de molestias. Guárdalo en un lugar privado.</p>
+    <div class="seg"><button data-a="downloadBackup">Descargar archivo JSON</button><button data-a="copyData">Copiar mis datos</button></div>
+    <details id="importPanel"><summary>Importar una copia</summary>
+      <label>Elige un archivo JSON<input type="file" id="backupFile" accept=".json,application/json"></label>
+      <label>O pega aquí el texto de la copia<textarea id="imp" rows="4"></textarea></label>
+      <button data-a="reviewBackup">Revisar copia</button>
+      <p id="impMsg" role="status"></p>
+      <button data-a="impData" hidden>Confirmar importación</button>
+    </details>
+    <p id="backupStatus" role="status"></p></section>`;
+}
+function reviewBackup(){
+  const result=previewBackup($('#imp').value);
+  const ok=typeof result!=='string';
+  $('#impMsg').textContent=ok?
+    `Nuevos registros · ${result.added.length}. Duplicados · ${result.duplicates}. No válidos · ${result.invalid}. Se conservará tu historial actual.`:result;
+  $('[data-a=impData]').hidden=!ok||!result.added.length;
+}
+async function readBackupFile(input){
+  const file=input.files[0];
+  if(!file)return;
+  const field=$('#imp');
+  field.value='';
+  $('[data-a=impData]').hidden=true;
+  $('#impMsg').textContent='Leyendo copia…';
+  try{
+    const text=await file.text();
+    if(!field.isConnected||input.files[0]!==file)return;
+    field.value=text;
+    reviewBackup();
+  }catch{
+    if(field.isConnected&&input.files[0]===file)$('#impMsg').textContent='No se pudo leer el archivo. Prueba a pegar el texto.';
+  }
+}
 /* ---------- Pantalla de entreno ---------- */
 let tickT=null,lastBeep=-1;
 // Congelar el tiempo restante una sola vez, incluso si se abre Salir durante una pausa.
@@ -3357,9 +3431,7 @@ ${achievementPanel()}
 <section class="blk wrap two">
 <div><h2>Niveles</h2>${ORDER.map(k=>`<div class="lvrow"><span>${TR[k].n}</span><div class="tr"><i style="width:${lv[k]/TR[k].lv.length*100}%"></i></div><span class="small">${lv[k]}/${TR[k].lv.length}</span></div>`).join('')}</div></section>
 <section class="blk wrap"><h2>Volumen por sesión</h2><div class="tchips">${ORDER.map(k=>`<button data-tr="${k}" aria-pressed="${k===ST.track}">${TR[k].n}</button>`).join('')}</div><svg id="ch" role="img" aria-label="Gráfica de volumen"></svg><p class="small mut">Suma de repeticiones (o segundos) de las series registradas. La etiqueta N indica el nivel usado.</p></section>
-<section class="blk wrap"><h2>Copia de seguridad</h2><p class="mut" style="max-width:70ch">Copia tus datos para llevarlos a otro navegador o a la versión de la app en tu propio dominio.</p>
-<p><button data-a="copyData">Copiar mis datos</button></p>
-<details><summary>Importar una copia</summary><textarea id="imp" rows="4" style="width:100%;font:14px monospace;border-radius:10px;padding:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)" placeholder="Pega aquí el texto copiado"></textarea><p><button data-a="impData">Importar</button> <span id="impMsg" class="small"></span></p></details></section>
+${backupPanel()}
 <section class="blk wrap"><h2>Historial</h2><div class="hist">${hist.length?hist.map(r=>`<div><span>${esc(r.date)} · ${r.kind==='med'?'Meditación':'Día '+esc(r.day)}</span><span class="mut">${Number(r.mins)||0} min${r.pain&&r.pain!=='no'?' · muñecas: '+esc(r.pain):''}</span></div>`).join(''):'<p class="mut">Aún no hay sesiones. La primera aparecerá aquí.</p>'}</div></section>`;
 }
 function drawChart(){
@@ -3528,7 +3600,15 @@ function refreshMissions(){
 document.addEventListener('visibilitychange',refreshMissions);
 setInterval(refreshMissions,30000);
 addEventListener('hashchange',()=>{if(ST.med&&view()!=='meditar')medStop();render();scrollTo(0,0)});
+document.addEventListener('input',e=>{
+  if(e.target.id!=='imp')return;
+  $('#backupFile').value='';
+  $('#impMsg').textContent='';
+  $('[data-a=impData]').hidden=true;
+});
+
 document.addEventListener('change',e=>{
+  if(e.target.id==='backupFile'){readBackupFile(e.target);return}
   if(e.target.id==='focusChoice'){setFocusMode(e.target.checked);return}
   if(e.target.closest('.adapt')){
     const id=e.target.id;
@@ -3700,8 +3780,33 @@ document.addEventListener('click',e=>{
     }
     case 'medStop':medStop();break;
     case 'medBack':ST.med=null;render();break;
-    case 'copyData':navigator.clipboard.writeText(exportData()).then(()=>toast('Datos copiados. Pégalos en un archivo o en la otra versión de la app.')).catch(()=>{const t=$('#imp');if(t){t.closest('details').open=true;t.value=exportData();t.select()}toast('Copia el texto seleccionado.')});break;
-    case 'impData':toast(importData($('#imp').value));break;
+    case 'downloadBackup':{
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([exportData()],{type:'application/json'}));
+      a.download='Mi-Dojo-'+todayS()+'.json';
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      break;
+    }
+    case 'copyData':{
+      const text=exportData();
+      const fallback=()=>{
+        const t=$('#imp');if(!t)return;
+        $('#importPanel').open=true;
+        t.value=text;t.dispatchEvent(new Event('input',{bubbles:true}));t.select();
+        $('#impMsg').textContent='Copia manualmente el texto seleccionado.';
+      };
+      if(!navigator.clipboard?.writeText)fallback();
+      else navigator.clipboard.writeText(text).then(()=>toast('Datos copiados.'),fallback);
+      break;
+    }
+    case 'reviewBackup':reviewBackup();break;
+    case 'impData':{
+      const msg=importData($('#imp').value);
+      $('#backupStatus').textContent=msg;
+      $('#backupStatus').scrollIntoView({block:'center'});
+      break;
+    }
     case 'showMemory':case 'showOriginal':{
       const t=$('#storageCopy');t.value=a==='showOriginal'?recoveryRaw:exportData();t.hidden=false;t.focus();t.select();break;
     }
@@ -3717,13 +3822,15 @@ function start(data){
       ST.run.paused=true;ST.run.pauseStart=ST.run.pauseStart??Date.now();ST.run.rem=ST.run.rem??0;
     }
     $('#run').classList.add('on');document.body.style.overflow='hidden';renderRun()}
-  render();initDB();prepareOffline();
+  render();
+  storageReady=true;updateStorageNotice();
+  initDB();prepareOffline();
   if(window.claude&&window.claude.use)window.claude.use('tts').then(t=>{if(t){ST.tts=t;if(view()==='meditar'&&!ST.med)render()}}).catch(()=>{});
 }
 const H=window.claude&&window.claude.hot;
 if(H)H.snapshot(()=>({run:ST.run&&!ST.run.done?ST.run:null}));
 if(H&&H.ready)H.ready(start);else start(H&&H.data||{});
-}
+})();
 </script>
 </body>
 </html>

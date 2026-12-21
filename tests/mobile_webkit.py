@@ -21,6 +21,11 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
             page.route('https://fonts.googleapis.com/**',lambda r:r.abort())
             if restricted:
                 page.add_init_script("""{
+                    const query=document.querySelector.bind(document);
+                    document.querySelector=function(selector){
+                        if(selector==='#storageNotice')throw new ReferenceError('storage selector');
+                        return query(selector);
+                    };
                     window.IntersectionObserver=undefined;
                     window.ResizeObserver=undefined;
                     MediaQueryList.prototype.addEventListener=undefined;
@@ -40,6 +45,34 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
             page.wait_for_selector('#run .tatami')
             assert not errors, errors
             page.close()
+
+        # El aviso no debe impedir abrir Hoy ni sobrescribir una copia ilegible.
+        page=browser.new_page(**device)
+        page.add_init_script("localStorage.setItem('f15-recs','{bad')")
+        page.goto(url)
+        page.wait_for_selector('#main [data-a=start]')
+        assert page.is_visible('#storageNotice')
+        assert page.evaluate("localStorage.getItem('f15-recs')")== '{bad'
+        page.close()
+
+        # Una excepción temprana debe dejar una vía de rescate independiente.
+        page=browser.new_page(**device)
+        # La excepción debe originarse en el propio documento. WebKit puede
+        # ocultar el tipo de error de un script inyectado por Playwright.
+        def break_startup(route):
+            response=route.fetch()
+            html=response.text().replace('const RM=matchMedia(',
+                "localStorage.setItem('f15-recs','[]'); missingStartupFunction(); const RM=matchMedia(",1)
+            route.fulfill(response=response,body=html)
+        page.route(url,break_startup)
+        page.goto(url)
+        page.wait_for_selector('#rescue')
+        code=page.inner_text('#boot-code')
+        assert 'ReferenceError' in code, code
+        with page.expect_download() as copy:
+            page.click('#rescue')
+        assert copy.value.path().read_text()=='[]'
+        page.close()
 
         # Si el navegador no ejecuta JavaScript, aún debe verse la ayuda.
         page=browser.new_page(**device,java_script_enabled=False)
