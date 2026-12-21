@@ -387,6 +387,11 @@ with sync_playwright() as pw:
         const data=Array.from({length:200},(_,i)=>({...sample,id:'s'+(i+1),ts:sample.ts+i}));
         localStorage.setItem('f15-recs',JSON.stringify(data));
     }''')
+    # Las recargas de estas escenas sustituyen la sesión anterior de prueba.
+    def replace_pending(dialog):
+        assert dialog.message == "¿Descartar la sesión pendiente y empezar otra?"
+        dialog.accept()
+    p.on("dialog", replace_pending)
     for place,kind in [('sendero','leaves'),('pagoda','maple'),('sakura','petals'),('monasterio','snow'),('fuji','motes')]:
         p.evaluate("id=>localStorage.setItem('mi-dojo-place',id)",place)
         p.reload()
@@ -465,4 +470,6 @@ with sync_playwright() as pw:
     assert ev("records().at(-1).ex.find(e=>e.tr==='plank').sets.length===3")
     click('close')
     assert ev("!document.querySelector('main').inert && !document.querySelector('header.top').inert")
+    from pwa import check_pwa
+    check_pwa(br)
     br.close()
