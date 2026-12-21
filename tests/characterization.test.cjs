@@ -191,7 +191,7 @@ function movement(){
   return vm.runInContext(html.slice(html.indexOf('const S={h:'),html.indexOf('let pupil='))+
     html.slice(html.indexOf('const tempos='),html.indexOf('function drawFig('))+
     html.slice(html.indexOf('function movementBox('),html.indexOf('function leaveArena('))+
-    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt})',ctx);
+    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt,trainingLoad})',ctx);
 }
 
 test('all projections stay finite and planted supports remain fixed',()=>{
@@ -628,5 +628,25 @@ test('respiración 4-6, parpadeo y esfuerzo siguen el reloj del ejercicio',()=>{
     assert.ok(frames.some(f=>f.blink===1));
     assert.ok(frames.filter(f=>f.blink>0).length<65);
     assert.ok(frames.every(f=>Object.values(f).every(Number.isFinite)));
+  }
+});
+
+test('el esfuerzo visual cuenta solo series positivas y se disipa durante el descanso',()=>{
+  const {gestureAt,trainingLoad}=movement();
+  assert.equal(trainingLoad({}),0);
+  assert.equal(trainingLoad({push:[0,null],row:[8]}),.125);
+  const load=trainingLoad({push:[8,9,10],row:[6,7,8],plank:[30,35,40]});
+  assert.equal(load,1);
+  for(const aki of [false,true]){
+    for(const duration of [8,20,45]){
+      const at=t=>gestureAt('stand','',0,t,aki,load,duration);
+      assert.equal(at(0).fatigue,1);
+      assert.equal(at(duration/2).fatigue,.5);
+      assert.ok(at(0).effort>at(duration/2).effort);
+      assert.equal(at(duration).effort,0);
+      assert.equal(at(duration+15).fatigue,0);
+    }
+    assert.equal(gestureAt('push','push:1',1,30,aki,load).fatigue,1);
+    assert.equal(gestureAt('push','push:1',1,30,aki).fatigue,0);
   }
 });

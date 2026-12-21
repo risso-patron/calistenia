@@ -430,6 +430,13 @@ with sync_playwright() as pw:
     assert p.locator('#run .tatami').count()==0
     click('save')
     assert p.locator('#run .nxt').count()==1
+    recovery=p.locator('#run .rest .recovery .sweat')
+    assert float(recovery.get_attribute('opacity'))>0
+    assert p.locator('#run .nxt .sweat').count()==0
+    click('pause')
+    frozen_load=recovery.get_attribute('opacity')
+    click('add')
+    assert recovery.get_attribute('opacity')==frozen_load
     # Destinos avanzados en el perfil temporal de pruebas.
     ev('''() => {
         const sample=records().find(r=>r.kind==='train');
@@ -496,7 +503,11 @@ with sync_playwright() as pw:
     for _ in range(5):
         click('skip')
     for round_index in range(3):
-        for _ in range(2):
+        for exercise in range(2):
+            if round_index or exercise:
+                assert float(stage.locator('.sweat').first.get_attribute('opacity'))>0
+            else:
+                assert stage.locator('.sweat').count()==0
             click('done')
             p.fill('#reps','8')
             click('save')
