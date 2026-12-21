@@ -208,6 +208,15 @@ with sync_playwright() as pw:
             assert p.locator('#group-core details').evaluate('d => d.open')
         else:
             assert p.locator('.journey .n').all_text_contents()[-1]=='15'
+            report=p.locator('.ren-report')
+            assert '15 min' in report.inner_text()
+            assert report.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            p.click('[data-report=previous]')
+            assert 'Semana completa' in report.inner_text()
+            assert ev("document.activeElement.dataset.report==='previous'")
+            p.click('[data-report=current]')
+            assert 'Hasta hoy' in report.inner_text()
+            assert 'Propuesta para la próxima semana' in report.inner_text()
             assert p.locator('.cal i').count()==28
             p.click('[data-tr=core]')
             assert p.locator('[data-tr=core]').get_attribute('aria-pressed')=='true'
