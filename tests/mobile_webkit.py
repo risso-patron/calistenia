@@ -37,10 +37,38 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
             page.wait_for_selector('#main [data-a=start]')
             if restricted:
                 assert page.is_visible('#storageNotice')
+            else:
+                def above_nav(selector):
+                    box=page.locator(selector).bounding_box()
+                    assert box['y']>=0 and box['y']+box['height']<=page.locator('nav').bounding_box()['y'], box
+
+                def jump(selector):
+                    page.select_option('#sectionJump',value=selector)
+                    page.wait_for_function('(s)=>document.activeElement===document.querySelector(s)',arg=selector)
+                    assert page.locator('#sectionJump').input_value()==''
+                    top=page.locator(selector).bounding_box()['y']
+                    assert page.locator('header.top').bounding_box()['height']<=top<page.locator('nav').bounding_box()['y'], (selector,top)
+
+                above_nav('[data-a=start]')
+                jump('#todayPlan')
+                jump('#main')
+                above_nav('[data-a=start]')
             for view in ('ejercicios','progreso','meditar','hoy'):
                 page.click(f'nav a[href="#{view}"]')
                 page.wait_for_selector(f'nav a[href="#{view}"][aria-current=page]')
                 assert page.inner_text('#main').strip()
+                if restricted:
+                    continue
+                if view=='ejercicios':
+                    jump('#group-core')
+                    jump('#group-mob')
+                if view=='progreso':
+                    jump('#historyList')
+                    jump('.backup')
+                    jump('.adventure')
+                if view=='meditar':
+                    assert not page.is_visible('#sectionJump')
+                    above_nav('[data-a=medGo]')
             page.click('[data-a=start]')
             page.wait_for_selector('#run .tatami')
             assert not errors, errors

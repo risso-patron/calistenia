@@ -43,6 +43,10 @@ nav a[href="#meditar"][aria-current=page]{background:#302944;color:#e1d2ff}
 <header class="top"><div class="wrap">
 <div class="brand">Mi <b>Dojo</b></div>
 <span id="sync">Cargando…</span>
+<label class="shortcuts" hidden>
+  <span aria-hidden="true">Ir a <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 6 5 5 5-5"/></svg></span>
+  <select id="sectionJump" aria-label="Ir a una parte de esta sección"></select>
+</label>
 <nav aria-label="Secciones">
 <a href="#hoy"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4Q12 7 22 4M4 7h16M3 11h18M7 7L6 21M17 7l1 14M12 7v4"/></svg>Hoy</a>
 <a href="#ejercicios"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20M5 5v15M19 5v15M3 20h4M17 20h4M9 5v6M15 5v6M9 11a2 2 0 1 0 .01 0M15 11a2 2 0 1 0 .01 0"/></svg>Ejercicios</a>
@@ -819,6 +823,43 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
  .tea .orb{width:min(42vw,180px)}
  .sakura:has(.breath) .garden{height:16svh;aspect-ratio:auto}
  .sakura:has(.breath) .garden svg{top:65%;transform:translate(-69%,-65%)}
+}
+
+.shortcuts{display:none}
+@media(max-width:720px){
+ header.top .wrap{min-height:52px;padding-inline:14px}
+ .brand{font-size:21px}
+ .shortcuts:not([hidden]){display:grid;position:relative;min-height:44px;align-items:center}
+ .shortcuts span{display:flex;align-items:center;gap:10px;padding:5px 14px;border:1px solid #895141;background:#322135;color:#ffbc91;border-radius:22px;font-weight:700}
+ .shortcuts:focus-within span{outline:2px solid var(--acc)}
+ .shortcuts select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
+ #main .jump-target{scroll-margin-top:64px}
+ section.blk{padding-block:16px}
+ .landscape{min-height:140px;padding-block:14px}
+ .landscape h1,.tea h1{font-size:30px}
+ .pupils,.library .jump{margin-bottom:14px}
+ .dawn{height:105px;height:clamp(70px,15svh,148px);object-fit:cover;object-position:center 32%}
+ .training{padding-top:4px}
+ .hero h1{font-size:clamp(25px,6.6vw,31px)}
+ .hero .k{margin-bottom:4px;font-size:12px}
+ .adapt{padding:8px;margin-top:10px;gap:6px}
+ .adapt label{font-size:13px}
+ .adapt select{margin-top:3px}
+ .hero .meta{font-size:15px;line-height:1.35;margin:8px 0}
+ .hero .big{min-height:48px}
+ .chips{margin-top:10px;gap:6px}
+ .tea .intro{margin:6px 0 10px;line-height:1.4}
+ .tea .group{margin:10px 0 4px}
+ .tea .seg{margin:4px 0 8px}
+ .tea button[data-a=medGo]{margin:8px 0 16px}
+}
+@media(min-width:350px) and (max-width:720px){
+ .adapt{grid-template-columns:1fr 1fr}
+}
+@media(max-height:680px) and (max-width:720px){
+ .dawn{height:60px}
+ .training .adapt{grid-template-columns:1fr 1fr}
+ .training .adapt label{display:flex;flex-direction:column;justify-content:space-between}
 }
 </style>
 
@@ -3034,7 +3075,7 @@ ${preparationPanel()}
 <div class="wrap welcome">${renWelcome(day)}${reminderPanel()}</div>
 ${dailyMissions()}
 ${weeklyPanel()}
-<section class="blk wrap"><h2>La sesión de hoy</h2>${plan.blocks>1?`<p>Repite estos movimientos en orden durante ${plan.blocks} bloques.</p>`:''}<p>${beltLabel(dojoRank().rank)}</p>
+<section class="blk wrap" id="todayPlan"><h2>La sesión de hoy</h2>${plan.blocks>1?`<p>Repite estos movimientos en orden durante ${plan.blocks} bloques.</p>`:''}<p>${beltLabel(dojoRank().rank)}</p>
 <button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button>
 ${soundControl(activePlace().id)}<div class="grid3">${items}</div></section>
 <section class="blk wrap"><div class="stats">
@@ -3044,7 +3085,7 @@ ${soundControl(activePlace().id)}<div class="grid3">${items}</div></section>
 </div></section>
 <section class="blk wrap"><div class="medcard"><div><h2 style="margin:0 0 6px">Cierra el día respirando</h2><p style="margin:0">Elige una meditación guiada, música o una práctica breve.</p></div><button data-go="meditar">Ir a meditar</button></div></section>
 ${offlinePanel()}
-<section class="blk wrap"><p class="note small"><b>Muñecas.</b> El programa evita apoyar la palma con la muñeca doblada: las flexiones van sobre puños y el resto se hace con bandas, pierna y core. No sustituye la valoración de un fisioterapeuta; confirma con tu profesional qué apoyos tienes permitidos y para si algo duele.</p>
+<section class="blk wrap" id="care"><p class="note small"><b>Muñecas.</b> El programa evita apoyar la palma con la muñeca doblada: las flexiones van sobre puños y el resto se hace con bandas, pierna y core. No sustituye la valoración de un fisioterapeuta; confirma con tu profesional qué apoyos tienes permitidos y para si algo duele.</p>
 <p class="small mut">Rotación: A → B → C → D. Cada ejercicio sube de nivel solo cuando completas el máximo de repeticiones en las 3 series dos sesiones seguidas.</p></section>`;
 }
 function landscape(image,kanji,section,title){
@@ -3430,9 +3471,9 @@ ${achievementPanel()}
 <section class="blk wrap">${stampBook()}</section>
 <section class="blk wrap two">
 <div><h2>Niveles</h2>${ORDER.map(k=>`<div class="lvrow"><span>${TR[k].n}</span><div class="tr"><i style="width:${lv[k]/TR[k].lv.length*100}%"></i></div><span class="small">${lv[k]}/${TR[k].lv.length}</span></div>`).join('')}</div></section>
-<section class="blk wrap"><h2>Volumen por sesión</h2><div class="tchips">${ORDER.map(k=>`<button data-tr="${k}" aria-pressed="${k===ST.track}">${TR[k].n}</button>`).join('')}</div><svg id="ch" role="img" aria-label="Gráfica de volumen"></svg><p class="small mut">Suma de repeticiones (o segundos) de las series registradas. La etiqueta N indica el nivel usado.</p></section>
+<section class="blk wrap" id="volume"><h2>Volumen por sesión</h2><div class="tchips">${ORDER.map(k=>`<button data-tr="${k}" aria-pressed="${k===ST.track}">${TR[k].n}</button>`).join('')}</div><svg id="ch" role="img" aria-label="Gráfica de volumen"></svg><p class="small mut">Suma de repeticiones (o segundos) de las series registradas. La etiqueta N indica el nivel usado.</p></section>
 ${backupPanel()}
-<section class="blk wrap"><h2>Historial</h2><div class="hist">${hist.length?hist.map(r=>`<div><span>${esc(r.date)} · ${r.kind==='med'?'Meditación':'Día '+esc(r.day)}</span><span class="mut">${Number(r.mins)||0} min${r.pain&&r.pain!=='no'?' · muñecas: '+esc(r.pain):''}</span></div>`).join(''):'<p class="mut">Aún no hay sesiones. La primera aparecerá aquí.</p>'}</div></section>`;
+<section class="blk wrap" id="historyList"><h2>Historial</h2><div class="hist">${hist.length?hist.map(r=>`<div><span>${esc(r.date)} · ${r.kind==='med'?'Meditación':'Día '+esc(r.day)}</span><span class="mut">${Number(r.mins)||0} min${r.pain&&r.pain!=='no'?' · muñecas: '+esc(r.pain):''}</span></div>`).join(''):'<p class="mut">Aún no hay sesiones. La primera aparecerá aquí.</p>'}</div></section>`;
 }
 function drawChart(){
   const svg=$('#ch');if(!svg)return;const W=svg.clientWidth||600,H=240,m={l:36,r:12,t:22,b:28};
@@ -3574,11 +3615,56 @@ function medStop(){
 const VIEWS={hoy:vHoy,ejercicios:vLib,progreso:vProg,meditar:vMed};
 const view=()=>{const h=location.hash.slice(1);return VIEWS[h]?h:'hoy'};
 const figuresByRank=RANKS.map((_,i)=>silhouette(i/(RANKS.length-1)));
+// Se resuelve el destino al elegirlo porque algunos paneles se renuevan solos.
+function mobileLinks(v){
+  if(v==='hoy')return [
+    ['.welcome','Sensei Ren'],['#reminder','Recordatorio'],['.missions','Misiones de hoy'],
+    ['.weekly','Retos semanales'],['#todayPlan','Rutina y movimientos'],['.stats','Estadísticas'],
+    ['.medcard','Meditación'],['#offline','Sin conexión'],['#care','Cuidados y niveles']
+  ];
+  if(v==='ejercicios')return [['.pupils','Personajes y vestuario'],
+    ...ORDER.map(k=>['#group-'+k,TR[k].n]),['#group-mob','Movilidad y calentamiento']];
+  if(v==='progreso')return [
+    ['.journey','Resumen'],['.ren-report','Informe semanal'],['.xp-panel','Experiencia'],
+    ['.ranks','Rangos'],['.evolution','Evolución'],['.adventure','Mapa de aventura'],
+    ['.achievements','Álbum de logros'],['.stamp-book','Diario'],['.two','Niveles'],
+    ['#volume','Volumen por sesión'],['.backup','Copia de seguridad'],['#historyList','Historial']
+  ];
+  return [];
+}
+function setupShortcuts(v){
+  const select=$('#sectionJump');
+  const links=mobileLinks(v).filter(([selector])=>$(selector));
+  select.parentElement.hidden=!links.length;
+  select.options.length=0;
+  if(!links.length)return;
+  select.add(new Option('Ir a…',''));
+  select.add(new Option('Volver arriba','#main'));
+  for(const [selector,label] of links)select.add(new Option(label,selector));
+}
+function jumpToPanel(panel){
+  if(!panel)return;
+  panel.classList.add('jump-target');
+  if(!panel.hasAttribute('tabindex'))panel.tabIndex=-1;
+  panel.focus({preventScroll:true});
+  panel.scrollIntoView({block:'start'});
+}
+$('#sectionJump').addEventListener('change',event=>{
+  const select=event.target;
+  if(!select.value)return;
+  const target=$(select.value);
+  select.value='';
+  jumpToPanel(target);
+});
 function render(){
   document.body.dataset.stage=RANKS.indexOf(dojoRank().rank);
   paintOutfit(document.body,equipped());
   document.body.style.setProperty('--belt',dojoRank().rank.color);
   const v=view();$('#main').innerHTML=VIEWS[v]();
+  setupShortcuts(v);
+  // El botón queda junto a la práctica elegida, antes de las opciones en móvil.
+  const play=$('.tea [data-a=medGo]');
+  if(play&&matchMedia('(max-width:720px)').matches)$('.tea .intro').after(play);
   document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
   document.querySelectorAll('.evolution figure').forEach(frame=>drawEvolution(frame));
   drawJournal();
@@ -3629,8 +3715,7 @@ document.addEventListener('change',e=>{
   }
   if(e.target.id!=='groupJump'||!e.target.value)return;
   const group=document.getElementById('group-'+e.target.value);
-  group.focus({preventScroll:true});
-  group.scrollIntoView({block:'start'});
+  jumpToPanel(group);
   e.target.value='';
 });
 document.addEventListener('click',e=>{

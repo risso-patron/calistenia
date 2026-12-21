@@ -70,6 +70,9 @@ with sync_playwright() as pw:
         p.set_viewport_size({'width':width,'height':800})
         assert ev('document.documentElement.scrollWidth<=innerWidth')
         assert p.locator('[data-a=start]').bounding_box()['y'] < 700
+        assert p.is_visible('#sectionJump') == (width==375)
+        if width==375:
+            assert ev("document.querySelector('[data-a=start]').getBoundingClientRect().bottom <= document.querySelector('nav').getBoundingClientRect().top")
     p.set_viewport_size({'width':375,'height':800})
     click('start')
     stage=p.locator('#run .tatami')
