@@ -399,6 +399,7 @@ with sync_playwright() as pw:
     p.locator('.dawn').evaluate('img => img.decode()')
     assert p.locator('.dawn').get_attribute('src')=='assets/kai.webp'
     p.click('nav a[href="#progreso"]')
+    p.click('#tab-logros')
     assert p.locator('.rank-summary .belt-label').inner_text()=='Cinturón amarillo'
     assert p.locator('.ranks li.earned').count()==2
     assert p.locator('.route button.open').count()==2
