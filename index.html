@@ -122,6 +122,9 @@ section.blk{padding-block:28px}
 .tgt{font-size:20px;font-weight:600}
 .clock{font-size:clamp(64px,18vw,128px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .rest .clock{color:var(--acc)}
+.rest:has(.recovery){display:flex;align-items:center;justify-content:center;gap:clamp(8px,3vw,24px)}
+.rin .fig.recovery{width:clamp(64px,21vw,122px);margin:0;flex:none;border-radius:50%;overflow:hidden;
+  background:radial-gradient(circle at 55% 60%,#456065,#182037 72%);box-shadow:inset 0 0 0 1px #97ebcf66}
 .cues{text-align:left;max-width:60ch;margin:0 auto;padding-left:20px;color:var(--mut)}
 .wn{font-size:14px;text-align:left;max-width:60ch;margin:0 auto}
 .ract{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;padding:12px 16px;border-top:1px solid var(--line)}
@@ -949,6 +952,7 @@ function buildFig(svg){
   // Centrar también las posturas horizontales cuando sobra altura.
   const topEdge=y0-(hh-(y1-y0))/2;
   svg.setAttribute('viewBox',`${(cx-w/2).toFixed(1)} ${topEdge.toFixed(1)} ${w.toFixed(1)} ${hh.toFixed(1)}`);
+  if(svg.classList.contains('recovery'))svg.setAttribute('viewBox','56 -4 46 46');
   svg.innerHTML=h;svg._b=1;svg._e=[...svg.children].slice(-parts.length);svg._bd=[...svg.querySelectorAll('.bd')];svg._bands=bands;svg._parts=parts;
 }
 // Segundos de ida, pausa y vuelta. El nivel distingue variantes de una misma pose.
@@ -1084,30 +1088,52 @@ function armFlex(a,b,c){
   return lengths<1?1:1+.09*(1+Math.max(-1,Math.min(1,(x*u+y*v)/lengths)));
 }
 // Un reloj compartido por las dos cámaras y por el visor a media velocidad.
-function gestureAt(d,key,t,seconds,aki){
+// Solo para la sesión en curso. Cada ejercicio bilateral cuenta una vez por ronda.
+function trainingLoad(log){
+  const sets=Object.values(log).flat().filter(value=>value>0).length;
+  return Math.min(1,sets/8);
+}
+function gestureAt(d,key,t,seconds,aki,load=0,recoverySeconds=0){
   const guided=key==='m:breathe';
   const strength=key&&!key.startsWith('m:');
   const hold=d==='plank'||d==='hollow'||d==='hollowTuck';
-  const effort=strength?(hold ? .52+.16*t:t*t*(3-2*t)):0;
+  const recovering=recoverySeconds>0;
+  const progress=recovering?Math.min(1,seconds/recoverySeconds):0;
+  const fatigue=load*(1-progress*progress*(3-2*progress));
+  const effort=recovering?fatigue*.62:strength?(hold ? .52+.16*t:t*t*(3-2*t)):0;
   const breath=guided?t:(1-Math.cos(seconds*2*Math.PI/(strength?3.8:4.8)))/2;
   // Intervalos desiguales con cierre rápido y apertura más lenta.
   const cycle=(seconds+(aki ? .63:0)+(key?.length||0)*.31)%13;
   const since=cycle>=11.3?cycle-11.3:cycle>=6.1?cycle-6.1:cycle-1.9;
   const blink=Math.max(0,Math.min(1,since/.072,(.19-since)/.10));
   const sway=Math.sin(seconds*2.1)*1.5+(d==='march'?7:3)*(2*t-1);
-  return {breath,effort,blink,sway};
+  return {breath,effort,blink,sway,fatigue};
 }
 function drawGesture(svg,t,seconds){
   const {d,tempo}=svg.dataset;
   const aki=pupil==='aki';
   if(!svg._gesture||svg._gesture.aki!==aki){
-    svg._gesture={aki,chest:svg.querySelector('.chest'),eyes:svg.querySelectorAll('.eye-open'),
+    if(svg._load){
+      const x=svg.dataset.v==='f'?-5.25:.45;
+      svg.querySelector('.head').insertAdjacentHTML('beforeend',`
+        <g class="sweat" opacity="0" fill="#90e5fa" stroke="#244769" stroke-width=".3">
+          <path d="M${x} .3c-.2 1.1-1.2 1.8-.9 2.6a.98.98 0 0 0 1.8 0C${x+1.2} 2.1 ${x+.2} 1.4 ${x} .3Z"/>
+          <ellipse cx="${x-.34}" cy="2.5" rx=".25" ry=".48" fill="white" stroke="none"/>
+          <path class="bead" d="M${x-1.6}-.9q-1.3 2.2 0 2.2t0-2.2Z"/>
+        </g>`);
+    }
+    svg._gesture={aki,sweat:svg.querySelector('.sweat'),bead:svg.querySelector('.bead'),chest:svg.querySelector('.chest'),eyes:svg.querySelectorAll('.eye-open'),
       lids:svg.querySelectorAll('.eye-closed'),brows:svg.querySelectorAll('.brow'),
       lips:svg.querySelector('.lips'),tie:svg.querySelector('.hair-motion')};
   }
   const nodes=svg._gesture;
-  const {breath,effort,blink,sway}=gestureAt(d,tempo,t,seconds,aki);
-  const lift=breath*(tempo==='m:breathe' ? .075:.038);
+  const {breath,effort,blink,sway,fatigue}=gestureAt(d,tempo,t,seconds,aki,svg._load,svg._recovery);
+  if(nodes.sweat){
+    nodes.sweat.setAttribute('opacity',Math.min(1,fatigue*2.6));
+    nodes.bead.setAttribute('opacity',Math.max(0,2*fatigue-1));
+    nodes.sweat.setAttribute('transform',`translate(0 ${fatigue*(.7+.55*breath)})`);
+  }
+  const lift=breath*(tempo==='m:breathe' ? .075:.038+.046*fatigue);
   nodes.chest.setAttribute('transform',`translate(0 12) scale(${1+lift} ${1+lift*.6}) translate(0 -12)`);
   const opening=Math.max(.015,(1-blink)*(1-.23*effort));
   if(nodes.opening!==opening){
@@ -1188,6 +1214,13 @@ document.addEventListener('visibilitychange',scheduleMotion);
 function hookFigs(root,start=motionClock){
   root.querySelectorAll('svg.fig:not([data-h])').forEach(s=>{
     s.dataset.h=1;s._training=root.id==='run';s._start=start;
+    if(s._training){
+      const run=ST.run,step=run.steps[run.i];
+      if(s.classList.contains('recovery')){
+        s._recovery=step.secs;
+        s._load=trainingLoad(run.log);
+      }else if(step.k==='set')s._load=trainingLoad(run.log);
+    }
     // En Hoy las tarjetas fuera de pantalla conservan el espacio del SVG vacío.
     if(!s.closest('.ex'))drawFig(s,RM.matches?0:motionAt(s.dataset.d,s.dataset.tempo,motionClock-start),motionClock-start);
     io.observe(s);
@@ -2076,7 +2109,8 @@ function renderRun(){
     act=`<button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button data-a="skip">Saltar</button>`;
   }else if(s.k==='rest'){
     const nx=peek();
-    body=`<div class="rest"><p class="tgt">${s.lab}</p><div class="clock" id="clk">${fmt(run.rem/1000)}</div></div>${trainingGuide(s,run)}${nx?`<div class="nxt">${fig(demoOf(nx),'','',keyOf(nx))}<div><span class="small mut">Siguiente</span><b style="display:block">${nameOf(nx)}</b>${nx.k==='set'?`<span class="small">${tgt(Lof(nx))}</span>`:''}</div></div>`:''}`;
+    const portrait=trainingLoad(run.log)?fig('stand','recovery'):'';
+    body=`<div class="rest">${portrait}<div><p class="tgt">${s.lab}</p><div class="clock" id="clk">${fmt(run.rem/1000)}</div></div></div>${trainingGuide(s,run)}${nx?`<div class="nxt">${fig(demoOf(nx),'','',keyOf(nx))}<div><span class="small mut">Siguiente</span><b style="display:block">${nameOf(nx)}</b>${nx.k==='set'?`<span class="small">${tgt(Lof(nx))}</span>`:''}</div></div>`:''}`;
     act=`<button data-a="add">+15 s</button><button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button class="prim" data-a="skip">Empezar ya</button>`;
   }else if(s.k==='set'){
     const T=TR[s.tr],L=Lof(s);
@@ -2105,7 +2139,11 @@ function renderRun(){
   el.innerHTML=`<div class="rtop"><span class="ph">${ph}</span>${timedStep&&s.k!=='rest'?`<time aria-label="Tiempo restante">${fmt(run.rem/1000)}</time>`:''}${s.k==='end'?'':`<button data-a="immerse"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="expand-icon" d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/><path class="shrink-icon" d="M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3"/></svg></button>`}<button data-a="snd" aria-pressed="${ST.sound}">${ST.sound?'Sonido sí':'Sonido no'}</button><button data-a="exit">Salir</button></div><div><div class="bar"><i style="width:${Math.round(run.i/(n-1)*100)}%"></i></div><div class="rbody"><div class="rin">${body}${s.k==='end'?'':soundControl(place.id)}</div></div></div><div class="ract">${act}</div>`;
   el.style.gridTemplateRows='auto minmax(0,1fr) auto';
   el.children[1].style.cssText='display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0';
-  if(animatedStep!==s){animatedStep=s;stepStart=motionClock}
+  if(animatedStep!==s){
+    animatedStep=s;
+    const elapsed=s.k==='rest'?Math.max(0,s.secs-run.rem/1000):0;
+    stepStart=motionClock-elapsed;
+  }
   hookFigs(el,stepStart);updateArena();checkpoint();
 }
 // El modo ampliado también funciona si el navegador no ofrece pantalla completa.
