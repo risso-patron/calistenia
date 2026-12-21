@@ -243,6 +243,7 @@ with sync_playwright() as pw:
     p.click('[data-pain=no]')
     click('finish')
     assert 'En armonía' in p.locator('#run .rewards').inner_text()
+    assert p.locator('#run [data-salute=badge] .head').is_visible()
     check_mood('#run','proud',1,0)
     assert 'Primer entrenamiento' in p.locator('#run .ren').inner_text()
     click('close')
@@ -472,6 +473,9 @@ with sync_playwright() as pw:
     click('finish')
     ceremony=p.locator('dialog.promotion')
     ceremony.wait_for()
+    salute=p.locator('#run [data-salute=rank]')
+    assert salute.get_attribute('data-stage')=='1'
+    upright=salute.locator('.head').get_attribute('transform')
     assert 'Discípulo' in ceremony.inner_text()
     assert 'Cinturón amarillo' in ceremony.inner_text()
     assert 'Cascada de jade' in ceremony.inner_text()
@@ -480,8 +484,10 @@ with sync_playwright() as pw:
     for width in (320,375,1280):
         p.set_viewport_size({'width':width,'height':640})
         assert ceremony.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+    assert salute.locator('.head').get_attribute('transform')==upright
     ceremony.locator('button').click()
     ceremony.wait_for(state='detached')
+    p.wait_for_function("prev=>document.querySelector('#run .salute .head').getAttribute('transform')!==prev",arg=upright)
     click('close')
     assert ev('records().length===5')
     previous=ev('JSON.stringify(records())')

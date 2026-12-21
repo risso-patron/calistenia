@@ -121,6 +121,13 @@ section.blk{padding-block:28px}
 .side{font-weight:700;color:var(--hot)}
 .tgt{font-size:20px;font-weight:600}
 .clock{font-size:clamp(64px,18vw,128px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+#run .salute{position:relative;isolation:isolate;overflow:hidden;border-radius:16px;
+  background:linear-gradient(90deg,#0e1227c9,transparent 50%,#0e1227c9),linear-gradient(#11182a77,#121833bd),var(--scenery) center 55%/cover}
+#run .salute .fig{height:clamp(112px,24svh,206px);width:100%;filter:drop-shadow(0 2px 2px #080a19)}
+.salute::before{content:"";position:absolute;inset:0;z-index:-1;
+  background:radial-gradient(circle at 50% 48%,#ffd99763 0,#ff976338 19%,transparent 47%)}
+.salute[data-kind=rank]::before,.salute[data-kind=badge]::before{
+  background:radial-gradient(circle at 50% 48%,#ffda85aa 0,#ff9d4855 9vh,#ffdc8f 9.1vh,transparent 9.3vh)}
 .rest .clock{color:var(--acc)}
 .rest:has(.recovery){display:flex;align-items:center;justify-content:center;gap:clamp(8px,3vw,24px)}
 .rin .fig.recovery{width:clamp(64px,21vw,122px);margin:0;flex:none;border-radius:50%;overflow:hidden;
@@ -1151,10 +1158,25 @@ function drawGesture(svg,t,seconds){
   }
   nodes.tie.setAttribute('transform',aki?`rotate(${sway*.7} 0 3)`:`rotate(${sway} -6 -2)`);
 }
+// Rei de perfil. Los pies permanecen en el tatami y el tronco gira desde la cadera.
+function salutePose(kind,seconds){
+  const ease=(start,duration)=>(1-Math.cos(Math.PI*Math.max(0,Math.min(1,(seconds-start)/duration))))/2;
+  const bow=ease(.18,.86)-ease(1.52,.9);
+  const salute=kind==='bow'?0:ease(2.55,.66);
+  const reach=kind==='rank'?ease(3.23,.54):0;
+  const link=([x,y],len,angle)=>[x+len*Math.sin(angle),y+len*Math.cos(angle)];
+  const p=S.p,n=link(p,30,Math.PI-.57*bow),h=link(n,10,Math.PI-.68*bow);
+  const e=link(n,15,-.44*bow+.64*salute+1.86*reach);
+  const w=link(e,14,-.57*bow+2.94*salute-.49*reach);
+  return {...S,n,h,e,w};
+}
 function drawFig(svg,t,seconds){
   if(!svg._b)buildFig(svg);
   if(seconds!==undefined&&!RM.matches)drawGesture(svg,t,seconds);
-  const fr=svg.dataset.v==='f',d=svg.dataset.d,P=poseAt(d,fr,t,svg.dataset.tempo);
+  const fr=svg.dataset.v==='f',d=svg.dataset.d;
+  const kind=svg.dataset.salute;
+  const still=kind==='bow'?1.2:4;
+  const P=kind?salutePose(kind,RM.matches?still:seconds??0):poseAt(d,fr,t,svg.dataset.tempo);
   if(P.f)P.fb=[P.f[0]+3,P.f[1]];
   const projected=fr&&d.startsWith('push');
   const set=(el,o)=>{for(const k in o)el.setAttribute(k,o[k].toFixed?o[k].toFixed(1):o[k])};
@@ -1214,6 +1236,13 @@ document.addEventListener('visibilitychange',scheduleMotion);
 function hookFigs(root,start=motionClock){
   root.querySelectorAll('svg.fig:not([data-h])').forEach(s=>{
     s.dataset.h=1;s._training=root.id==='run';s._start=start;
+    if(s.dataset.salute){
+      s.dataset.stage=RANKS.indexOf(dojoRank(ST.run.done.count).rank);
+      s._start=motionClock;
+      drawFig(s,0,0);
+      if(!RM.matches)io.observe(s);
+      return;
+    }
     if(s._training){
       const run=ST.run,step=run.steps[run.i];
       if(s.classList.contains('recovery')){
@@ -1235,6 +1264,12 @@ function loop(ts){
     motionClock+=delta;
     vis.forEach(s=>{
       if(!s.isConnected){io.unobserve(s);vis.delete(s);return}
+      if(s.dataset.salute){
+        const elapsed=motionClock-s._start;
+        drawFig(s,0,elapsed);
+        if(elapsed>=4){io.unobserve(s);vis.delete(s)}
+        return;
+      }
       if(!ST.run||s._training)drawFig(s,motionAt(s.dataset.d,s.dataset.tempo,motionClock-s._start),motionClock-s._start);
     });
   }
@@ -1546,7 +1581,7 @@ function gearName(item){
 function gearAvailable(item,count,xp){
   return item.xp!==undefined?xp>=item.xp:count>=RANKS[item.level].min;
 }
-function recordPractice(record){
+function recordPractice(record,onBadge){
   const base=experience(ST.recs);
   const priorWeek=weeklyChallenges(ST.recs,record.date);
   const before=dojoMilestones(ST.recs,record.date);
@@ -1556,7 +1591,10 @@ function recordPractice(record){
   if(after.trained&&!before.trained)rewards.push('Misión cumplida · Entrenamiento');
   if(after.minutes===3&&before.minutes<3)rewards.push('Misión cumplida · Meditación');
   after.goals.forEach((goal,i)=>{
-    if(goal.earned&&!before.goals[i].earned)rewards.push('Logro desbloqueado · '+goal.title);
+    if(goal.earned&&!before.goals[i].earned){
+      rewards.push('Logro desbloqueado · '+goal.title);
+      onBadge?.(goal);
+    }
   });
   if(record.kind==='train'){
     const count=trains().length,place=PLACES.find(p=>p.rank.min===count);
@@ -2089,6 +2127,13 @@ function trainingGuide(s,run){
   if(s.k==='t')return renCard(MOB[s.m].c,s.ph==='Calentamiento'?'focus':'calm');
   return renCard(trainingCues(s)[s.r-1],'focus');
 }
+function closingScene(done){
+  const kind=done.salute;
+  const {rank}=dojoRank(done.count);
+  return `<div class="salute" data-kind="${kind}" aria-hidden="true" style="--belt:${rank.color}">
+    <svg class="fig" data-d="stand" data-salute="${kind}"></svg>
+  </div>`;
+}
 function renderRun(){
   const run=R(),el=$('#run');
   syncLandscape();
@@ -2126,7 +2171,7 @@ function renderRun(){
     body+=`<p class="wn"><b>Muñecas:</b> ${T.wr}</p>`;
   }else{
     if(run.done){
-      body=`<h2>${storageIssue?'Sesión completada; sin guardar en el dispositivo':'¡Sesión guardada!'}</h2><p class="tgt">${run.done.mins} min · Día ${run.day}</p>${renCard(renFinish(run.done.count,run.pain),renResult(run.done.count,run.pain))}${run.done.msgs.map(m=>`<p class="msg">${esc(m)}</p>`).join('')}${rewardList(run.done.rewards)}`;
+      body=`<h2>${storageIssue?'Sesión completada; sin guardar en el dispositivo':'¡Sesión guardada!'}</h2>${closingScene(run.done)}<p class="tgt">${run.done.mins} min · Día ${run.day}</p>${renCard(renFinish(run.done.count,run.pain),renResult(run.done.count,run.pain))}${run.done.msgs.map(m=>`<p class="msg">${esc(m)}</p>`).join('')}${rewardList(run.done.rewards)}`;
       act=`<button class="prim" data-a="close">Cerrar</button>`;
     }else{
       const rows=Object.entries(run.log).map(([tr,sets])=>{const L=TR[tr].lv[(run.lv||levels())[tr]-1];return `<div><span>${L.n}</span><b>${sets.filter(v=>v!=null).join(' · ')} ${L.u==='s'?'s':'reps'}</b></div>`}).join('');
@@ -2299,9 +2344,12 @@ function finishRun(){
   if(run.pain==='dolor')msgs.push('Has marcado dolor en las muñecas. Si sigue mañana o aparece en reposo, para los ejercicios que usan las manos y consulta a un fisioterapeuta.');
   if(run.pain==='leve')msgs.push('Molestia leve: mantenemos los niveles de los ejercicios que usan las manos hasta que entrenes sin molestias.');
   const mins=activeMinutes(run);
-  const rewards=recordPractice({id:'s'+Date.now(),kind:'train',ts:Date.now(),date:todayS(),day:run.day,mins,ex,pain:run.pain,levels:lv});
-  clearDraft();ST.over=null;run.done={mins,msgs,rewards,count:trains().length};renderRun();
-  showPromotion(earnedPromotion(old.length,run.done.count,run.pain,storageIssue));
+  let badge=false;
+  const rewards=recordPractice({id:'s'+Date.now(),kind:'train',ts:Date.now(),date:todayS(),day:run.day,mins,ex,pain:run.pain,levels:lv},()=>{badge=true});
+  const count=trains().length,award=earnedPromotion(old.length,count,run.pain,storageIssue);
+  const salute=award?'rank':badge&&run.pain==='no'&&!storageIssue?'badge':'bow';
+  clearDraft();ST.over=null;run.done={mins,msgs,rewards,count,salute};renderRun();
+  showPromotion(award);
 }
 
 /* ---------- Vistas ---------- */

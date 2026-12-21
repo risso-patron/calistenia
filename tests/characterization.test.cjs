@@ -191,7 +191,7 @@ function movement(){
   return vm.runInContext(html.slice(html.indexOf('const S={h:'),html.indexOf('let pupil='))+
     html.slice(html.indexOf('const tempos='),html.indexOf('function drawFig('))+
     html.slice(html.indexOf('function movementBox('),html.indexOf('function leaveArena('))+
-    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt,trainingLoad})',ctx);
+    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt,trainingLoad,salutePose})',ctx);
 }
 
 test('all projections stay finite and planted supports remain fixed',()=>{
@@ -648,5 +648,27 @@ test('el esfuerzo visual cuenta solo series positivas y se disipa durante el des
     }
     assert.equal(gestureAt('push','push:1',1,30,aki,load).fatigue,1);
     assert.equal(gestureAt('push','push:1',1,30,aki).fatigue,0);
+  }
+});
+
+test('reverencia con apoyo fijo, puño al pecho por logro y en alto por ascenso',()=>{
+  const {salutePose}=movement();
+  for(const kind of ['bow','badge','rank']){
+    const start=salutePose(kind,0);
+    assert.ok(salutePose(kind,1.2).h[0]>start.h[0]+18);
+    for(let i=0;i<=100;i++){
+      const p=salutePose(kind,i/25);
+      assert.deepEqual(p.f,start.f);
+      assert.deepEqual(p.k,start.k);
+      for(const [a,b,length] of [[p.p,p.n,30],[p.n,p.h,10],[p.n,p.e,15],[p.e,p.w,14]]){
+        assert.ok(Math.abs(Math.hypot(a[0]-b[0],a[1]-b[1])-length)<1e-6);
+      }
+    }
+    const end=salutePose(kind,4);
+    assert.deepEqual(end,salutePose(kind,60));
+    assert.deepEqual(end.h,start.h);
+    if(kind==='bow')assert.deepEqual(end.w,start.w);
+    if(kind==='badge')assert.ok(Math.abs(end.w[1]-end.n[1])<4);
+    if(kind==='rank')assert.ok(end.w[1]<end.h[1]);
   }
 });
