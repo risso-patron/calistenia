@@ -61,6 +61,24 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     continue
                 if view=='ejercicios':
                     jump('#group-core')
+                    toggle=page.locator('#group-core .compare-levels')
+                    visible=page.locator('#group-core .lvl:visible')
+                    assert visible.count()==1 and visible.locator('em').inner_text()=='Actual'
+                    assert page.is_visible('#group-core .small')
+                    toggle.click()
+                    assert visible.count()>1 and toggle.get_attribute('aria-expanded')=='true'
+                    toggle.click()
+                    assert visible.count()==1 and not page.evaluate("localStorage.getItem('f15-recs')")
+                    toggle.click()
+                    button=page.locator('#group-core [data-lv]').first
+                    chosen=button.locator('..').locator('b').first.inner_text()
+                    button.click()
+                    assert visible.count()==1 and chosen in visible.inner_text()
+                    assert page.evaluate("document.activeElement.id==='group-core'")
+                    assert page.evaluate("JSON.parse(localStorage.getItem('f15-recs')).length===1")
+                    page.reload()
+                    page.wait_for_selector('#group-core .cur')
+                    assert visible.count()==1 and chosen in visible.inner_text()
                     jump('#group-mob')
                 if view=='progreso':
                     jump('#historyList')
