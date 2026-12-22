@@ -14,6 +14,8 @@ const assets=[
   'assets/icon-192.png',
   'assets/icon-512.png',
   'assets/kai.webp',
+  'assets/kai-arcade.webp',
+  'assets/kai-inclinada.webp',
   'assets/lluvia.webp',
   'assets/luna.webp',
   'assets/nevada.webp',
