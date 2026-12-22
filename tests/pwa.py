@@ -53,6 +53,25 @@ def check_pwa(browser):
                 }
                 return m.scope==='./' && m.display==='standalone';
             }""")
+            # Las dos láminas de Kai se muestran sin conexión y sin fondo verde.
+            click('arcade')
+            p.wait_for_function("""Array.from(document.querySelectorAll('.arcade canvas')).filter(c=>c.width>1000).length===2""")
+            for canvas in p.locator('.arcade canvas').all():
+                assert canvas.evaluate("""el=>{
+                    const data=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
+                    let opaque=0;
+                    for(let i=0;i<data.length;i+=4){
+                        if(data[i+3]>220)opaque++;
+                        if(data[i+3]>10 && data[i+1]>Math.max(data[i],data[i+2])+50)return false;
+                    }
+                    return !data[3] && opaque>el.width*el.height*.15;
+                }""")
+            p.click('[data-try]')
+            p.wait_for_selector('[data-item=arcade][aria-pressed=true]')
+            p.click('[data-equip]')
+            p.reload()
+            assert p.evaluate("document.body.style.getPropertyValue('--tank')==='inline'")
+            assert not p.evaluate("localStorage.getItem('f15-recs')")
             # El horario y su exportación también funcionan sin red.
             click('schedule')
             for box in p.locator('.schedule [name=day]').all():
@@ -142,6 +161,9 @@ def check_pwa(browser):
             assert 'Día A' in p.text_content('.hero .k')
             assert p.get_attribute('[data-day=A]','aria-pressed')=='true'
             assert '1 ronda' in p.inner_text('.hero .meta')
+            p.click('[data-today=stats]')
+            p.click('[data-today=routine]')
+            assert p.input_value('#minutes')=='10' and p.input_value('#feeling')=='low'
             assert '1 serie' in p.locator('.grid3 .ex').first.inner_text()
             assert p.locator('.adapt').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
             click('start')

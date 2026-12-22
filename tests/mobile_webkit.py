@@ -50,7 +50,13 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     assert page.locator('header.top').bounding_box()['height']<=top<page.locator('nav').bounding_box()['y'], (selector,top)
 
                 above_nav('[data-a=start]')
+                above_nav('[data-today=stats]')
+                page.click('[data-today=missions]')
+                assert page.is_visible('.missions') and not page.is_visible('#todayPlan')
+                jump('.stats')
+                assert page.is_visible('#todayStats') and not page.is_visible('.weekly')
                 jump('#todayPlan')
+                assert page.is_visible('#todaySettings') and not page.is_visible('#todayStats')
                 jump('#main')
                 above_nav('[data-a=start]')
             for view in ('ejercicios','progreso','meditar','hoy'):

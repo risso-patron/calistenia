@@ -825,6 +825,40 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
  .sakura:has(.breath) .garden svg{top:65%;transform:translate(-69%,-65%)}
 }
 
+.ex .lvb{background:#312837;color:#ffcd9b;border:1px solid #694739}
+.arcade-open{float:right;width:64px;height:68px;margin:0 0 4px 8px;padding:0;overflow:hidden;
+  background:linear-gradient(140deg,#623644,#171e33 75%);border-color:#a56651}
+.arcade-open canvas{display:block;width:100%;height:100%;object-fit:contain}
+.arcade{background:#101629;color:#fff6e9;width:540px;max-width:94vw;padding:16px;border:1px solid #52506a}
+.arcade header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.arcade h2{font-size:22px}
+.arcade h3{font-size:16px;margin:14px 0 6px;color:#ffcb94}
+.arcade canvas{display:block;width:100%;max-height:32vh;object-fit:contain;border-radius:12px;
+ background:radial-gradient(ellipse at bottom,#39435f,#181f36 72%)}
+.arcade canvas,.arcade-open canvas{image-rendering:pixelated}
+.arcade .angles{display:flex;justify-content:space-around;font-size:14px;color:#ddd7ef}
+.arcade .angles span{flex:1;text-align:center}
+.arcade .prim{width:100%;margin-top:14px}
+.hero .meta{clear:both}
+.today-switch{display:none}
+@media(max-width:720px){
+ .today-switch{display:grid;grid-template-columns:1fr 1fr 1.18fr;gap:4px;margin:12px 0 0;
+   padding:4px;border:1px solid #363e56;background:#11182b;border-radius:16px}
+ .today-switch button{padding:4px 2px;font-size:clamp(13px,3.6vw,16px);border:0;background:transparent;
+   overflow-wrap:anywhere;color:#c9ccdc}
+ .today-switch [aria-pressed=true]{background:#3c2637;color:#ffcb94;box-shadow:inset 0 -2px #ff794c}
+ [data-today-panel]:not(.current-today){display:none}
+ .today-content{display:flex;flex-direction:column}
+ .today-content>.wrap{width:100%}
+ .today-content>[data-today-panel=missions],.today-content>[data-today-panel=stats]{order:-1}
+ .today-content .missions{margin-top:12px}
+ .today-content .stats{grid-template-columns:1fr;gap:8px}
+ .today-content .st{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;
+   border:1px solid var(--line);background:var(--card);border-radius:14px}
+ .today-content .st .n{font-size:28px;min-width:52px}
+ .today-content .week{width:100%;margin:0}
+ .hero [data-a=start]{width:100%}
+}
 .progress-tabs{display:none}
 @media(max-width:720px){
  .progress-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:5px 6px;
@@ -968,11 +1002,19 @@ function silhouette(t){
       <path fill="var(--gi)" d="M-4.7 6.6L-1 7.3-2 8.6-3.7 8ZM1.2 6.8L5 6 3.7 8 1 8.4ZM-.5 9.5L4 8.5 3 10.5-2 12Z"/>
       <path fill="#401632" opacity=".42" d="M-7 2Q-6.4 5-1 5.3L-.4 4Q-.4 6.4-5 5.6ZM.7 5.2Q5 5.3 7 3L5.1 5.4 1 6.1Z"/>
       <path fill="#fff0bd" opacity=".68" d="M-6.8 1Q-5-.7-2 .3L-4 .8-5.6 2.7-5.4 1.3ZM6.7 1Q5-.7 2 .3L4.6 1.1 6 2.4 5.6 1.2ZM-5.2 3L-3 4-4.6 3.8ZM2 9L5 7 4 8.5Z"/>
+      <g style="display:var(--tank,none)">
+        <path fill="var(--skin)" d="M-4-2Q0 6 4-2L0-3Z"/>
+        <path fill="none" stroke="#897363" stroke-width=".55" d="M-4-2Q0 6 4-2"/>
+        <path fill="#7e5548" opacity="${.24+.45*t}" d="M-7 3Q-4 6-.3 4Q-4 7-7 3M7 3Q4 6 .3 4Q4 7 7 3"/>
+        <path fill="#fff9e6" opacity=".8" d="M-6 1L-4 2-6 3ZM6 1L4 2 6 3ZM-4 6L-2 10-4 9Z"/>
+        <path fill="none" stroke="#846050" opacity="${.2+.45*t}" stroke-width=".34" d="M0 2V4M-5 6L-4 9M5 6L4 9M-5 11L-1 10 3 11"/>
+      </g>
+      <g style="display:var(--lapel,inline)">
       <path fill="var(--skin)" d="M-4-2L0 5 4-2 0-1Z"/>
       <path fill="#aa5545" d="M-3-1L-1 1.4 0 .7 1 1.4 3-2 0 0Z"/>
       <path fill="#1a213b" d="M-5-2L-3-3 1 3 4-3 6-2-3 14-5 13 0 5Z"/>
       <path stroke="#f9c676" stroke-width=".4" fill="none" d="M-4.8-2L-.3 5M5.5-2L-3 13"/>
-      <path opacity="${t}" fill="var(--shade)" d="M6 3L1 6 6 5Z M-7 2L-2 5-5 5Z"/>
+      </g><path opacity="${t}" fill="var(--shade)" d="M6 3L1 6 6 5Z M-7 2L-2 5-5 5Z"/>
     </g>
     </g>
     <path fill="var(--pants)" d="M-6.9 14H6.9Q8 17 6.3 20L2 21H-2L-6.3 20Q-8 17-6.9 14Z"/>
@@ -993,8 +1035,10 @@ function silhouette(t){
       <path fill="#ffdfaa" opacity=".7" d="M-6-.4L-4-1-5 1ZM-5.8 6L-2 10-5 8ZM3 9L6 6 5 9Z"/>
       <path fill="var(--shade)" d="M.4 3Q3.5 6.5 ${chest-.5} 5L5.6 7 3 7.8 5 6.8Z M2 9L5.6 8 4 10Z"/>
       <path fill="#fff4b9" opacity=".68" d="M3-1Q${chest-.6} .4 ${chest-.4} 3L6 1.8 6.1 2.7Z"/>
+      <path style="display:var(--tank,none)" fill="none" stroke="#96705e" stroke-width=".5" d="M2-2Q3 0 6 1M-4 8L-2 10-4 11M4 8L1 11"/>
+      <g style="display:var(--lapel,inline)">
       <path fill="#192039" d="M-2-2L3-2 6 1 5 5-2 13H-4L4 3Z"/>
-      <path fill="none" stroke="#f9c676" stroke-width=".35" d="M2-1L5 2-3 13"/>
+      <path fill="none" stroke="#f9c676" stroke-width=".35" d="M2-1L5 2-3 13"/></g>
     </g>
     </g>
     <path fill="var(--pants)" d="M-6 14H6Q7.8 18 5 21L-4 22Q-8 21-6 14Z"/>
@@ -1879,6 +1923,7 @@ function activePlace(count=trains().length,id=preferredPlace){
 const CLOSET={
   gi:[
     {id:'classic',name:'Clásico',level:0},
+    {id:'arcade',name:'Arcade',level:0,colors:['#f4e5c4','#b79a84','#2e3956']},
     {id:'snow',name:'Nieve',level:0,colors:['#fff3d4','#cfaf98','#435781']},
     {id:'bamboo',name:'Bambú',level:1,colors:['#8cd778','#267355','#345960']},
     {id:'sakura',name:'Sakura',level:3,colors:['#ffaccc','#cc5577','#684c88']},
@@ -3069,6 +3114,14 @@ function sessionSummary(plan,steps){
     preparation.minutes&&!plan.mob?'La duración depende de tu ritmo.':'';
   return `≈ ${length} min · ${structure}${note?`<br><small>${note}</small>`:''}`;
 }
+function showTodayPanel(key){
+  for(const button of document.querySelectorAll('button[data-today]')){
+    button.setAttribute('aria-pressed',String(button.dataset.today===key));
+  }
+  for(const panel of document.querySelectorAll('[data-today-panel]')){
+    panel.classList.toggle('current-today',panel.dataset.todayPanel===key);
+  }
+}
 function vHoy(){
   const pending=readDraft();
   const plan=sessionPlan(nextDay(),preparation),day=plan.day,lv=levels(),D=DAYS[day],st=buildSteps(day,lv,preparation);
@@ -3081,22 +3134,32 @@ ${pending?`<aside class="pending-session" aria-label="Sesión pendiente">
 <strong>Sesión pendiente · Día ${pending.day}</strong>
 <p>${esc(pendingStep(pending))}<br><small>Paso ${pending.i+1} de ${pending.steps.length}</small></p>
 <button class="big" data-a="restore">Retomar sesión</button></aside>`:''}
+${pupil==='kai'?'<button class="arcade-open" data-a="arcade" aria-label="Ver a Kai en pixel art" aria-haspopup="dialog" hidden><canvas aria-hidden="true"></canvas></button>':''}
 <p class="k">Hoy toca · Día ${day}</p><h1>${D.n}</h1>
 ${preparationPanel()}
 <p class="meta" role="status">${sessionSummary(plan,st)}</p>
 <button class="${pending?'':'big'}" data-a="start">${pending?'Empezar otra sesión':'Empezar entreno'}</button>
+<div class="today-switch" role="group" aria-label="Consultar en Hoy">
+  <button data-today="routine" aria-pressed="true" aria-controls="todaySettings todayPlan">Rutina</button>
+  <button data-today="missions" aria-pressed="false" aria-controls="todayMissions">Misiones</button>
+  <button data-today="stats" aria-pressed="false" aria-controls="todayStats">Estadísticas</button>
+</div>
+<div id="todaySettings" data-today-panel="routine" class="current-today">
 <div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" ${preparation.feeling==='wrists'&&k!=='D'?'disabled':''} aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
     <label class="focus-choice"><input type="checkbox" id="focusChoice" ${focusMode?'checked':''}>
       <span>Modo concentración<small>Una vista, fondo liso y una indicación a la vez.</small></span>
     </label>
-</div><img class="dawn" src="assets/${pupil}.webp" width="1248" height="832" fetchpriority="high" alt="${pupil==='aki'?'Aki':'Kai'} se prepara para entrenar al amanecer."></div></section>
+</div></div><img class="dawn" src="assets/${pupil}.webp" width="1248" height="832" fetchpriority="high" alt="${pupil==='aki'?'Aki':'Kai'} se prepara para entrenar al amanecer."></div></section>
+<div class="today-content">
 <div class="wrap welcome">${renWelcome(day)}${reminderPanel()}</div>
+<div id="todayMissions" data-today-panel="missions">
 ${dailyMissions()}
 ${weeklyPanel()}
-<section class="blk wrap" id="todayPlan"><h2>La sesión de hoy</h2>${plan.blocks>1?`<p>Repite estos movimientos en orden durante ${plan.blocks} bloques.</p>`:''}<p>${beltLabel(dojoRank().rank)}</p>
+</div>
+<section class="blk wrap current-today" id="todayPlan" data-today-panel="routine"><h2>La sesión de hoy</h2>${plan.blocks>1?`<p>Repite estos movimientos en orden durante ${plan.blocks} bloques.</p>`:''}<p>${beltLabel(dojoRank().rank)}</p>
 <button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button>
 ${soundControl(activePlace().id)}<div class="grid3">${items}</div></section>
-<section class="blk wrap"><div class="stats">
+<section class="blk wrap" id="todayStats" data-today-panel="stats" aria-label="Estadísticas"><div class="stats">
 <div class="st"><div class="n hot">${streak()}</div>días seguidos</div>
 <div class="st"><div class="n">${week7}<span class="mut" style="font-size:.5em">/7</span></div>entrenos en 7 días<div class="week">${wk.map(d=>`<i class="${ds[d]&&ds[d].train?'on':ds[d]&&ds[d].med?'med':''}" title="${d}"></i>`).join('')}</div></div>
 <div class="st"><div class="n">${mins}</div>minutos en total</div>
@@ -3104,7 +3167,7 @@ ${soundControl(activePlace().id)}<div class="grid3">${items}</div></section>
 <section class="blk wrap"><div class="medcard"><div><h2 style="margin:0 0 6px">Cierra el día respirando</h2><p style="margin:0">Elige una meditación guiada, música o una práctica breve.</p></div><button data-go="meditar">Ir a meditar</button></div></section>
 ${offlinePanel()}
 <section class="blk wrap" id="care"><p class="note small"><b>Muñecas.</b> El programa evita apoyar la palma con la muñeca doblada: las flexiones van sobre puños y el resto se hace con bandas, pierna y core. No sustituye la valoración de un fisioterapeuta; confirma con tu profesional qué apoyos tienes permitidos y para si algo duele.</p>
-<p class="small mut">Rotación: A → B → C → D. Cada ejercicio sube de nivel solo cuando completas el máximo de repeticiones en las 3 series dos sesiones seguidas.</p></section>`;
+<p class="small mut">Rotación: A → B → C → D. Cada ejercicio sube de nivel solo cuando completas el máximo de repeticiones en las 3 series dos sesiones seguidas.</p></section></div>`;
 }
 function landscape(image,kanji,section,title){
   return `<header class="landscape"><img src="assets/${image}.webp" width="1620" height="540" alt="">
@@ -3176,15 +3239,67 @@ function equipped(){
   return resolveOutfit(outfits[pupil],trains().length,experience(ST.recs).total);
 }
 function paintOutfit(root,{gi,band}){
+  const arcade=gi.id==='arcade';
+  root.style.setProperty('--lapel',arcade?'none':'inline');
+  root.style.setProperty('--tank',arcade?'inline':'none');
   const [shirt,shade,pants]=gi.colors||(pupil==='kai'?['#ff6b37','#b33121','#566fa6']:['#43d9c8','#06746f','#7766a2']);
-  const [tie,wrap]=band.colors||[pupil==='kai'?'#ff7b28':'#fbc357','#232b48'];
+  const [tie,wrap]=band.colors||(arcade?['#fa7028','#fff0ce']:[pupil==='kai'?'#ff7b28':'#fbc357','#232b48']);
   for(const [key,value] of Object.entries({shirt,shade,pants,tie,wrap})){
     root.style.setProperty('--outfit-'+key,value);
   }
 }
+// Las láminas conservan sus píxeles originales. El fondo se filtra al dibujar.
+async function drawSprite(canvas,name,[x,y,w,h]){
+  const img=new Image();
+  img.src='assets/'+name+'.webp';
+  await img.decode();
+  const buffer=document.createElement('canvas');
+  buffer.width=w;buffer.height=h;
+  const ctx=buffer.getContext('2d');
+  ctx.drawImage(img,x,y,w,h,0,0,w,h);
+  const pixels=ctx.getImageData(0,0,w,h),rgba=pixels.data;
+  for(let i=0;i<rgba.length;i+=4){
+    const limit=Math.max(rgba[i],rgba[i+2]);
+    const green=rgba[i+1]-limit;
+    if(green>12){
+      rgba[i+3]=255-(green-12)*1.55;
+      rgba[i+1]=limit;
+    }
+  }
+  canvas.width=w;canvas.height=h;
+  canvas.getContext('2d').putImageData(pixels,0,0);
+}
+function openArcade(){
+  const card=document.createElement('dialog');
+  card.className='arcade';
+  card.setAttribute('aria-labelledby','arcadeTitle');
+  card.innerHTML=`<header><h2 id="arcadeTitle">Kai · Arcade</h2><form method="dialog"><button>Cerrar</button></form></header>
+  <h3>Uniforme de entrenamiento</h3>
+  <canvas role="img" aria-label="Kai con camiseta crema, vendas y pantalón azul"></canvas>
+  <div class="angles"><span>Frente</span><span>Perfil</span><span>Espalda</span></div>
+  <h3>Flexión inclinada sobre puños</h3>
+  <canvas role="img" aria-label="Posiciones alta y baja con los puños apoyados en un banco"></canvas>
+  <div class="angles"><span>Inicio</span><span>Descenso</span></div>
+  <button class="prim" data-try>Probar en el vestuario</button>`;
+  const dismiss=()=>card.close();
+  card.onclose=()=>{
+    removeEventListener('hashchange',dismiss);
+    card.remove();
+    if(card.returnValue==='try')openWardrobe('arcade');
+  };
+  card.querySelector('[data-try]').onclick=()=>card.close('try');
+  addEventListener('hashchange',dismiss);
+  document.body.append(card);
+  card.showModal();
+  const [standing,exercise]=card.querySelectorAll('canvas');
+  Promise.all([drawSprite(standing,'kai-arcade',[140,12,1064,732]),
+    drawSprite(exercise,'kai-inclinada',[32,132,1280,488])])
+    .catch(()=>{if(card.open){card.close();toast('No se pudo abrir la ficha de Kai.')}});
+}
 function openWardrobe(previewId){
   const draft=equipped(),count=trains().length,xp=experience(ST.recs).total;
   const reward=xpGear.find(item=>item.id===previewId);
+  if(previewId==='arcade')draft.gi=CLOSET.gi.find(item=>item.id==='arcade');
   if(reward)draft[reward.slot]=reward;
   const dialog=document.createElement('dialog');
   dialog.className='wardrobe';
@@ -3472,7 +3587,7 @@ function experiencePanel(){
     </details></div></section>`;
 }
 const progressTabs={resumen:'Resumen',aventura:'Aventura',logros:'Logros',historial:'Historial'};
-const compactProgress=matchMedia('(max-width:720px)');
+const mobileLayout=matchMedia('(max-width:720px)');
 function activateProgress(key,remember=true){
   const tabs=$('.progress-tabs');
   if(!tabs)return;
@@ -3483,7 +3598,7 @@ function activateProgress(key,remember=true){
     button.setAttribute('aria-selected',String(active));
     const pane=document.getElementById(button.getAttribute('aria-controls'));
     pane.classList.toggle('selected',active);
-    if(compactProgress.matches){
+    if(mobileLayout.matches){
       pane.setAttribute('role','tabpanel');
       pane.setAttribute('aria-labelledby',button.id);
       pane.tabIndex=0;
@@ -3502,8 +3617,8 @@ function activateProgress(key,remember=true){
 function syncProgress(){
   if($('.progress-tabs'))activateProgress(history.state?.dojoTab,false);
 }
-if(compactProgress.addEventListener)compactProgress.addEventListener('change',syncProgress);
-else if(compactProgress.addListener)compactProgress.addListener(syncProgress);
+if(mobileLayout.addEventListener)mobileLayout.addEventListener('change',syncProgress);
+else if(mobileLayout.addListener)mobileLayout.addListener(syncProgress);
 document.addEventListener('keydown',event=>{
   const tab=event.target.closest?.('[data-progress]');
   if(!tab)return;
@@ -3718,8 +3833,10 @@ function setupShortcuts(v){
 }
 function jumpToPanel(panel){
   if(!panel)return;
+  const todayPanel=panel.closest('[data-today-panel]');
+  if(todayPanel)showTodayPanel(todayPanel.dataset.todayPanel);
   const pane=panel.closest('.progress-pane');
-  if(pane&&compactProgress.matches)activateProgress(pane.id.slice(5));
+  if(pane&&mobileLayout.matches)activateProgress(pane.id.slice(5));
   if(!panel.hasAttribute('tabindex'))panel.tabIndex=-1;
   panel.focus({preventScroll:true});
   const bar=pane?$('.progress-tabs'):null;
@@ -3733,12 +3850,28 @@ $('#sectionJump').addEventListener('change',event=>{
   select.value='';
   jumpToPanel(target);
 });
+// Mover los mismos controles conserva sus valores al girar el teléfono.
+function syncTodayLayout(){
+  const settings=$('#todaySettings');
+  if(!settings)return;
+  const form=$('.training .adapt');
+  if(mobileLayout.matches)settings.prepend(form);
+  else $('.training .meta').before(form);
+}
+if(mobileLayout.addEventListener)mobileLayout.addEventListener('change',syncTodayLayout);
+else if(mobileLayout.addListener)mobileLayout.addListener(syncTodayLayout);
 function render(){
   document.body.dataset.stage=RANKS.indexOf(dojoRank().rank);
   paintOutfit(document.body,equipped());
   document.body.style.setProperty('--belt',dojoRank().rank.color);
   const v=view();$('#main').innerHTML=VIEWS[v]();
   if(v==='progreso')syncProgress();
+  if(v==='hoy'){
+    syncTodayLayout();
+    const portrait=$('.arcade-open');
+    if(portrait)drawSprite(portrait.querySelector('canvas'),'kai-arcade',[164,12,318,336])
+      .then(()=>{portrait.hidden=false}).catch(()=>{portrait.hidden=true});
+  }
   setupShortcuts(v);
   // El botón queda junto a la práctica elegida, antes de las opciones en móvil.
   const play=$('.tea [data-a=medGo]');
@@ -3801,6 +3934,10 @@ document.addEventListener('click',e=>{
     addEventListener('hashchange',()=>jumpToPanel($('.ranks')),{once:true});
   }
   const b=e.target.closest('button,[data-go]');if(!b)return;const a=b.dataset.a,run=R();
+  if(b.dataset.today){
+    showTodayPanel(b.dataset.today);
+    return;
+  }
   if(b.dataset.progress){
     const tabs=b.closest('.progress-tabs');
     const pinned=tabs.getBoundingClientRect().top<=$('header.top').offsetHeight+1;
@@ -3886,6 +4023,7 @@ document.addEventListener('click',e=>{
       changeStampPage(Math.max(0,offset+(a==='olderStamps'?28:-28)));
       break;
     }
+    case 'arcade':openArcade();break;
     case 'wardrobe':openWardrobe();break;
     case 'inspect':inspectExercise(b.closest('.lvl'));break;
     case 'evolution':
@@ -3898,6 +4036,7 @@ document.addEventListener('click',e=>{
       break;
     }
     case 'chooseTraining':{
+      showTodayPanel('routine');
       const selected=$('.chips [data-day][aria-pressed=true]');
       selected.focus({preventScroll:true});
       selected.scrollIntoView({block:'center'});

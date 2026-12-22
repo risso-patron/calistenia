@@ -260,6 +260,7 @@ with sync_playwright() as pw:
           const img=el.querySelector('img');
           return img.offsetLeft===-pos[0]*el.clientWidth && img.offsetTop===-pos[1]*el.clientHeight;
         }""",[column,row])
+    p.click('[data-today=missions]')
     assert p.locator('.missions .won').count()==1
     assert p.locator('.weekly .complete').count()==1
     assert p.locator('.weekly .marked').count()==1
