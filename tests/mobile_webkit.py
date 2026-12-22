@@ -66,6 +66,30 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                 if restricted:
                     continue
                 if view=='ejercicios':
+                    page.click('[data-a=wardrobe]')
+                    page.click('.look summary')
+                    assert page.locator('.wardrobe').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+                    page.select_option('[data-look=age]','senior')
+                    page.select_option('[data-look=build]','broad')
+                    page.select_option('[data-look=tone]','defined')
+                    page.click('[data-turn]')
+                    assert page.is_visible('.mirror [data-d=stand]')
+                    assert '#757c91' in page.inner_html('.mirror .head')
+                    page.click('[data-equip]')
+                    page.reload()
+                    page.wait_for_selector('#group-push .cur')
+                    assert '#757c91' in page.locator('.library .cur .head').first.inner_html()
+                    page.click('[data-pupil=aki]')
+                    assert '#757c91' not in page.locator('.library .cur .head').first.inner_html()
+                    page.click('[data-pupil=kai]')
+                    page.click('[data-a=wardrobe]')
+                    page.click('.look summary')
+                    assert page.input_value('[data-look=build]')=='broad'
+                    assert page.input_value('[data-look=tone]')=='defined'
+                    page.click('[data-reset-look]')
+                    assert page.input_value('[data-look=age]')=='young'
+                    page.click('.wardrobe header button')
+                    assert '#757c91' in page.locator('.library .cur .head').first.inner_html()
                     jump('#group-core')
                     toggle=page.locator('#group-core .compare-levels')
                     visible=page.locator('#group-core .lvl:visible')
