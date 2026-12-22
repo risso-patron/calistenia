@@ -68,7 +68,7 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                 if view=='ejercicios':
                     page.click('[data-a=wardrobe]')
                     page.click('.look summary')
-                    assert page.locator('.wardrobe').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+                    assert page.locator('.wardrobe').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), page.locator('.wardrobe').evaluate('''el=>[el.clientWidth,el.scrollWidth,...Array.from(el.querySelectorAll('*')).filter(x=>x.getBoundingClientRect().right>el.getBoundingClientRect().right).map(x=>[x.tagName,x.className,x.clientWidth]).slice(0,12)]''')
                     page.select_option('[data-look=age]','senior')
                     page.select_option('[data-look=build]','broad')
                     page.select_option('[data-look=tone]','defined')

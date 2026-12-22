@@ -668,7 +668,7 @@ dialog.wardrobe{width:760px;max-width:95vw;max-height:92svh;background:#10172c;c
 @media(min-height:560px){
  .wardrobe .mirror{position:sticky;top:0;z-index:1;align-self:start}
 }
-@media(max-width:360px){.look label{grid-template-columns:1fr}}
+
 .wardrobe fieldset{border:0;margin:0 0 12px;padding:0}
 .wardrobe legend{font-weight:700;margin-bottom:8px}
 .choices{display:flex;flex-wrap:wrap;gap:8px}
@@ -680,9 +680,18 @@ dialog.wardrobe{width:760px;max-width:95vw;max-height:92svh;background:#10172c;c
 .wardrobe button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:600px){
  .pupils .closet-open{flex-basis:100%}
- dialog.wardrobe{padding:14px}
- .fitting{grid-template-columns:1fr;gap:12px;margin:10px 0}
- .mirror{grid-template-columns:1fr 1fr;align-items:center;padding:6px 10px}
+ dialog.wardrobe{padding:12px}
+ .wardrobe header{gap:6px}
+ .wardrobe header h2{font-size:18px;overflow-wrap:anywhere}
+ .wardrobe header form{flex:none}
+ .wardrobe header button{padding:0 9px;font-size:14px}
+ .wardrobe fieldset,.wardrobe .look,.wardrobe select{min-inline-size:0;max-inline-size:100%}
+ .wardrobe .choices button{max-width:100%;overflow-wrap:anywhere}
+ .wardrobe .look label{grid-template-columns:minmax(0,1fr)}
+ .wardrobe .look-caption{grid-template-columns:minmax(0,1fr);width:100%}
+ .wardrobe .look-caption button{max-width:100%;padding:3px 5px}
+ .fitting{grid-template-columns:minmax(0,1fr);gap:12px;margin:10px 0}
+ .mirror{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;padding:6px 8px}
  .mirror .fig{height:142px}
  .mirror .belt-label{flex-direction:column;text-align:center}
  .choices{gap:6px}
