@@ -447,9 +447,23 @@ with sync_playwright() as pw:
     assert shirt()=='rgb(67, 217, 200)'
     click('wardrobe')
     p.click('[data-item=snow]')
+    p.click('.look summary')
+    assert p.locator('[data-look=beard]').count()==0
+    p.click('[data-page=colors]')
+    for width in (320,375,1280):
+        p.set_viewport_size({'width':width,'height':800})
+        assert p.locator('.wardrobe').evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+    p.set_viewport_size({'width':375,'height':800})
+    p.check('[data-color=hair][value=plum]')
+    assert '#422654' in p.inner_html('.mirror .head')
+    assert p.get_attribute('[data-portrait]','aria-pressed')=='true'
+    p.click('[data-page=traits]')
+    assert not p.is_visible('#colors')
     p.click('[data-equip]')
     assert shirt()=='rgb(255, 243, 212)'
+    assert '#422654' in p.locator('.library .head').first.inner_html()
     p.click('button[data-pupil=kai]')
+    assert '#422654' not in p.locator('.library .head').first.inner_html()
     assert shirt()=='rgb(140, 215, 120)'
     assert ev('JSON.stringify(records())')==previous
     p.click('nav a[href="#hoy"]')

@@ -845,8 +845,10 @@ test('el perfil visual admite vestuarios anteriores y descarta valores desconoci
   const ctx=vm.createContext({});
   vm.runInContext(html.slice(html.indexOf('const own='),html.indexOf(';',html.indexOf('const own='))+1)
     +html.slice(html.indexOf('const lookFields='),html.indexOf('function activeLook(')),ctx);
-  const defaults={age:'young',build:'regular',tone:'rank',style:'classic',mood:'focus'};
-  for(const input of [null,undefined,{gi:'snow'},{age:'constructor',build:'__proto__',tone:['soft'],style:'unknown',mood:3}]){
+  const defaults={age:'young',build:'regular',tone:'rank',style:'classic',mood:'focus',
+    beard:'auto',skin:'auto',hair:'auto',eyes:'auto'};
+  for(const input of [null,undefined,{gi:'snow'},{age:'constructor',build:'__proto__',tone:['soft'],style:'unknown',mood:3},
+    {skin:'__proto__',eyes:'#f00',beard:'constructor',hair:['ink']}]){
     assert.deepEqual({...ctx.cleanLook(input)},defaults);
   }
   assert.deepEqual({...ctx.cleanLook({age:'senior',tone:'defined',build:'broad',xp:999})},
@@ -888,5 +890,45 @@ test('Kai y Aki conservan ojos, boca y movimiento del pelo en las 108 variantes 
       variants.add(svg.replace(/data-(style|mood)="[^"]*"/g,''));
     }
     assert.equal(variants.size,9);
+  }
+});
+
+test('los colores y la barba respetan la edad por defecto y las dos vistas del personaje',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('const own='),html.indexOf(';',html.indexOf('const own='))+1)
+    +html.slice(html.indexOf('const lookFields='),html.indexOf('function activeLook('))
+    +html.slice(html.indexOf('function pupilHead('),html.indexOf('const fig=')),ctx);
+  const palettes=vm.runInContext('palettes',ctx);
+  const channels=vm.runInContext('skinChannels.length',ctx);
+  const selection=(values)=>ctx.characterColors(ctx.cleanLook(values));
+  for(const who of ['kai','aki'])for(const front of [true,false]){
+    ctx.pupil=who;
+    for(const age of ['young','mature','senior']){
+      const head=colors=>ctx.pupilHead(front,age,'classic','focus',colors);
+      assert.equal(head(selection({age})),head());
+      assert.equal(head().includes('data-beard="full"'),who==='kai'&&age!=='young');
+      for(const beard of ['none','stubble','goatee','full']){
+        const svg=head(selection({age,beard,hair:'copper'}));
+        const trim=svg.match(/data-beard="(.*?)"/)?.[1];
+        assert.equal(trim,who==='kai'&&beard!=='none'?beard:undefined);
+        if(trim)assert.ok(svg.includes('#843824'));
+      }
+    }
+    for(const [key,[,options]] of Object.entries(palettes)){
+      for(const [id,[,color]] of Object.entries(options)){
+        const colors=selection({[key]:id});
+        if(id==='auto'){
+          assert.equal(colors[key],null);
+          continue;
+        }
+        assert.equal(colors[key][0],color);
+        if(key==='skin')assert.equal(colors.skin.length,channels);
+        else{
+          const svg=ctx.pupilHead(front,'young','classic','focus',colors);
+          assert.ok(svg.includes(key==='eyes'?'class="iris" fill="'+color+'"':'fill="'+color+'"'));
+          assert.doesNotMatch(svg,/undefined|NaN|Infinity/);
+        }
+      }
+    }
   }
 });
