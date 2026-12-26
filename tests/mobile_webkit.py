@@ -82,11 +82,30 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     assert page.get_attribute('.mirror svg.fig','viewBox')=='62 -1 36 35'
                     assert page.is_visible('.mirror [data-d=stand]')
                     assert '#757c91' in page.inner_html('.mirror .head')
+                    page.select_option('[data-look=beard]','goatee')
+                    assert page.is_visible('.mirror [data-beard=goatee]')
+                    page.click('[data-page=colors]')
+                    assert not page.is_visible('#traits')
+                    assert page.locator('.wardrobe').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+                    page.check('[data-color=skin][value=bronze]')
+                    assert page.inner_text('[data-choice=skin]')=='Bronce'
+                    assert page.locator('.mirror .arm path').first.evaluate('el=>getComputedStyle(el).fill')=='rgb(200, 129, 86)'
+                    page.check('[data-color=hair][value=copper]')
+                    assert '#993e26' in page.inner_html('.mirror .head')
+                    page.check('[data-color=hair][value=auto]')
+                    assert '#757c91' in page.inner_html('.mirror .head')
+                    page.check('[data-color=eyes][value=blue]')
+                    assert page.get_attribute('.mirror .iris','fill')=='#1958ab'
                     page.click('[data-equip]')
                     page.reload()
                     page.wait_for_selector('#group-push .cur')
                     assert '#757c91' in page.locator('.library .cur .head').first.inner_html()
+                    assert page.locator('.library .cur [data-beard=goatee]').count()>0
+                    assert page.locator('.library .cur .iris').first.get_attribute('fill')=='#1958ab'
+                    assert page.locator('.library .cur .arm path').first.evaluate('el=>getComputedStyle(el).fill')=='rgb(200, 129, 86)'
                     page.click('[data-pupil=aki]')
+                    assert page.locator('.library .cur [data-beard]').count()==0
+                    assert page.locator('.library .cur .arm path').first.evaluate('el=>getComputedStyle(el).fill')=='rgb(255, 210, 167)'
                     assert '#757c91' not in page.locator('.library .cur .head').first.inner_html()
                     page.click('[data-pupil=kai]')
                     page.click('[data-a=wardrobe]')
@@ -95,7 +114,13 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     assert page.input_value('[data-look=mood]')=='smile'
                     assert page.input_value('[data-look=build]')=='broad'
                     assert page.input_value('[data-look=tone]')=='defined'
+                    assert page.input_value('[data-look=beard]')=='goatee'
+                    page.click('[data-page=colors]')
+                    assert page.is_checked('[data-color=skin][value=bronze]')
+                    assert page.is_checked('[data-color=eyes][value=blue]')
                     page.click('[data-reset-look]')
+                    assert page.locator('[data-color][value=auto]:checked').count()==3
+                    assert page.locator('.mirror .arm path').first.evaluate('el=>getComputedStyle(el).fill')=='rgb(255, 194, 139)'
                     assert page.input_value('[data-look=age]')=='young'
                     page.click('.wardrobe header button')
                     assert '#757c91' in page.locator('.library .cur .head').first.inner_html()
