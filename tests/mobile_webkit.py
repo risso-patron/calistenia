@@ -128,6 +128,20 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     assert page.input_value('[data-look=age]')=='young'
                     page.click('.wardrobe header button')
                     assert '#757c91' in page.locator('.library .cur .head').first.inner_html()
+                    # Recorrer una repetición a mano también con movimiento reducido.
+                    page.emulate_media(reduced_motion='reduce')
+                    page.click('#group-pull .cur .inspect')
+                    slider=page.locator('.technique input')
+                    arm=page.locator('.technique .arm:not(.far)')
+                    outline=arm.locator('path').first
+                    start=outline.get_attribute('d')
+                    slider.fill('100')
+                    assert float(arm.locator('.curl').get_attribute('opacity'))>.6
+                    assert outline.get_attribute('d')!=start
+                    slider.fill('0')
+                    assert outline.get_attribute('d')==start
+                    page.click('.technique form button')
+                    page.emulate_media(reduced_motion='no-preference')
                     jump('#group-core')
                     toggle=page.locator('#group-core .compare-levels')
                     visible=page.locator('#group-core .lvl:visible')

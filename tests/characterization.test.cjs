@@ -476,15 +476,55 @@ test('Ren respeta días locales, hora, descanso y entrenamientos registrados',()
   assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
 });
 
-test('la flexión modifica el ancho del brazo de forma continua y acotada',()=>{
+function muscles(){
   const c=vm.createContext({});
-  vm.runInContext(html.slice(html.indexOf('function armFlex('),html.indexOf('function drawFig(')),c);
-  const width=w=>c.armFlex([0,0],[0,10],w);
-  assert.equal(width([0,20]),1);
-  assert.equal(width([10,10]),1.09);
-  assert.equal(width([0,0]),1.18);
-  assert.equal(width([0,10]),1);
-  assert.equal(width([-10,10]),width([10,10]));
+  vm.runInContext(html.slice(html.indexOf('function silhouette('),html.indexOf('function pupilHead('))+
+    html.slice(html.indexOf('function jointBend('),html.indexOf('function trainingLoad(')),c);
+  return c;
+}
+test('la flexión normalizada es continua, simétrica y segura en escorzo',()=>{
+  const {jointBend}=muscles();
+  const bend=w=>jointBend([0,0],[0,10],w);
+  assert.equal(bend([0,20]),0);
+  assert.equal(bend([10,10]),.5);
+  assert.equal(bend([0,0]),1);
+  assert.equal(bend([0,10]),0);
+  assert.equal(bend([-10,10]),bend([10,10]));
+  assert.equal(bend(undefined),0);
+});
+test('remo, empuje y press acentúan regiones distintas y mantienen el lado inactivo',()=>{
+  const {armPose,legPose}=muscles();
+  assert.equal(armPose('row','pull:1','',1,1).curl,1);
+  assert.equal(armPose('row','pull:1','',0,0).curl,0);
+  assert.equal(armPose('press','shoulder:1','',0,1).push,1);
+  assert.ok(armPose('push','push:5','r',.9,1).push>armPose('push','push:5','l',.1,1).push);
+  for(const [d,key] of [['press','shoulder:3'],['pulldown','vertical:3']]){
+    assert.deepEqual({...armPose(d,key,'l',.9,1)},{curl:0,push:0,grip:0});
+    assert.ok(armPose(d,key,'r',.9,1).grip>0);
+  }
+  assert.equal(legPose('bridge1','2',.5,1).lift,0);
+  assert.equal(legPose('bridge1','',.5,1).lift,1);
+  assert.equal(legPose('squat','r',.8,1).quad,.8);
+  assert.equal(legPose('stand','',.8,1).quad,0);
+});
+test('los contornos se contraen y vuelven al reposo sin ensanchar el hombro ni el codo',()=>{
+  const {silhouette}=muscles();
+  for(const who of ['kai','aki'])for(const rank of [0,.5,1])for(const frame of [-.75,0,1]){
+    const shape=silhouette(rank,frame,'rank',who);
+    const relaxed=shape.armOutline(0,0);
+    const bent=shape.armOutline(1,0),extended=shape.armOutline(0,1);
+    assert.notEqual(bent,relaxed);
+    assert.notEqual(extended,bent);
+    assert.notEqual(extended,relaxed);
+    for(const d of [bent,extended]){
+      assert.equal(d.split('6.2C')[0],relaxed.split('6.2C')[0]);
+      assert.equal(d.split(' 2.85 17')[1].split('C')[0],relaxed.split(' 2.85 17')[1].split('C')[0]);
+    }
+    assert.equal(shape.armOutline(0,0),relaxed);
+    assert.notEqual(shape.thighOutline(0),shape.thighOutline(1));
+    assert.notEqual(shape.hipOutline(0,1),shape.hipOutline(0,0));
+    assert.doesNotMatch([bent,extended,shape.thighOutline(1),shape.hipOutline(1,.45)].join(''),/NaN|Infinity|undefined/);
+  }
 });
 
 test('el álbum fecha cada insignia al cumplir su objetivo sin ordenar ni modificar la copia',()=>{
