@@ -69,10 +69,17 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     page.click('[data-a=wardrobe]')
                     page.click('.look summary')
                     assert page.locator('.wardrobe').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), page.locator('.wardrobe').evaluate('''el=>[el.clientWidth,el.scrollWidth,...Array.from(el.querySelectorAll('*')).filter(x=>x.getBoundingClientRect().right>el.getBoundingClientRect().right).map(x=>[x.tagName,x.className,x.clientWidth]).slice(0,12)]''')
+                    page.select_option('[data-look=style]','swept')
+                    page.select_option('[data-look=mood]','smile')
+                    assert page.get_attribute('[data-portrait]','aria-pressed')=='true'
+                    assert page.is_visible('.mirror [data-style=swept][data-mood=smile]')
                     page.select_option('[data-look=age]','senior')
                     page.select_option('[data-look=build]','broad')
                     page.select_option('[data-look=tone]','defined')
+                    assert page.get_attribute('[data-portrait]','aria-pressed')=='false'
+                    page.click('[data-portrait]')
                     page.click('[data-turn]')
+                    assert page.get_attribute('.mirror svg.fig','viewBox')=='62 -1 36 35'
                     assert page.is_visible('.mirror [data-d=stand]')
                     assert '#757c91' in page.inner_html('.mirror .head')
                     page.click('[data-equip]')
@@ -84,6 +91,8 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     page.click('[data-pupil=kai]')
                     page.click('[data-a=wardrobe]')
                     page.click('.look summary')
+                    assert page.input_value('[data-look=style]')=='swept'
+                    assert page.input_value('[data-look=mood]')=='smile'
                     assert page.input_value('[data-look=build]')=='broad'
                     assert page.input_value('[data-look=tone]')=='defined'
                     page.click('[data-reset-look]')

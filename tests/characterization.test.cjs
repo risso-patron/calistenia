@@ -845,12 +845,12 @@ test('el perfil visual admite vestuarios anteriores y descarta valores desconoci
   const ctx=vm.createContext({});
   vm.runInContext(html.slice(html.indexOf('const own='),html.indexOf(';',html.indexOf('const own='))+1)
     +html.slice(html.indexOf('const lookFields='),html.indexOf('function activeLook(')),ctx);
-  const defaults={age:'young',build:'regular',tone:'rank'};
-  for(const input of [null,undefined,{gi:'snow'},{age:'constructor',build:'__proto__',tone:['soft']}]){
+  const defaults={age:'young',build:'regular',tone:'rank',style:'classic',mood:'focus'};
+  for(const input of [null,undefined,{gi:'snow'},{age:'constructor',build:'__proto__',tone:['soft'],style:'unknown',mood:3}]){
     assert.deepEqual({...ctx.cleanLook(input)},defaults);
   }
   assert.deepEqual({...ctx.cleanLook({age:'senior',tone:'defined',build:'broad',xp:999})},
-    {age:'senior',tone:'defined',build:'broad'});
+    {...defaults,age:'senior',tone:'defined',build:'broad'});
 });
 test('las complexiones mantienen los apoyos y la evolución en los siete rangos',()=>{
   const ctx=vm.createContext({pupil:'kai'});
@@ -871,5 +871,22 @@ test('las complexiones mantienen los apoyos y la evolución en los siete rangos'
     const heads=['young','mature','senior'].map(age=>ctx.pupilHead(front,age));
     assert.equal(new Set(heads).size,3);
     assert.match(heads[2],/#757c91/);
+  }
+});
+test('Kai y Aki conservan ojos, boca y movimiento del pelo en las 108 variantes del rostro',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('function pupilHead('),html.indexOf('const fig=')),ctx);
+  for(const who of ['kai','aki'])for(const front of [false,true])for(const age of ['young','mature','senior']){
+    ctx.pupil=who;
+    const variants=new Set();
+    for(const style of ['classic','swept','crop'])for(const mood of ['focus','calm','smile']){
+      const svg=ctx.pupilHead(front,age,style,mood);
+      assert.equal(svg.match(/class="eye-open"/g).length,front?2:1);
+      assert.equal(svg.match(/class="hair-motion"/g).length,1);
+      assert.match(svg,/class="lips" data-curve="[0-9.]+"/);
+      assert.doesNotMatch(svg,/NaN|undefined|Infinity/);
+      variants.add(svg.replace(/data-(style|mood)="[^"]*"/g,''));
+    }
+    assert.equal(variants.size,9);
   }
 });
