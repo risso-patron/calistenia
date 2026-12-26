@@ -177,6 +177,9 @@ with sync_playwright() as pw:
                 return p.locator('#group-push .cur .fig').evaluate_all('''figs=>figs.map(svg=>
                     ['gi','arm','forearm','thigh','shin'].map(part=>
                       svg.querySelector('.'+part+':not(.far) path').getAttribute('d')))''')
+            # Comparar la misma fase, pues el contorno ahora varía con la repetición.
+            p.emulate_media(reduced_motion='reduce')
+            p.click('button[data-pupil=kai]')
             original=p.locator('.lvl .head').first.inner_html()
             kai=outlines()
             assert len(kai)==2
@@ -188,6 +191,7 @@ with sync_playwright() as pw:
             assert outlines()==kai
             p.click('button[data-pupil=aki]')
             assert outlines()==aki
+            p.emulate_media(reduced_motion='no-preference')
             p.reload()
             p.wait_for_selector('button[data-pupil=aki][aria-pressed=true]')
             assert p.locator('.compare-levels:visible').count()==8
@@ -204,10 +208,17 @@ with sync_playwright() as pw:
             p.click('dialog [data-angle=front]')
             assert p.locator('dialog .fig[data-v=f]').count()==1
             head=p.locator('dialog .head')
+            arm=p.locator('dialog .arm').first
+            triceps=arm.locator('.extend')
+            start_width=arm.locator('path').first.get_attribute('d')
+            start_tension=float(triceps.get_attribute('opacity'))
             start=head.get_attribute('transform')
             lips=head.locator('.lips').get_attribute('d')
             p.locator('dialog input').press('End')
             assert start!=head.get_attribute('transform')
+            assert arm.locator('path').first.get_attribute('d')!=start_width
+            assert float(triceps.get_attribute('opacity'))>start_tension
+            assert float(p.locator('dialog .pecs').get_attribute('opacity'))==1
             assert lips!=head.locator('.lips').get_attribute('d')
             assert head.locator('.eye-closed').count()==2
             assert 'NaN' not in p.locator('dialog .fig').inner_html()

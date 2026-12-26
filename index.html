@@ -1045,7 +1045,13 @@ function silhouette(stage,frame=0,tone='rank',who='kai'){
   const calf=(aki?5.15:6.35)+1.58*t+.68*frame;
   const knee=aki?4.08:4.85;
   const neck=aki?2.55:3.15;
+  // Solo varían los puntos de control entre articulaciones. El perfil de
+  // cada personaje se comparte, pero cada miembro tiene su propia postura.
+  const armOutline=(curl,push)=>`M-${sleeve} 1C-${sleeve-.6}-4.7 ${sleeve-.65}-4.7 ${sleeve} 1Q${sleeve+.35} 4 ${sleeve-.6} 6.2C${biceps+.64+2.1*curl} ${10-1.85*curl} ${biceps-.25+1.34*curl} ${13.7-1.6*curl} 2.85 17Q3.55 22.1 .2 22.18Q-3.28 22.1-3 17C-${biceps+.17+1.18*push} 13 -${biceps+.2+1.05*push} 9-${sleeve-.3} 6Q-${sleeve+.4} 4-${sleeve} 1Z`;
+  const thighOutline=quad=>`M-5.6 0Q-5-6 1-5Q${leg+.35} -4 ${leg+.44*quad} 6Q${leg-.05+.85*quad} 10 ${knee-.2} 16L${knee} 18 4 21Q0 24-${knee} 20L-${knee-.1} 17Q-${leg+1.4+quad} 8-5.6 0Z`;
+  const hipOutline=(quad,lift)=>`M-2-6C-${seat+2+.85*lift} -6 -${seat+.8+1.2*lift} 2 -${leg+.25} 5Q-${leg-.35} 7 -${leg-.3} 10L-${knee} 17-${knee+.1} 19Q-1 24 4 21L${knee} 18 4.2 16C${leg+1+1.24*quad} 10 ${leg+1.6+.53*quad} 2 4.6-3Q2-6-2-6Z`;
   return {
+  armOutline,thighOutline,hipOutline,
   neck:`<path fill="var(--skin)" d="M-${neck}-2L-${neck} 12L-1.6 19H2L${neck} 9V-2Z"/>
     <path stroke="none" fill="var(--skin-neck,#d88e65)" d="M-${neck} 1L${neck} 6V15L-${neck} 10Z"/>`,
   gi:`<g class="chest"><path fill="var(--gi)" d="M-${shoulder} .5Q-5-1.1-2.5-1.8L0-.8 2.5-1.8Q5-1.1 ${shoulder} .5C${chest} 3 ${chest} 4.4 ${waist+1.35} 6.9Q${waist-.25} 10 ${waist} 11L6.65 14H-6.65L-${waist} 11Q-${waist-.25} 10 -${waist+1.35} 6.9C-${chest} 4.4 -${chest} 3 -${shoulder} .5Z"/>
@@ -1054,6 +1060,11 @@ function silhouette(stage,frame=0,tone='rank',who='kai'){
       <path fill="var(--gi)" d="M-4.7 6.3Q-2.3 6-.4 6.7L-1.1 8.1-3.6 8.3ZM.6 6.6L4.9 5.9 3.7 7.9 1 8.1ZM-3.7 9.2L0 8.9 3.8 8.4 3 10.5-2.8 11.6Z"/>
       <path fill="#33152f" opacity="${.24+.32*t}" d="M-6.5 2Q-5.5 5.1-1 4.95L-.4 4.1Q-1 6.1-5 5.4ZM.7 5.2Q5 5.3 6.6 2.9L5.1 5.4 1 6.1ZM-4.7 7L-4.1 9.7-5.2 8.1ZM4 10L5.1 7.7 4.8 9.7Z"/>
       <path fill="#fff0bd" opacity=".65" d="M-6.35 1Q-5-.4-2 .8L-4 1.1-5.5 2.6-5.4 1.4ZM6.35 1Q5-.4 2 .8L4.6 1.4 6 2.4 5.6 1.2ZM-5.2 3L-3 4-4.6 3.8ZM1.6 9L3.8 8.4 2.7 9.2Z"/>
+      <g class="pecs" opacity="0">
+        <path fill="#271634" opacity=".45" d="M-6.9 2.2Q-5 5.8-.6 4.3Q-3.9 7-6.2 4.9ZM6.9 2.2Q5 5.8.6 4.3Q3.9 7 6.2 4.9Z"/>
+        <path fill="#fff1c4" opacity=".7" d="M-6 2Q-4 .8-1.3 2.1L-4 1.9-5.5 3ZM6 2Q4 .8 1.3 2.1L4 1.9 5.5 3Z"/>
+        <path fill="var(--shade)" d="M.2 2.1L.45 5-.35 5.4ZM4.1 5.6L5.5 5.1 3.5 8.5Z"/>
+      </g>
       <g style="display:var(--tank,none)">
         <path fill="var(--skin)" d="M-3.8-1.2Q0 5.4 3.8-1.2L2.4-1.7 0-.8-2.4-1.7Z"/>
         <path fill="none" stroke="#897363" stroke-width=".55" d="M-3.8-1.2Q0 5.4 3.8-1.2"/>
@@ -1089,6 +1100,10 @@ function silhouette(stage,frame=0,tone='rank',who='kai'){
       <path fill="#ffdfaa" opacity=".7" d="M-5.8 .5L-4.2-.4-5 1ZM-5 6L-2 10-4.6 8ZM2 9L${abdomen} 6 3.6 9Z"/>
       <path fill="var(--shade)" d="M.4 3Q3.7 6.3 ${chest-.6} 5L${abdomen} 7 3 7.8 4.6 6.8Z M2 9L${abdomen} 8 3.7 10Z"/>
       <path fill="#fff4b9" opacity=".68" d="M3-.9Q${chest-1.2} .5 ${chest-1.2} 3L5.1 1.9 5.3 2.7Z"/>
+      <g class="pecs" opacity="0">
+        <path fill="#2c1b32" opacity=".4" d="M-${shoulder-.35} 2Q-3 7 1.5 6.1L-2 6.7-4 6.1-2.6 8.5-5.2 6.8ZM2 5.2Q4.2 6.2 ${chest-1} 4.45L${abdomen} 6.8Z"/>
+        <path fill="#fff2ca" opacity=".73" d="M-${shoulder-.66} .6Q-6.2 3.1-3.6 4.2L-5.6 4.1-4.7 5.2-6.1 4.4ZM3.4 .5L5.1 1.2 6.1 3.1Z"/>
+      </g>
       <path style="display:var(--tank,none)" fill="none" stroke="#96705e" stroke-width=".5" d="M2-2Q3 0 6 1M-4 8L-2 10-4 11M4 8L1 11"/>
       <g style="display:var(--lapel,inline)">
       <path fill="#192039" d="M-2-1.4L3-1.4 6 1 5 5-2 13H-4L4 3Z"/>
@@ -1099,13 +1114,18 @@ function silhouette(stage,frame=0,tone='rank',who='kai'){
     <path fill="#1b2041" opacity=".6" stroke="none" d="M-6 15H6L6 18 3 16-4 17-6 19Z"/>
   `,
   // Contorno continuo desde la cadera hasta el cuádriceps en la vista lateral.
-  thighSide:`<path fill="var(--pants)" d="M-2-6C-${seat+2} -6 -${seat+.8} 2 -${leg+.25} 5Q-${leg-.35} 7 -${leg-.3} 10L-${knee} 17-${knee+.1} 19Q-1 24 4 21L${knee} 18 4.2 16C${leg+1} 10 ${leg+1.6} 2 4.6-3Q2-6-2-6Z"/>
+  thighSide:`<path fill="var(--pants)" d="${hipOutline(0,0)}"/>
     <g stroke="none">
       <path fill="#172040" opacity=".57" d="M-${seat-.65} .3Q-6 4.8-1 3.8L-4 5.2-2.8 6.1-4.7 6.3-3 15-5 11-5.8 5Z M4.4-3Q${leg+.7} 1 4 9L2 11 4 10 1 16 4.2 14Q${leg+2} 3 4.4-3Z"/>
       <path fill="#171e40" opacity=".58" d="M-4.6-5.2Q-.6-6 4.3-3L2-1 2.5-2.7-2-3.8-6-2Z"/>
       <path fill="#cddcff" opacity=".56" d="M-${seat-.8} .2Q-6-4-1-3L-4-2-3.3-1.8Q-6-.4-6 2ZM-1 3Q1 0 4-.3L2.6 1 3 1-1 7 1 2ZM-3.7 15L1.1 17-3 16.6Z"/>
       <path fill="none" stroke="var(--gi)" stroke-width=".48" d="${aki?'M-1.9-3.5Q-4.2 1-2.3 6L-3 13M-1.3 6L-1.5 9':'M-2-3.5Q-4 1-2 5L-2 10'}"/>
       <path fill="none" stroke="#252442" stroke-width=".43" d="M-1-3Q-3 1-1 4L-1 7M-5 4Q-3 5-1 4M4 13L0 16 3 15M-4 18L1 19"/>
+      <g class="folds" opacity="0">
+        <path fill="#141c3b" opacity=".68" d="M-${seat-.15}-.7Q-6.1 4.5-1.5 3.2Q-5.4 6-6.8 3.4ZM4.2-.6Q${leg+1.35} 5 2.8 13L5.3 10.4Q${leg+1.7} 4.5 4.2-.6Z"/>
+        <path fill="#d6e2ff" opacity=".58" d="M-${seat-.75} .8Q-6.4-3.4-3.9-3.5L-6-1.6-5.2-1.4ZM1.6 1.4Q4.9 2.5 2 10L1.9 7.4.2 10.2 2 5.5Z"/>
+        <path stroke="#252340" stroke-width=".36" fill="none" d="M-4.8 7L-2.2 8.1M.5 13.4L3 10.4"/>
+      </g>
     </g>`,
   sideBelt:`<g class="obi" fill="var(--belt)">
       <path d="M-6.8 12Q-1 13 6 12L6.4 15.1Q0 16.2-6.9 15Z"/>
@@ -1117,7 +1137,11 @@ function silhouette(stage,frame=0,tone='rank',who='kai'){
     </g>`,
   shoulders:'<rect x="-4" width="8" height="20" rx="2" fill="var(--gi)"/>',
   hips:'<path fill="var(--pants)" d="M-3 0Q-7 10-3 20H4V0Z"/>',
-  thigh:`<path fill="var(--pants)" d="M-5.6 0Q-5-6 1-5Q${leg+.35} -4 ${leg} 6Q${leg-.05} 10 ${knee-.2} 16L${knee} 18 4 21Q0 24-${knee} 20L-${knee-.1} 17Q-${leg+1.4} 8-5.6 0Z"/>
+  thigh:`<path fill="var(--pants)" d="${thighOutline(0)}"/>
+    <g class="folds" opacity="0" stroke="none">
+      <path fill="#18213c" opacity=".6" d="M-5.3 2L-2.1 5.6-3.5 5.4-2.3 11.3-4.8 8.8ZM${leg-.3} 4Q1.9 12.6 1.7 16.1L4.2 13Z"/>
+      <path fill="#dbebff" opacity=".6" d="M-.9 4.5L2 2.2 .4 5.1 2 4.5-.8 11.2-.3 6Z M-3 14.1L.3 16-2.6 15.2Z"/>
+    </g>
     <path fill="#151631" opacity=".34" d="M4.5 0L1 9 4 7 1 20H3.8L${leg-.15} 5Z"/>
     <path opacity="${t}" stroke="none" fill="#101733" d="M${leg-.2} 5L3.9 20 2 18 4 11 2 13Z M-${leg} 7L-3 16 -${knee-.12} 18Z"/>
     <path stroke="none" fill="#afc1f1" opacity=".64" d="M-4-2L-2 2-3 13-5 5Z M-4 15L1 18-3 17Z"/>
@@ -1141,11 +1165,22 @@ function silhouette(stage,frame=0,tone='rank',who='kai'){
     <path stroke="#fff5d5" stroke-width=".5" d="M.1-1.2L1.4-2.4M1.5-.65L2.7-1.7M3-.3L3.8-1"/>`,
   // El deltoides y el bíceps comparten contorno. El antebrazo se abre
   // sobre el codo para que la flexión no dibuje un anillo en la articulación.
-  arm:`<path fill="var(--skin)" d="M-${sleeve} 1C-${sleeve-.6}-4.7 ${sleeve-.65}-4.7 ${sleeve} 1Q${sleeve+.35} 4 ${sleeve-.6} 6.2C${biceps+1} 10 ${biceps} 13.7 2.85 17L2.9 20Q0 22.6-2.9 20L-3 17C-${biceps+.45} 13-${biceps} 9-${sleeve-.3} 6Q-${sleeve+.4} 4-${sleeve} 1Z"/>
+  arm:`<path fill="var(--skin)" d="${armOutline(0,0)}"/>
     <g stroke="none">
       <path fill="var(--skin-shadow,#bd6050)" opacity=".78" d="M${sleeve-.2} 1Q${sleeve-.6} 4.8 .4 6.8L${sleeve-1} 6.4Q${biceps} 11 2.2 13.6L2.8 11.4Q2.4 15.2-.9 16.9L1.3 16.4 2.4 19 2.8 16.5Q${biceps+1.72} 11 ${sleeve-.7} 6.2Z"/>
       <path fill="var(--skin-deep,#a54b43)" opacity="${.43+.31*t}" d="M-${sleeve-.4} 4Q-2 6 0 6L-2.65 8.4-2.1 7-${sleeve-.85} 6.3Q-${biceps-.9} 11-2.1 15.4L-${biceps-.3} 12.1-${sleeve-.3} 6ZM1.5 7L.7 10.4 2.3 8ZM-.9 15L.5 13.8-.1 15.5Z"/>
       <path fill="var(--skin-light,#fff3cb)" opacity=".86" d="M-${sleeve-.9} 3Q-2.6-1.4 1.3-1.7L2.5-.2Q-.6-.6-2 2L-1.8.8ZM-2.6 10Q-1.1 7.3 .3 8L-1 10-1.3 9.3-1.9 13.6Z"/>
+    </g>
+    <path stroke="none" fill="var(--skin-light,#fff3cb)" opacity=".55" d="M-${sleeve-.4} 4.1Q-2 1.3 1.6 1.5L-.5 2.15 .1 2.6-1.7 2.3ZM-1.1 8.3Q1.3 6.2 2.3 8.9L.8 8Z"/>
+    <g class="curl" opacity="0" stroke="none">
+      <path fill="var(--skin-shadow,#bd6050)" d="M${sleeve-.85} 6.25Q${biceps+1.6} 9.6 1.6 13L2.3 11.2Q.7 13.4-1.2 14.15L.9 14.1-.4 16.1Q${biceps+1.1} 13.8 ${biceps+.64} 10.1Z"/>
+      <path fill="var(--skin-light,#fff3cb)" d="M-.9 8.45Q2.2 6.2 3.3 9.1L1.4 8.4 1.9 9.3 .4 8.95-.8 10.7Z"/>
+      <path stroke="var(--skin-ink,#843947)" stroke-width=".34" fill="none" d="M-.9 6.9Q2.7 5.85 3.45 7.4M-.35 14Q2 13 2.9 11.4M-1 15L.25 14.5"/>
+    </g>
+    <g class="extend" opacity="0" stroke="none">
+      <path fill="var(--skin-deep,#a54b43)" opacity=".86" d="M-${sleeve-.45} 5Q-2 7-2.7 10.1L-1.6 8.5Q-1.8 13-.3 15.5L-2.5 13.1-2.2 14.3-${biceps-.45} 11.7Z"/>
+      <path fill="var(--skin-light,#fff3cb)" d="M-${sleeve-.23} 6.3Q-${biceps+.2} 9.3-3 13.1L-3.6 9.6-3.85 10.1Z"/>
+      <path fill="none" stroke="var(--skin-ink,#843947)" stroke-width=".33" d="M-2.1 7.1Q-3.1 10.9-.5 13.7M-1.8 15L.15 16.25"/>
     </g>
     <path fill="none" stroke="var(--skin-ink,#843947)" stroke-width=".31" d="M-${sleeve-.3} 5Q-2.1 6.2-.9 6.1M${sleeve-.7} 6L2.3 7M2.6 14.3L.95 15.8"/>
     <path fill="var(--gi)" d="M-${sleeve+.15} 1.8Q-${sleeve+.2}-4.6 .4-3.85L2.7-2.5Q-2.4-3.2-${sleeve-.8} 2Z"/>
@@ -1154,9 +1189,14 @@ function silhouette(stage,frame=0,tone='rank',who='kai'){
     <path fill="var(--outfit-wrap)" d="M-3.3 12H3.3V18H-3.3Z"/>
     <path fill="var(--gi)" d="M-3.3 14H3.3V15.3H-3.3Z"/>
     <path stroke="none" fill="var(--skin-shadow,#bc5e4f)" opacity=".7" d="M2.5 .15Q${forearm+1.4} 4 2.9 12H.7L2.4 5.7 .45 8.4Z"/>
-    <path stroke="#fff6dc" opacity=".64" stroke-width=".45" d="M-3 13.4L3 12.4M-3 17L3 16"/><path fill="#451e36" opacity=".48" stroke="none" d="M2 12H3.3V18H2.4L1.5 15Z"/>
+    <path stroke="#fff6dc" opacity=".64" stroke-width=".45" d="M-3 13.4L3 12.4M-3 17L3 16M-2.2 15.85L-1.8 17.7M-1.35 15.85L-.95 17.7"/><path fill="#451e36" opacity=".48" stroke="none" d="M2 12H3.3V18H2.4L1.5 15Z"/>
     <path fill="var(--skin-light,#fff1c5)" stroke="none" d="M-2.4 2Q-.3 0 1.2 2.2L-.1 2-1.6 9-1.5 5-2.9 6Z"/>
-    <path opacity="${.3+.65*t}" fill="none" stroke="var(--skin-ink,#843947)" stroke-width=".3" d="M-1.9-.3Q-.5-1.4 1.5-.6M2.4 2.3L1.1 5.6M.3 7.5L-.6 11"/>`,
+    <g class="grip" opacity="0" stroke="none">
+      <path fill="var(--skin-shadow,#bc5e4f)" d="M-2.75 1.2Q-2 5.2-.2 6.8L.8 10.9-1.25 7.8-1.1 9.4Z"/>
+      <path fill="none" stroke="var(--skin-ink,#843947)" stroke-width=".3" d="M2.3 4.2Q1.2 7 .6 10.9M-2.6 5.6L-.9 10"/>
+      <path fill="var(--skin-light,#fff1c5)" d="M-.5 4.1L.2 7.2 1.8 4.7.4 9.8Z"/>
+    </g>
+    <path opacity="${.3+.65*t}" fill="none" stroke="var(--skin-ink,#843947)" stroke-width=".3" d="M-1.45-.36Q-.55-1.05 1-.65M2.4 2.3L1.1 5.6M.3 7.5L-.6 11"/>`,
   hand:`<path fill="var(--skin)" d="M-2.8-1.9Q-2.4-2.6-1.4-2.3Q-.5-2.8.35-2.38Q1.14-2.67 1.83-2.25Q3-2.4 3.1-1L3.6.45 3.1 2.5Q2.8 3.5 1.8 3.5H-2.4Q-3.3 3.4-3.3 2L-3.7.8Z"/>
     <path stroke="none" fill="var(--skin-shadow,#be6753)" d="M-3.4.2L-2.5 2.4H1.9L2.6.9.9.8-.7 1.3-2 1-2.8 1.5ZM2.9-.8L3.45.4 3 2.7 2 3.42H-2.5L-3.2 2.2.5 2.6Z"/>
     <path d="M-3.4.8Q-2.6-.1-1.8.5L-1.3 1Q-.8.2-.1.6L.45 1.2Q1.4.2 2.2 1.3M-1.3 1V3.2M.45 1.2V3.3M2.2 1.3L2.05 3.2" fill="none" stroke="var(--skin-ink,#763c3c)" stroke-width=".36"/>
@@ -1200,20 +1240,25 @@ function pupilHead(front,age='young',style='classic',mood='focus',colors={}){
     <path class="eye-closed" opacity="0" d="M1 .8Q3 2.25 5.35 .4" stroke="#211629" stroke-width=".55" fill="none"/>
     <path class="brow" fill="#211629" d="${brow}"/>
   </g>`;
-  const ear=`<path fill="var(--skin)" d="M-5.7 .2Q-8.8-1-7.3 2.2Q-6.2 4.5-5.1 3.1Z"/><path d="M-7 .91Q-6 .42-6.2 2.3" fill="none" stroke="var(--skin-shadow,#ba6651)" stroke-width=".38"/>`;
+  const ear=`<path fill="var(--skin)" d="M-5.7 .2Q-8.8-1-7.3 2.2Q-6.2 4.5-5.1 3.1Z"/><path d="M-7.08 1.18Q-6.78.28-6.1 1.12L-6.56 1.81-6.05 2.34" fill="none" stroke="var(--skin-shadow,#ba6651)" stroke-width=".32"/>
+    <path fill="var(--skin-light,#ffe9c0)" stroke="none" d="M-7.23.57Q-6.87.06-5.96.74L-6.67.53-7.25.98Z"/>`;
   const face=front?`
     ${ear}<g transform="scale(-1 1)">${ear}</g>
     <path fill="var(--skin)" d="M-6.35-3Q0-8 6.35-3L5.8 3.1Q5.4 5 1 7.36Q0 7.8-1 7.36Q-5.4 5-5.8 3.1Z"/>
     <path fill="var(--skin-shadow,#ae5143)" opacity=".48" stroke="none" d="M-6.2-2.4L5.95-3 5.6 3.3 2.8 5.8 4.8 2.4 5-1.4-1-1-4-1.6-5.8 1Z M0 1L.8 3.25-.48 3Z"/>
+    <path fill="var(--skin-light,#fff3cb)" stroke="none" opacity=".76" d="M-.27 1.6L.09 2.7-.56 2.94ZM-5.28 2Q-4.65 2.54-3.9 2.34L-4.67 2.74Z"/>
     ${eye}<g transform="scale(-1 1)">${eye}</g>
     <path class="lips" data-curve="${mouth}" d="M-1.5 4.48Q0 ${mouth} 1.45 4.36" stroke="var(--skin-ink,#6f362e)" stroke-width=".46" fill="var(--skin-ink,#6f362e)"/>`:`
     <path fill="var(--skin)" d="M-4.7-3L5.85-3 6.1-.65 5.9 .8 7.65 2.65 6.38 3.11 5.85 5.9Q5.6 6.9 4.5 6.99L.4 5.94-3.6 3.2Z"/>
     <path fill="var(--skin-shadow,#b55945)" opacity=".54" stroke="none" d="M-3-2L6-2 5-1.2 2.6-1 1 2 2.1 1.9 .5 4 4.8 6.7 0 5.6-3 3Z"/>
+    <path stroke="none" fill="var(--skin-shadow,#ba6651)" opacity=".65" d="M5.58 2.68L7.12 2.6 6.12 3.19ZM4.48 5.27L5.4 5.12 4.98 5.51Z"/>
+    <path stroke="none" fill="var(--skin-light,#fff3cb)" opacity=".83" d="M5.78 1.57L6.9 2.44 6.03 2.19ZM2.9 2.2L4.5 2.52 3.05 2.62Z"/>
     <g transform="translate(1.55 .18) scale(.77 1)">${eye}</g>
     <path class="lips" data-curve="${mouth}" d="M4.5 4.3Q5.3 ${mouth} 6.1 4.17" stroke="var(--skin-ink,#713132)" fill="var(--skin-ink,#713132)" stroke-width=".47"/>`;
   const cheek=`<path fill="none" stroke="var(--skin-shadow,#b35e4f)" stroke-width=".23" opacity=".8" d="M2.3 2.65L1.8 3.14M3.25 2.47L2.72 3.02M4 2.4L3.56 2.85"/>`;
   const band=aki?'':`<path fill="var(--outfit-tie)" d="M-7.6-5.2Q0-6.9 7-4.7L6.5-1.85Q0-2.55-7.7-1Z"/>
-    <path fill="#fff1a8" stroke="none" opacity=".65" d="M-6-2.5Q1-4.2 6-3L.5-3.1Z"/>`;
+    <path stroke="none" fill="#7d302c" opacity=".52" d="M-7.4-2.3Q-1-3.3 6.55-2.5L6.5-1.96Q.2-2.5-7.4-1.3Z"/>
+    <path fill="#fff1a8" stroke="none" opacity=".8" d="M-6-2.5Q1-4.2 6-3L.5-3.1ZM4.57-3.66L5.18-3.42 4.6-2.46 4.14-2.56Z"/>`;
   const hairdo=style==='swept'?`${band}
     <path fill="${hair}" d="M-7 2Q-11-3-7-7L-9-7Q-6-11 1-10L.4-12Q4-11 5-9Q9-9 9-4L7-5Q8-2 6.5-.5L5.4-4Q4.7-5.3 3.5-5.7Q1-2-4.8-.5L-2.4-3.5Q-4.7-2-6-2L-6.4 2Z"/>
     <path fill="${shine}" stroke="none" d="M-7-5Q-4-9 2-8L-1-7.2 1-7.4Q-3-6-6-3L-4-5.3ZM3-8Q7-8 7-5L5-6 5.6-5Z"/>
@@ -1233,11 +1278,18 @@ function pupilHead(front,age='young',style='classic',mood='focus',colors={}){
     ${aki&&style==='crop'?`<g class="hair-motion"><path fill="var(--outfit-tie)" d="M-6-5L-10-7-9-4-6-3-9 0-5-1Z"/></g>`:aki?`<g transform="translate(${front?-2:-5} -9.6)"><g class="hair-motion">
       <path fill="${hair}" d="M-4.2 1Q-6-5 0-5Q5-5 4 1Q2 5-4.2 1Z"/>
       <path fill="none" stroke="${shine}" stroke-width="1" d="M-3 0Q-3-4 1-4M0 0Q0-3 3-3"/>
-      <path stroke="var(--outfit-tie)" stroke-width="1.5" d="M-4 .2L3-1"/>
-    </g></g>`:`<path class="hair-motion" fill="var(--outfit-tie)" d="M-6-3Q-9-4-14-1L-11-.7-13 1-8-.5-10 4-6 0Z"/>`}
+      <path stroke="var(--outfit-tie)" stroke-width="1.5" d="M-4 .2Q-.6-1.24 3-1"/>
+      <path stroke="none" fill="${glint}" d="M-2.85-2.25Q-2-4.4.39-4L-.5-3.48.18-3.48Z"/>
+      <path stroke="none" fill="#fff5b6" d="M-3.3-.19L-.95-1.13-1.42-.54Z"/>
+    </g></g>`:`<g class="hair-motion">
+      <path fill="var(--outfit-tie)" d="M-6-3Q-9-4-14-1L-11-.7-13 1-8-.5-10 4-6 0Z"/>
+      <path fill="#813436" opacity=".58" stroke="none" d="M-7.2-2L-11.7.34-8.1-.81-9.4 2.85-6.6-.45Z"/>
+      <path stroke="none" fill="#ffeac6" d="M-12.45-1.21Q-10.2-2.85-8.54-2.54L-10.15-1.96-9.25-1.88Z"/>
+    </g>`}
     <path fill="${hair}" d="M-6 5Q-12-5-3-9Q7-11 6.6-.4L3-2 -2 5Z"/>
     ${face}${beard}${mature?lines:front?cheek+'<g transform="scale(-1 1)">'+cheek+'</g>':'<g transform="translate(-.45 .1)">'+cheek+'</g>'}${hairdo}${temples}
     ${style==='classic'?`<path stroke="none" fill="${glint}" d="${aki?'M-6.7-4Q-5.8-7-2-7.8L-4-6.6-3.7-6.1-5-5.6ZM1.5-8L4.6-7 5.5-5.3 3-7Z':'M-4.8-8.5L-2-6.8-3.2-7-3-6.6Z M-.9-10L.8-8.4 2.6-9.2 1.2-8Z M3-7.4L7-8.8 5.6-8Z'}"/>`:''}
+    <path stroke="${glint}" stroke-width=".25" fill="none" opacity=".85" d="${style==='swept'?'M-4.7-3.7Q-3-5.4.6-6.3M2.4-8.7Q6.4-8 7-5.9':style==='crop'?'M-5.8-4.45L-3.4-5.65M.4-7.38L2.6-8.46':aki?'M-6.5-2.7Q-4.7-6.4-1.6-7M.23-4.4L1.58-5.9M5.1-5.8L6.5-4.3':'M-7.3-5.9L-4.1-5M-1.78-8.84L-.63-7.3M3.4-6.24L5.9-7.15'}"/>
     ${front?'':`<path fill="${hair}" d="M-6.8-2L.3-3.8-.35 .5-1 3-2.8 .6-4 5-6 3Z"/><path stroke="none" fill="${shine}" d="M-5-1.6L-.4-3-1.1-.2-1.7-1.8-3.8-.7Z"/><g transform="translate(3.4 0)">${ear}</g>`}
   </g>`;
 }
@@ -1280,6 +1332,18 @@ function buildFig(svg,look=activeLook()){
   svg.setAttribute('viewBox',`${(cx-w/2).toFixed(1)} ${topEdge.toFixed(1)} ${w.toFixed(1)} ${hh.toFixed(1)}`);
   if(svg.classList.contains('recovery'))svg.setAttribute('viewBox','56 -4 46 46');
   svg.innerHTML=h;svg._b=1;svg._e=[...svg.children].slice(-parts.length);svg._bd=[...svg.querySelectorAll('.bd')];svg._bands=bands;svg._parts=parts;
+  // Capturar las capas una vez al vestir el modelo, fuera de los fotogramas.
+  svg._pieces=pieces;
+  svg._e.forEach((el,i)=>{
+    const kind=parts[i][0];
+    if(kind==='arm'){
+      // arm() crea el antebrazo inmediatamente después de su brazo.
+      el.grip=svg._e[i+1].querySelector('.grip');
+      el.curl=el.querySelector('.curl');
+      el.extend=el.querySelector('.extend');
+    }else if(kind==='thigh')el.folds=el.querySelector('.folds');
+    else if(kind==='gi')el.pecs=el.querySelector('.pecs');
+  });
 }
 // Segundos de ida, pausa y vuelta. El nivel distingue variantes de una misma pose.
 const tempos={
@@ -1408,11 +1472,58 @@ function poseAt(d,fr,t,key){
   }
   return P;
 }
-// Ensanchar el brazo al flexionar sin desplazar el hombro ni el codo.
-function armFlex(a,b,c){
+// 0 al extender y 1 al cerrar. Se usa la proyección de cada lado para
+// distinguir, por ejemplo, el brazo de apoyo en una flexión arquera.
+function jointBend(a,b,c){
+  if(!a||!b||!c)return 0;
   const x=a[0]-b[0],y=a[1]-b[1],u=c[0]-b[0],v=c[1]-b[1];
   const lengths=Math.hypot(x,y)*Math.hypot(u,v);
-  return lengths<1?1:1+.09*(1+Math.max(-1,Math.min(1,(x*u+y*v)/lengths)));
+  return lengths<1?0:.5*(1+Math.max(-1,Math.min(1,(x*u+y*v)/lengths)));
+}
+// Acentos visuales de la pose, independientes del reloj y de la respiración.
+function armPose(d,key,side,bend,t){
+  if(side==='l'&&(key==='shoulder:3'||key==='vertical:3'))return {curl:0,push:0,grip:0};
+  if(d==='row'||d==='pulldown')return {curl:bend, push:0, grip:.24+.76*t};
+  if(d==='press')return {curl:.36*bend,push:t*(1-.33*bend),grip:.3+.7*t};
+  if(d.startsWith('push'))return {curl:.38*bend,push:.45+.55*bend,grip:.38+.55*bend};
+  return {curl:.38*bend,push:0,grip:0};
+}
+function legPose(d,side,bend,t){
+  if(d==='bridge'||d==='bridge1'){
+    const raised=d==='bridge1'&&side==='2';
+    return {quad:0,lift:raised?0:t};
+  }
+  if(d==='squat'||d==='squatHold'||d==='split'||d==='cossack'||d==='pistol'){
+    return {quad:bend,lift:.45*bend};
+  }
+  return {quad:0,lift:0};
+}
+function setShade(node,value){
+  if(node._level===value)return;
+  node.setAttribute('opacity',value);
+  node._level=value;
+}
+function drawDefinition(el,kind,end,P,d,key,t,pieces,front){
+  if(kind==='arm'){
+    const side=end.slice(1),bend=jointBend(front?P['s'+side]:P.n,P['e'+side],P['w'+side]);
+    const {curl,push,grip}=armPose(d,key,side,bend,t);
+    setShade(el.grip,grip);
+    if(el.curl._level===curl&&el.extend._level===push)return;
+    el.firstElementChild.setAttribute('d',pieces.armOutline(curl,push));
+    setShade(el.curl,curl);
+    setShade(el.extend,push);
+  }else if(kind==='thigh'){
+    const side=end.slice(1);
+    const bend=jointBend(front?P['h'+side]:P.p,P[end],P['f'+side]);
+    const {quad,lift}=legPose(d,side,bend,t);
+    const level=Math.max(quad,lift);
+    if(el.folds._level===level)return;
+    el.firstElementChild.setAttribute('d',front?pieces.thighOutline(quad):pieces.hipOutline(quad,lift));
+    setShade(el.folds,level);
+  }else if(kind==='gi'){
+    const pressing=d.startsWith('push')||d==='press',pulling=d==='row'||d==='pulldown';
+    setShade(el.pecs,pressing ? .2+.8*t : pulling ? .65*t : 0);
+  }
 }
 // Un reloj compartido por las dos cámaras y por el visor a media velocidad.
 // Solo para la sesión en curso. Cada ejercicio bilateral cuenta una vez por ronda.
@@ -1494,10 +1605,10 @@ function salutePose(kind,seconds){
 function drawFig(svg,t,seconds){
   if(!svg._b)buildFig(svg);
   if(seconds!==undefined&&!RM.matches)drawGesture(svg,t,seconds);
-  const fr=svg.dataset.v==='f',d=svg.dataset.d;
+  const fr=svg.dataset.v==='f',d=svg.dataset.d,key=svg.dataset.tempo;
   const kind=svg.dataset.salute;
   const still=kind==='bow'?1.2:4;
-  const P=kind?salutePose(kind,RM.matches?still:seconds??0):poseAt(d,fr,t,svg.dataset.tempo);
+  const P=kind?salutePose(kind,RM.matches?still:seconds??0):poseAt(d,fr,t,key);
   if(P.f)P.fb=[P.f[0]+3,P.f[1]];
   const projected=fr&&d.startsWith('push');
   const set=(el,o)=>{for(const k in o)el.setAttribute(k,o[k].toFixed?o[k].toFixed(1):o[k])};
@@ -1524,10 +1635,7 @@ function drawFig(svg,t,seconds){
       if(['thigh','shin','hips'].includes(kind))sx*=.66;
       if(kind==='gi'){angle=0;sy=.58-.14*t;sx=1.68}
     }
-    if(kind==='arm'){
-      const wrist=P['w'+end.slice(1)];
-      if(wrist)sx*=armFlex(a,b,wrist);
-    }
+    if(kind==='arm'||kind==='thigh'||kind==='gi')drawDefinition(el,kind,end,P,d,key,t,svg._pieces,fr);
     if(fr&&d==='squat'&&['arm','forearm','hand'].includes(kind))sx*=.82;
     if(kind==='foot'){
       const onToes=['push','pushInc','plank'].includes(d);
