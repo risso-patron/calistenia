@@ -172,9 +172,22 @@ with sync_playwright() as pw:
                     && belt.getAttribute('transform')===svg.querySelector('.gi').getAttribute('transform');
             })''')
             assert p.locator('.lvl .fig[data-v=f] .sideBelt').count()==0
+            # Un mismo rango, complexión y tono no deben reutilizar el cuerpo del otro personaje.
+            def outlines():
+                return p.locator('#group-push .cur .fig').evaluate_all('''figs=>figs.map(svg=>
+                    ['gi','arm','forearm','thigh','shin'].map(part=>
+                      svg.querySelector('.'+part+':not(.far) path').getAttribute('d')))''')
             original=p.locator('.lvl .head').first.inner_html()
+            kai=outlines()
+            assert len(kai)==2
             p.click('button[data-pupil=aki]')
             assert original!=p.locator('.lvl .head').first.inner_html()
+            aki=outlines()
+            assert all(a!=b for x,y in zip(kai,aki) for a,b in zip(x,y))
+            p.click('button[data-pupil=kai]')
+            assert outlines()==kai
+            p.click('button[data-pupil=aki]')
+            assert outlines()==aki
             p.reload()
             p.wait_for_selector('button[data-pupil=aki][aria-pressed=true]')
             assert p.locator('.compare-levels:visible').count()==8

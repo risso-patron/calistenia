@@ -103,11 +103,15 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     assert page.locator('.library .cur [data-beard=goatee]').count()>0
                     assert page.locator('.library .cur .iris').first.get_attribute('fill')=='#1958ab'
                     assert page.locator('.library .cur .arm path').first.evaluate('el=>getComputedStyle(el).fill')=='rgb(200, 129, 86)'
+                    torso=page.locator('#group-push .cur .gi path').first
+                    kai_profile=torso.get_attribute('d')
                     page.click('[data-pupil=aki]')
+                    assert torso.get_attribute('d')!=kai_profile
                     assert page.locator('.library .cur [data-beard]').count()==0
                     assert page.locator('.library .cur .arm path').first.evaluate('el=>getComputedStyle(el).fill')=='rgb(255, 210, 167)'
                     assert '#757c91' not in page.locator('.library .cur .head').first.inner_html()
                     page.click('[data-pupil=kai]')
+                    assert torso.get_attribute('d')==kai_profile
                     page.click('[data-a=wardrobe]')
                     page.click('.look summary')
                     assert page.input_value('[data-look=style]')=='swept'
