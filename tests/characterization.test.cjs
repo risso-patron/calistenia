@@ -840,3 +840,36 @@ test('la vista previa separa registros nuevos, inválidos y duplicados sin escri
   assert.equal(c.records().length,3);
   assert.equal(c.state.writes,writes+1);
 });
+
+test('el perfil visual admite vestuarios anteriores y descarta valores desconocidos',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('const own='),html.indexOf(';',html.indexOf('const own='))+1)
+    +html.slice(html.indexOf('const lookFields='),html.indexOf('function activeLook(')),ctx);
+  const defaults={age:'young',build:'regular',tone:'rank'};
+  for(const input of [null,undefined,{gi:'snow'},{age:'constructor',build:'__proto__',tone:['soft']}]){
+    assert.deepEqual({...ctx.cleanLook(input)},defaults);
+  }
+  assert.deepEqual({...ctx.cleanLook({age:'senior',tone:'defined',build:'broad',xp:999})},
+    {age:'senior',tone:'defined',build:'broad'});
+});
+test('las complexiones mantienen los apoyos y la evolución en los siete rangos',()=>{
+  const ctx=vm.createContext({pupil:'kai'});
+  vm.runInContext(html.slice(html.indexOf('function silhouette('),html.indexOf('const fig=')),ctx);
+  const base=ctx.silhouette(0);
+  for(const frame of [-.75,0,1])for(const tone of ['soft','rank','defined']){
+    const arms=new Set();
+    for(let i=0;i<7;i++){
+      const form=ctx.silhouette(i/6,frame,tone);
+      arms.add(form.arm);
+      for(const k of ['hand','foot','sideBelt'])assert.equal(form[k],base[k]);
+      assert.doesNotMatch(Object.values(form).join(''),/undefined|NaN|Infinity/);
+    }
+    assert.equal(arms.size,7);
+  }
+  for(const who of ['kai','aki'])for(const front of [false,true]){
+    ctx.pupil=who;
+    const heads=['young','mature','senior'].map(age=>ctx.pupilHead(front,age));
+    assert.equal(new Set(heads).size,3);
+    assert.match(heads[2],/#757c91/);
+  }
+});
