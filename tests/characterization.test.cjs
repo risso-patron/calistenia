@@ -854,20 +854,42 @@ test('el perfil visual admite vestuarios anteriores y descarta valores desconoci
   assert.deepEqual({...ctx.cleanLook({age:'senior',tone:'defined',build:'broad',xp:999})},
     {...defaults,age:'senior',tone:'defined',build:'broad'});
 });
-test('las complexiones mantienen los apoyos y la evolución en los siete rangos',()=>{
-  const ctx=vm.createContext({pupil:'kai'});
-  vm.runInContext(html.slice(html.indexOf('function silhouette('),html.indexOf('const fig=')),ctx);
+test('las 63 combinaciones de cada personaje conservan sus apoyos y su silueta propia',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('function silhouette('),html.indexOf('function pupilHead(')),ctx);
   const base=ctx.silhouette(0);
+  const shapes=['arm','forearm','thigh','thighSide','shin','gi','giSide'];
+  const outline=svg=>svg.match(/ d="([^"]+)"/)[1];
   for(const frame of [-.75,0,1])for(const tone of ['soft','rank','defined']){
-    const arms=new Set();
+    const arms={kai:new Set(),aki:new Set()};
     for(let i=0;i<7;i++){
-      const form=ctx.silhouette(i/6,frame,tone);
-      arms.add(form.arm);
-      for(const k of ['hand','foot','sideBelt'])assert.equal(form[k],base[k]);
-      assert.doesNotMatch(Object.values(form).join(''),/undefined|NaN|Infinity/);
+      const kai=ctx.silhouette(i/6,frame,tone,'kai');
+      const aki=ctx.silhouette(i/6,frame,tone,'aki');
+      for(const part of shapes)assert.notEqual(outline(kai[part]),outline(aki[part]),part);
+      for(const [who,form] of Object.entries({kai,aki})){
+        arms[who].add(outline(form.arm));
+        for(const k of ['hand','foot','sideBelt'])assert.equal(form[k],base[k]);
+        assert.doesNotMatch(Object.values(form).join(''),/undefined|NaN|Infinity/);
+      }
     }
-    assert.equal(arms.size,7);
+    assert.equal(arms.kai.size,7);
+    assert.equal(arms.aki.size,7);
   }
+});
+test('en sentadilla los codos quedan por fuera de los puños con los pies apoyados',()=>{
+  const {poseAt}=movement();
+  const start=poseAt('squat',true,0);
+  for(const t of [0,.25,.5,.75,1]){
+    const p=poseAt('squat',true,t);
+    assert.ok(p.el[0]<p.sl[0]&&p.sl[0]<p.wl[0]);
+    assert.ok(p.er[0]>p.sr[0]&&p.sr[0]>p.wr[0]);
+    assert.deepEqual(p.fl,start.fl);
+    assert.deepEqual(p.fr,start.fr);
+  }
+});
+test('Kai y Aki conservan sus tres edades en las dos vistas',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('function pupilHead('),html.indexOf('const fig=')),ctx);
   for(const who of ['kai','aki'])for(const front of [false,true]){
     ctx.pupil=who;
     const heads=['young','mature','senior'].map(age=>ctx.pupilHead(front,age));
