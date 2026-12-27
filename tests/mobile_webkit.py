@@ -135,9 +135,13 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     arm=page.locator('.technique .arm:not(.far)')
                     outline=arm.locator('path').first
                     start=outline.get_attribute('d')
+                    face=page.locator('.technique .head')
+                    static_face=face.inner_html()
                     slider.fill('100')
                     assert float(arm.locator('.curl').get_attribute('opacity'))>.6
                     assert outline.get_attribute('d')!=start
+                    assert face.inner_html()==static_face
+                    assert page.locator('.technique .chest').get_attribute('transform') is None
                     slider.fill('0')
                     assert outline.get_attribute('d')==start
                     page.click('.technique form button')

@@ -191,7 +191,7 @@ function movement(){
   return vm.runInContext(html.slice(html.indexOf('const S={h:'),html.indexOf('let pupil='))+
     html.slice(html.indexOf('const tempos='),html.indexOf('function drawFig('))+
     html.slice(html.indexOf('function movementBox('),html.indexOf('function leaveArena('))+
-    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt,trainingLoad,salutePose})',ctx);
+    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt,mouthAt,trainingLoad,salutePose})',ctx);
 }
 
 test('all projections stay finite and planted supports remain fixed',()=>{
@@ -671,6 +671,64 @@ test('respiración 4-6, parpadeo y esfuerzo siguen el reloj del ejercicio',()=>{
   }
 });
 
+test('el pecho acompaña la repetición y la exhalación respeta la dirección del esfuerzo',()=>{
+  const {gestureAt,motionAt}=movement();
+  for(const [d,key,out,hold,back,inhale] of [
+    ['push','push:4',3,1,1,true],['squat','legs:2',2,3,1.5,true],
+    ['row','pull:2',1.5,2,2,false],['press','shoulder:2',1.5,2,2,false],
+    ['bridge','hinge:2',1.5,3,1.5,false],['stand','m:breathe',4,0,6,true]
+  ]){
+    const at=s=>gestureAt(d,key,motionAt(d,key,s),s,false);
+    assert.equal(at(0).breath,inhale?0:1);
+    assert.equal(at(out).breath,inhale?1:0);
+    assert.equal(at(out+hold).air,0);
+    assert.equal(at(out+hold+back).breath,at(0).breath);
+    const outward=at(out/2),returning=at(out+hold+back/2);
+    assert.ok(Math.abs(outward.breath-returning.breath)<1e-8);
+    assert.equal(outward.air>0,!inhale);
+    assert.equal(returning.air>0,inhale);
+  }
+});
+
+test('las isometrías respiran en cada posición y el cansancio no se traslada a la biblioteca',()=>{
+  const {gestureAt}=movement();
+  for(const d of ['plank','hollow','hollowTuck']){
+    const at=(s,load)=>gestureAt(d,'core:1',.5,s,true,load);
+    assert.equal(at(0).breath,0);
+    assert.equal(at(1.9).breath,1);
+    assert.ok(at(2.85).air>0);
+    assert.ok(at(0,.75).fatigue<at(10,.75).fatigue);
+    assert.ok(at(10,.75).warmth<at(18,.75).warmth);
+    assert.equal(at(18,.75).fatigue,.75);
+    assert.equal(at(0).warmth,at(40).warmth);
+    assert.ok(at(18,0).warmth>at(18).warmth);
+  }
+});
+
+test('la recuperación desacelera la respiración, relaja el gesto y permite volver al mismo instante',()=>{
+  const {gestureAt,mouthAt}=movement();
+  const rest=s=>gestureAt('fitting','',0,s,false,1,20);
+  const a=rest(1),b=rest(10),c=rest(20);
+  assert.ok(a.tension>b.tension&&b.tension>c.tension);
+  assert.ok(a.warmth>b.warmth&&b.warmth>c.warmth);
+  assert.equal(c.warmth,0);
+  assert.equal(c.relief,1);
+  assert.deepEqual(rest(1),a);
+  const peaks=[];
+  for(let i=1;i<2000;i++){
+    const now=rest(i/100).breath;
+    if(now>rest((i-1)/100).breath&&now>rest((i+1)/100).breath)peaks.push(i);
+  }
+  assert.ok(peaks.length>=5);
+  assert.ok(peaks[1]-peaks[0]<peaks.at(-1)-peaks.at(-2));
+  for(const front of [true,false]){
+    const lips=x=>mouthAt(front,4.6,x.tension,x.air,x.relief);
+    assert.notEqual(lips(a).outline,lips(c).outline);
+    assert.notEqual(lips(b).light,lips({...b,air:1}).light);
+    assert.doesNotMatch(JSON.stringify([lips(a),lips(b),lips(c)]),/NaN|undefined|Infinity/);
+  }
+});
+
 test('el esfuerzo visual cuenta solo series positivas y se disipa durante el descanso',()=>{
   const {gestureAt,trainingLoad}=movement();
   assert.equal(trainingLoad({}),0);
@@ -946,6 +1004,8 @@ test('Kai y Aki conservan ojos, boca y movimiento del pelo en las 108 variantes 
     for(const style of ['classic','swept','crop'])for(const mood of ['focus','calm','smile']){
       const svg=ctx.pupilHead(front,age,style,mood);
       assert.equal(svg.match(/class="eye-open"/g).length,front?2:1);
+      assert.equal(svg.match(/class="warmth"/g).length,1);
+      assert.equal(svg.match(/class="lip-light"/g).length,1);
       assert.equal(svg.match(/class="hair-motion"/g).length,1);
       assert.match(svg,/class="lips" data-curve="[0-9.]+"/);
       assert.doesNotMatch(svg,/NaN|undefined|Infinity/);

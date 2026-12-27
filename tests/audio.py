@@ -214,12 +214,17 @@ with sync_playwright() as pw:
             start_tension=float(triceps.get_attribute('opacity'))
             start=head.get_attribute('transform')
             lips=head.locator('.lips').get_attribute('d')
+            cheeks=head.locator('.warmth')
+            assert float(cheeks.get_attribute('opacity'))==0
+            chest_pose=p.locator('dialog .chest').get_attribute('transform')
             p.locator('dialog input').press('End')
             assert start!=head.get_attribute('transform')
             assert arm.locator('path').first.get_attribute('d')!=start_width
             assert float(triceps.get_attribute('opacity'))>start_tension
             assert float(p.locator('dialog .pecs').get_attribute('opacity'))==1
             assert lips!=head.locator('.lips').get_attribute('d')
+            assert float(cheeks.get_attribute('opacity'))>0
+            assert p.locator('dialog .chest').get_attribute('transform')!=chest_pose
             assert head.locator('.eye-closed').count()==2
             assert 'NaN' not in p.locator('dialog .fig').inner_html()
             p.click('dialog [data-slow]')
@@ -233,6 +238,7 @@ with sync_playwright() as pw:
             p.click('dialog [data-play]')
             p.locator('dialog input').press('Home')
             assert p.locator('dialog [data-play]').inner_text()=='Reproducir'
+            assert float(cheeks.get_attribute('opacity'))==0
             p.click('dialog form button')
             p.wait_for_selector('dialog',state='detached')
             assert ev('records().length===1')
@@ -540,11 +546,20 @@ with sync_playwright() as pw:
     assert p.locator('#run .nxt').is_visible()
     recovery=p.locator('#run .rest .recovery .sweat')
     assert float(recovery.get_attribute('opacity'))>0
+    face=p.locator('#run .rest .recovery[data-v=f]')
+    assert face.locator('.eye-open').count()==2
+    assert float(face.locator('.warmth').get_attribute('opacity'))>0
+    p.wait_for_function("""() => {
+        const s=document.querySelector('.recovery .shoulders')
+        return s && !s.getAttribute('transform').startsWith('translate(70 30)')
+    }""")
     assert p.locator('#run .nxt .sweat').count()==0
     click('pause')
     frozen_load=recovery.get_attribute('opacity')
+    frozen_pose=face.inner_html()
     click('add')
     assert recovery.get_attribute('opacity')==frozen_load
+    assert face.inner_html()==frozen_pose
     # Destinos avanzados en el perfil temporal de pruebas.
     ev('''() => {
         const sample=records().find(r=>r.kind==='train');

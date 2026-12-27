@@ -1227,6 +1227,11 @@ function pupilHead(front,age='young',style='classic',mood='focus',colors={}){
   </g>`;
   const temples=mature?`<path stroke="none" fill="${silver?'#fff8e6':colors.hair?glint:'#a4a5b8'}" d="${style!=='classic'?'M-7-3.4L-5.9-4-6.6-.4ZM3.4-7.6L5.2-7.2 4.3-6.9Z':aki?'M-7.4-2L-6-4-6.5-.4-5.5-2-6.4 2ZM4-6L6-4 6-2Z':'M-8.2-3L-6-4-6.8-1.6-5.7-2.8-6.9 1.7ZM4.2-8.1L7.6-9 5.6-7.6Z'}"/>`:'';
   const lines=mature?`<path fill="none" stroke="var(--skin-deep,#984d44)" opacity=".7" stroke-width=".28" d="${front?'M-5.4 1.6L-4 2.2M5.4 1.6L4 2.2M-4 3L-3 3.4M4 3L3 3.4':'M2 1.6L3.4 2.4M2.3 2.6L3.5 3.1'}"/>`:'';
+  // El rubor queda bajo las pestañas y la barba, también al cambiar el tono de piel.
+  const warmth=`<g class="warmth" opacity="0" stroke="none" fill="#e34b43">
+    <path opacity=".42" d="${front?'M-5.67 1.3Q-3.8 2-1.2 2.3L-.6 3.2Q-3.5 4.3-5.43 3.35ZM5.67 1.3Q3.8 2 1.2 2.3L.6 3.2Q3.5 4.3 5.43 3.35Z':'M.38 1Q2.22 2.2 4.98 2.26L4.26 3.17Q1.62 4.5.38 1Z'}"/>
+    <path fill="var(--skin-light,#fff1d0)" d="${front?'M-4.8 2.32L-3 2.67-4.27 2.8ZM2.94 2.67L4.8 2.32 4.21 2.8Z':'M1.34 2.26L3.1 2.68 1.9 2.77Z'}"/>
+  </g>`;
   const eye=`<g stroke="none"><g class="eye-open">
     <path fill="#fff5df" d="M1 .6Q3.3-1 5.45-.5L4.5 1.7Q2.5 2.7 1 .6"/>
     <ellipse class="iris" fill="${iris}" cx="3.05" cy=".83" rx="1.19" ry="1.26"/>
@@ -1247,13 +1252,13 @@ function pupilHead(front,age='young',style='classic',mood='focus',colors={}){
     <path fill="var(--skin)" d="M-6.35-3Q0-8 6.35-3L5.8 3.1Q5.4 5 1 7.36Q0 7.8-1 7.36Q-5.4 5-5.8 3.1Z"/>
     <path fill="var(--skin-shadow,#ae5143)" opacity=".48" stroke="none" d="M-6.2-2.4L5.95-3 5.6 3.3 2.8 5.8 4.8 2.4 5-1.4-1-1-4-1.6-5.8 1Z M0 1L.8 3.25-.48 3Z"/>
     <path fill="var(--skin-light,#fff3cb)" stroke="none" opacity=".76" d="M-.27 1.6L.09 2.7-.56 2.94ZM-5.28 2Q-4.65 2.54-3.9 2.34L-4.67 2.74Z"/>
-    ${eye}<g transform="scale(-1 1)">${eye}</g>
+    ${warmth}${eye}<g transform="scale(-1 1)">${eye}</g>${beard}
     <path class="lips" data-curve="${mouth}" d="M-1.5 4.48Q0 ${mouth} 1.45 4.36" stroke="var(--skin-ink,#6f362e)" stroke-width=".46" fill="var(--skin-ink,#6f362e)"/>`:`
     <path fill="var(--skin)" d="M-4.7-3L5.85-3 6.1-.65 5.9 .8 7.65 2.65 6.38 3.11 5.85 5.9Q5.6 6.9 4.5 6.99L.4 5.94-3.6 3.2Z"/>
     <path fill="var(--skin-shadow,#b55945)" opacity=".54" stroke="none" d="M-3-2L6-2 5-1.2 2.6-1 1 2 2.1 1.9 .5 4 4.8 6.7 0 5.6-3 3Z"/>
     <path stroke="none" fill="var(--skin-shadow,#ba6651)" opacity=".65" d="M5.58 2.68L7.12 2.6 6.12 3.19ZM4.48 5.27L5.4 5.12 4.98 5.51Z"/>
     <path stroke="none" fill="var(--skin-light,#fff3cb)" opacity=".83" d="M5.78 1.57L6.9 2.44 6.03 2.19ZM2.9 2.2L4.5 2.52 3.05 2.62Z"/>
-    <g transform="translate(1.55 .18) scale(.77 1)">${eye}</g>
+    ${warmth}<g transform="translate(1.55 .18) scale(.77 1)">${eye}</g>${beard}
     <path class="lips" data-curve="${mouth}" d="M4.5 4.3Q5.3 ${mouth} 6.1 4.17" stroke="var(--skin-ink,#713132)" fill="var(--skin-ink,#713132)" stroke-width=".47"/>`;
   const cheek=`<path fill="none" stroke="var(--skin-shadow,#b35e4f)" stroke-width=".23" opacity=".8" d="M2.3 2.65L1.8 3.14M3.25 2.47L2.72 3.02M4 2.4L3.56 2.85"/>`;
   const band=aki?'':`<path fill="var(--outfit-tie)" d="M-7.6-5.2Q0-6.9 7-4.7L6.5-1.85Q0-2.55-7.7-1Z"/>
@@ -1287,7 +1292,9 @@ function pupilHead(front,age='young',style='classic',mood='focus',colors={}){
       <path stroke="none" fill="#ffeac6" d="M-12.45-1.21Q-10.2-2.85-8.54-2.54L-10.15-1.96-9.25-1.88Z"/>
     </g>`}
     <path fill="${hair}" d="M-6 5Q-12-5-3-9Q7-11 6.6-.4L3-2 -2 5Z"/>
-    ${face}${beard}${mature?lines:front?cheek+'<g transform="scale(-1 1)">'+cheek+'</g>':'<g transform="translate(-.45 .1)">'+cheek+'</g>'}${hairdo}${temples}
+    ${face}
+    <path class="lip-light" opacity="0" fill="#ff9679" stroke="none" d="${front?'M-.83 .29Q-.1-.09 .83 .21Q.17 .67-.83 .29Z':'M-.47 .13Q0-.07 .49 .06Q.06 .4-.47 .13Z'}"/>
+    ${mature?lines:front?cheek+'<g transform="scale(-1 1)">'+cheek+'</g>':'<g transform="translate(-.45 .1)">'+cheek+'</g>'}${hairdo}${temples}
     ${style==='classic'?`<path stroke="none" fill="${glint}" d="${aki?'M-6.7-4Q-5.8-7-2-7.8L-4-6.6-3.7-6.1-5-5.6ZM1.5-8L4.6-7 5.5-5.3 3-7Z':'M-4.8-8.5L-2-6.8-3.2-7-3-6.6Z M-.9-10L.8-8.4 2.6-9.2 1.2-8Z M3-7.4L7-8.8 5.6-8Z'}"/>`:''}
     <path stroke="${glint}" stroke-width=".25" fill="none" opacity=".85" d="${style==='swept'?'M-4.7-3.7Q-3-5.4.6-6.3M2.4-8.7Q6.4-8 7-5.9':style==='crop'?'M-5.8-4.45L-3.4-5.65M.4-7.38L2.6-8.46':aki?'M-6.5-2.7Q-4.7-6.4-1.6-7M.23-4.4L1.58-5.9M5.1-5.8L6.5-4.3':'M-7.3-5.9L-4.1-5M-1.78-8.84L-.63-7.3M3.4-6.24L5.9-7.15'}"/>
     ${front?'':`<path fill="${hair}" d="M-6.8-2L.3-3.8-.35 .5-1 3-2.8 .6-4 5-6 3Z"/><path stroke="none" fill="${shine}" d="M-5-1.6L-.4-3-1.1-.2-1.7-1.8-3.8-.7Z"/><g transform="translate(3.4 0)">${ear}</g>`}
@@ -1330,7 +1337,7 @@ function buildFig(svg,look=activeLook()){
   // Centrar también las posturas horizontales cuando sobra altura.
   const topEdge=y0-(hh-(y1-y0))/2;
   svg.setAttribute('viewBox',`${(cx-w/2).toFixed(1)} ${topEdge.toFixed(1)} ${w.toFixed(1)} ${hh.toFixed(1)}`);
-  if(svg.classList.contains('recovery'))svg.setAttribute('viewBox','56 -4 46 46');
+  if(svg.classList.contains('recovery'))svg.setAttribute('viewBox','62 -1 36 36');
   svg.innerHTML=h;svg._b=1;svg._e=[...svg.children].slice(-parts.length);svg._bd=[...svg.querySelectorAll('.bd')];svg._bands=bands;svg._parts=parts;
   // Capturar las capas una vez al vestir el modelo, fuera de los fotogramas.
   svg._pieces=pieces;
@@ -1531,41 +1538,82 @@ function trainingLoad(log){
   const sets=Object.values(log).flat().filter(value=>value>0).length;
   return Math.min(1,sets/8);
 }
-function gestureAt(d,key,t,seconds,aki,load=0,recoverySeconds=0){
-  const guided=key==='m:breathe';
-  const strength=key&&!key.startsWith('m:');
+// En las repeticiones la exhalación acompaña el tirón, el press o la subida.
+// En isometrías y descansos el pecho sigue moviéndose sin depender de las articulaciones.
+function breathingAt(d,key,t,seconds,cyclic,load,rest){
+  if(cyclic||key==='m:breathe'){
+    const [out,hold,back]=tempoFor(d,key);
+    const forward=seconds%(out+hold+back)<out;
+    const inhaleFirst=key==='m:breathe'||d.startsWith('push')||d==='squat'||d==='split'||d==='pistol'||d==='cossack';
+    return {breath:inhaleFirst?t:1-t,exhale:forward===inhaleFirst?0:4*t*(1-t)};
+  }
+  // Integrar el cambio de frecuencia evita saltos al ir recuperando el aliento.
+  const elapsed=Math.min(seconds,rest);
+  const cycles=rest?seconds/4.8+load*.17*elapsed*(1-elapsed/(2*rest)):
+    seconds/(key&&!key.startsWith('m:')?3.8:4.8);
+  const phase=2*Math.PI*cycles;
+  return {breath:(1-Math.cos(phase))/2,exhale:Math.max(0,-Math.sin(phase))};
+}
+function gestureAt(d,key,t,seconds,aki,load,recoverySeconds=0){
+  const strength=!!key&&!key.startsWith('m:');
   const hold=d==='plank'||d==='hollow'||d==='hollowTuck';
   const recovering=recoverySeconds>0;
   const progress=recovering?Math.min(1,seconds/recoverySeconds):0;
-  const fatigue=load*(1-progress*progress*(3-2*progress));
+  // La carga es un recurso expresivo del personaje. Solo las series guardadas
+  // aportan sudor y la biblioteca y el anticipo no acumulan cansancio.
+  const active=strength&&load!==undefined;
+  const ramp=active?Math.min(1,seconds/18):0;
+  const relief=progress*progress*(3-2*progress);
+  const fatigue=(load||0)*(recovering?1-relief:.35+.65*ramp);
   const effort=recovering?fatigue*.62:strength?(hold ? .52+.16*t:t*t*(3-2*t)):0;
-  const breath=guided?t:(1-Math.cos(seconds*2*Math.PI/(strength?3.8:4.8)))/2;
+  const {breath,exhale}=breathingAt(d,key,t,seconds,strength&&!hold,load||0,recoverySeconds);
+  const warmth=Math.min(1,.28*effort+.72*fatigue+.18*ramp);
+  const tension=Math.min(1,.78*effort+.22*fatigue);
+  const intensity=recovering ? .28*(1-relief)+.72*fatigue : strength ? .65+.25*fatigue : key==='m:breathe' ? .34 : 0;
+  const air=exhale*intensity;
   // Intervalos desiguales con cierre rápido y apertura más lenta.
   const cycle=(seconds+(aki ? .63:0)+(key?.length||0)*.31)%13;
   const since=cycle>=11.3?cycle-11.3:cycle>=6.1?cycle-6.1:cycle-1.9;
   const blink=Math.max(0,Math.min(1,since/.072,(.19-since)/.10));
   const sway=Math.sin(seconds*2.1)*1.5+(d==='march'?7:3)*(2*t-1);
-  return {breath,effort,blink,sway,fatigue};
+  return {breath,effort,blink,sway,fatigue,warmth,tension,air,relief};
+}
+// Conservar la expresión elegida en el vestuario cuando desaparece el esfuerzo.
+function mouthAt(front,curve,tension,air,relief){
+  const center=front?4.42:4.23;
+  const line=curve+(center-curve)*tension+relief*Math.min(front ? .64 : .4,(front?6.12:5.15)-curve);
+  const gap=.62*tension+1.18*air;
+  const width=1+.23*tension-.35*air;
+  const x=front?1.5*width:6.1-1.6*width;
+  const outline=front?
+    `M${-x} 4.48Q0 ${line-gap} ${x} 4.36Q0 ${line+gap} ${-x} 4.48Z`:
+    `M${x} 4.3Q5.4 ${line-gap*.72} 6.1 4.17Q5.5 ${line+gap*.78} ${x} 4.3Z`;
+  return {outline,light:`translate(${front?0:6.1-.8*width} ${(center+line)/2}) scale(${width} ${gap})`};
 }
 function drawGesture(svg,t,seconds){
   const {d,tempo}=svg.dataset;
   const aki=pupil==='aki';
   if(!svg._gesture||svg._gesture.aki!==aki){
     if(svg._load){
-      const x=svg.dataset.v==='f'?-5.25:.45;
+      const x=svg.dataset.v==='f'?-5.45:.18;
       svg.querySelector('.head').insertAdjacentHTML('beforeend',`
-        <g class="sweat" opacity="0" fill="#90e5fa" stroke="#244769" stroke-width=".3">
-          <path d="M${x} .3c-.2 1.1-1.2 1.8-.9 2.6a.98.98 0 0 0 1.8 0C${x+1.2} 2.1 ${x+.2} 1.4 ${x} .3Z"/>
-          <ellipse cx="${x-.34}" cy="2.5" rx=".25" ry=".48" fill="white" stroke="none"/>
-          <path class="bead" d="M${x-1.6}-.9q-1.3 2.2 0 2.2t0-2.2Z"/>
+        <g transform="translate(${x} -.2) scale(.78)">
+          <g class="sweat" opacity="0" fill="#a9ecff" stroke="#244769" stroke-width=".28">
+            <path d="M0 .3C-.18 1.4-1.1 2-.92 2.88A.97.97 0 0 0 .96 2.88C1.13 2.02.24 1.33 0 .3Z"/>
+            <path fill="#57abd2" stroke="none" d="M.46 2Q1.42 3.5-.3 3.36Q.62 3.18.46 2Z"/>
+            <ellipse cx="-.33" cy="2.46" rx=".23" ry=".45" fill="white" stroke="none"/>
+            <path class="bead" d="M-1.6-.9q-1.3 2.2 0 2.2t0-2.2Z"/>
+          </g>
         </g>`);
     }
     svg._gesture={aki,sweat:svg.querySelector('.sweat'),bead:svg.querySelector('.bead'),chest:svg.querySelector('.chest'),eyes:svg.querySelectorAll('.eye-open'),
       lids:svg.querySelectorAll('.eye-closed'),brows:svg.querySelectorAll('.brow'),
-      lips:svg.querySelector('.lips'),tie:svg.querySelector('.hair-motion')};
+      warmth:svg.querySelector('.warmth'),lips:svg.querySelector('.lips'),light:svg.querySelector('.lip-light'),
+      tie:svg.querySelector('.hair-motion')};
   }
   const nodes=svg._gesture;
-  const {breath,effort,blink,sway,fatigue}=gestureAt(d,tempo,t,seconds,aki,svg._load,svg._recovery);
+  const {breath,tension,blink,sway,fatigue,warmth,air,relief}=gestureAt(d,tempo,t,seconds,aki,svg._load,svg._recovery);
+  setShade(nodes.warmth,warmth);
   if(nodes.sweat){
     nodes.sweat.setAttribute('opacity',Math.min(1,fatigue*2.6));
     nodes.bead.setAttribute('opacity',Math.max(0,2*fatigue-1));
@@ -1573,22 +1621,22 @@ function drawGesture(svg,t,seconds){
   }
   const lift=breath*(tempo==='m:breathe' ? .075:.038+.046*fatigue);
   nodes.chest.setAttribute('transform',`translate(0 12) scale(${1+lift} ${1+lift*.6}) translate(0 -12)`);
-  const opening=Math.max(.015,(1-blink)*(1-.23*effort));
+  const opening=Math.max(.015,(1-blink)*(1-.29*tension-.18*air-.12*relief));
   if(nodes.opening!==opening){
     nodes.opening=opening;
     for(const eye of nodes.eyes)eye.setAttribute('transform',`translate(0 .9) scale(1 ${opening}) translate(0 -.9)`);
     for(const lid of nodes.lids)lid.setAttribute('opacity',blink);
   }
-  if(nodes.effort!==effort){
-    nodes.effort=effort;
-    for(const brow of nodes.brows)brow.setAttribute('transform',`rotate(${-10*effort} 4 -1.6)`);
-    const front=svg.dataset.v==='f';
-    const curve=Number(nodes.lips.dataset.curve);
-    nodes.lips.setAttribute('d',front?
-      `M-1.5 4.48Q0 ${curve-effort} 1.45 4.36Q0 ${curve+effort*.7} -1.5 4.48Z`:
-      `M4.5 4.3Q5.3 ${curve-effort*.65} 6.1 4.17Q5.5 ${curve+effort*.86} 4.5 4.3Z`);
+  if(nodes.tension!==tension||nodes.relief!==relief||nodes.air!==air){
+    nodes.tension=tension;nodes.relief=relief;nodes.air=air;
+    for(const brow of nodes.brows)brow.setAttribute('transform',`rotate(${-10*tension+9*relief} 4 -1.6)`);
+    const mouth=mouthAt(svg.dataset.v==='f',Number(nodes.lips.dataset.curve),tension,air,relief);
+    nodes.lips.setAttribute('d',mouth.outline);
+    setShade(nodes.light,air*.9);
+    if(air>0)nodes.light.setAttribute('transform',mouth.light);
   }
   nodes.tie.setAttribute('transform',aki?`rotate(${sway*.7} 0 3)`:`rotate(${sway} -6 -2)`);
+  return breath;
 }
 // Rei de perfil. Los pies permanecen en el tatami y el tronco gira desde la cadera.
 function salutePose(kind,seconds){
@@ -1604,11 +1652,16 @@ function salutePose(kind,seconds){
 }
 function drawFig(svg,t,seconds){
   if(!svg._b)buildFig(svg);
-  if(seconds!==undefined&&!RM.matches)drawGesture(svg,t,seconds);
+  const breath=seconds!==undefined&&!RM.matches?drawGesture(svg,t,seconds):0;
   const fr=svg.dataset.v==='f',d=svg.dataset.d,key=svg.dataset.tempo;
   const kind=svg.dataset.salute;
   const still=kind==='bow'?1.2:4;
   const P=kind?salutePose(kind,RM.matches?still:seconds??0):poseAt(d,fr,t,key);
+  // Solo el retrato del descanso eleva los hombros. No tocar los apoyos de los ejercicios.
+  if(svg._recovery&&fr){
+    P.h[1]-=.53*breath;P.n[1]-=.85*breath;
+    P.sl[1]-=1.25*breath;P.sr[1]-=1.25*breath;
+  }
   if(P.f)P.fb=[P.f[0]+3,P.f[1]];
   const projected=fr&&d.startsWith('push');
   const set=(el,o)=>{for(const k in o)el.setAttribute(k,o[k].toFixed?o[k].toFixed(1):o[k])};
@@ -2781,7 +2834,7 @@ function renderRun(){
     act=`<button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button data-a="skip">Saltar</button>`;
   }else if(s.k==='rest'){
     const nx=peek();
-    const portrait=trainingLoad(run.log)?fig('stand','recovery'):'';
+    const portrait=trainingLoad(run.log)?fig('fitting','recovery','f'):'';
     body=`<div class="rest">${portrait}<div><p class="tgt">${s.lab}</p><div class="clock" id="clk">${fmt(run.rem/1000)}</div></div></div>${trainingGuide(s,run)}${nx?`<div class="nxt">${fig(demoOf(nx),'','',keyOf(nx))}<div><span class="small mut">Siguiente</span><b style="display:block">${nameOf(nx)}</b>${nx.k==='set'?`<span class="small">${tgt(Lof(nx))}</span>`:''}</div></div>`:''}`;
     act=`<button data-a="add">+15 s</button><button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button class="prim" data-a="skip">Empezar ya</button>`;
   }else if(s.k==='set'){
