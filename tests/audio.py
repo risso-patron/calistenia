@@ -504,17 +504,29 @@ with sync_playwright() as pw:
     p.click('button[data-facing=chibi]')
     mini=p.locator('.mirror .chibi')
     assert mini.get_attribute('data-who')=='aki'
+    assert p.inner_text('.chibi-line')=='A tu ritmo.'
+    assert mini.locator('.peace').evaluate("el=>getComputedStyle(el).animationName")=='akiWave'
+    assert mini.locator('.sakura-petal').count()==2
     assert '#422654' in mini.inner_html()
     assert mini.evaluate("el=>getComputedStyle(el).getPropertyValue('--gi').trim()")=='#fff3d4'
     p.emulate_media(reduced_motion="reduce")
     p.click('[data-reaction]')
     assert mini.locator('.cup').count()==1
+    assert p.inner_text('.chibi-line')=='Un sorbo de calma.'
     assert mini.evaluate("el=>el.getAnimations({subtree:true}).length===0")
+    for gesture,phrase in [('medal','Cada paso cuenta.'),('victory','¡Mira cuánto creciste!')]:
+        p.click('[data-reaction]')
+        assert mini.get_attribute('data-chibi')==gesture
+        assert p.inner_text('.chibi-line')==phrase
+        assert not mini.evaluate("el=>el.getAnimations({subtree:true}).length")
+        assert p.locator('.mirror').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
     p.emulate_media(reduced_motion="no-preference")
     p.check('[data-color=eyes][value=blue]')
     assert mini.locator('.iris').first.get_attribute('fill')=='#1958ab'
+    assert p.inner_text('.chibi-line')=='A tu ritmo.'
     p.check('[data-color=eyes][value=jade]')
     p.click('button[data-facing=front]')
+    assert not p.is_visible('.chibi-line')
     assert ev('JSON.stringify(records())')==previous
     p.click('[data-page=traits]')
     assert not p.is_visible('#colors')
@@ -541,6 +553,8 @@ with sync_playwright() as pw:
         click("skip")
     click('pause')
     assert p.is_visible('#run .rest [data-chibi=tea]')
+    assert p.is_visible('#run .rest .hot-drop')
+    assert not p.locator('#run .chibi-line').count()
     assert not p.is_visible('#run .rest [data-chibi=ready]')
     assert p.locator('#run .rest-buddy').evaluate("el=>!el.getAnimations({subtree:true}).length")
     def seconds():
@@ -598,6 +612,7 @@ with sync_playwright() as pw:
     ev("offset=>{window.realNow=Date.now;const fixed=Date.now()+offset;Date.now=()=>fixed}",(seconds()-4)*1000)
     encouragement=p.locator('#run .rest [data-chibi=ready]')
     encouragement.wait_for()
+    assert encouragement.locator('.pump').evaluate("el=>getComputedStyle(el).animationName")=='kaiLift'
     assert not face.is_visible()
     click('pause')
     assert encouragement.is_visible()
@@ -649,6 +664,7 @@ with sync_playwright() as pw:
     assert 'Discípulo' in ceremony.inner_text()
     assert 'Cinturón amarillo' in ceremony.inner_text()
     assert ceremony.locator('[data-chibi=victory]').is_visible()
+    assert ceremony.locator('.chibi-pose').evaluate("el=>getComputedStyle(el).animationName")=='kaiJump'
     assert ceremony.locator('.chibi').evaluate("el=>getComputedStyle(el).getPropertyValue('--belt').trim()")=='#ffe03a'
     assert 'Cascada de jade' in ceremony.inner_text()
     assert 'Uniforme Bambú' in ceremony.inner_text()

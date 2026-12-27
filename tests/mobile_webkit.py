@@ -107,17 +107,25 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     assert mini.is_visible() and not page.is_visible('.mirror .fig')
                     assert not page.is_visible('[data-portrait]')
                     assert mini.get_attribute('data-who')=='kai'
+                    assert page.inner_text('.chibi-line')=='¡Vamos con todo!'
+                    assert mini.locator('.pump').count()==1
                     assert mini.evaluate("el=>getComputedStyle(el).getPropertyValue('--skin').trim()")=='#c88156'
                     assert mini.locator('.iris').first.get_attribute('fill')=='#1958ab'
                     assert mini.locator('[data-beard=goatee]').count()==1
                     assert '#757c91' in mini.inner_html()
                     assert page.locator('.mirror-views button').evaluate_all('els=>els.every(e=>e.scrollWidth<=e.clientWidth+1)')
                     assert page.locator('.wardrobe').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
-                    for gesture,label in [('tea','Descanso'),('medal','Logro'),('victory','Ascenso'),('ready','Ánimo')]:
+                    phrases=['¡Ojo con el té!','¡Lo logramos!','¡Subimos de rango!','¡Vamos con todo!']
+                    gestures=[('tea','Descanso'),('medal','Logro'),('victory','Ascenso'),('ready','Ánimo')]
+                    for (gesture,label),phrase in zip(gestures,phrases):
                         page.click('[data-reaction]')
                         assert mini.get_attribute('data-chibi')==gesture
                         assert page.inner_text('[data-reaction] small')==label
+                        assert page.inner_text('.chibi-line')==phrase
+                        assert page.locator('.mirror').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+                        assert mini.locator('.prize').count()==int(gesture=='medal')
                     page.click('button[data-facing=front]')
+                    assert not page.is_visible('.chibi-line')
                     assert mini.count()==0 and page.is_visible('.mirror .fig')
                     assert page.get_attribute('.mirror svg.fig','viewBox')=='62 -1 36 35'
                     page.click('[data-equip]')

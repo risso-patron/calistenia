@@ -1133,6 +1133,36 @@ test('los cuatro gestos chibi respetan la personalización de Kai y Aki sin modi
   }
 });
 
+test('Kai y Aki tienen poses y reacciones propias incluso con los mismos rasgos y colores',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('const own='),html.indexOf(';',html.indexOf('const own='))+1)
+    +html.slice(html.indexOf('const lookFields='),html.indexOf('function activeLook('))
+    +html.slice(html.indexOf('function pupilHead('),html.indexOf('const fig=')),ctx);
+  const look=ctx.cleanLook({skin:'sand',hair:'plum',eyes:'jade',style:'crop'});
+  const scenes=vm.runInContext('chibiScenes',ctx);
+  function draw(who,pose){
+    ctx.pupil=who;
+    const svg=ctx.chibi(pose,look);
+    assert.doesNotMatch(svg,/NaN|undefined|Infinity/);
+    assert.equal((svg.match(/class="chibi-arm /g)||[]).length,2);
+    assert.equal((svg.match(/class="prize"/g)||[]).length,Number(pose==='medal'));
+    assert.equal((svg.match(/class="cup"/g)||[]).length,Number(pose==='tea'));
+    assert.ok(!svg.includes(scenes[who][pose].line));
+    return svg;
+  }
+  for(const pose of ['ready','tea','medal','victory']){
+    const kai=draw('kai',pose),aki=draw('aki',pose);
+    assert.notEqual(scenes.kai[pose].line,scenes.aki[pose].line);
+    assert.notDeepEqual(scenes.kai[pose].legs,scenes.aki[pose].legs);
+    assert.equal(kai.includes('class="hot-drop"'),pose==='tea');
+    assert.equal(aki.includes('class="sakura-petal"'),pose!=='tea');
+    assert.doesNotMatch(aki,/hot-drop/);
+    assert.doesNotMatch(kai,/sakura-petal/);
+    if(pose==='tea')continue;
+    assert.notDeepEqual(scenes.kai[pose].arms,scenes.aki[pose].arms);
+  }
+});
+
 test('el gesto de ánimo sigue al reloj incluso al pausar o añadir tiempo',()=>{
   let soon;
   const ctx=vm.createContext({ambientOn:true,fmt:String,
