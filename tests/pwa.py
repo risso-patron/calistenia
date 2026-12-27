@@ -12,6 +12,29 @@ class Pages(SimpleHTTPRequestHandler):
         pass
 
 
+def check_slow_cover(browser, url):
+    # La rutina debe poder empezar incluso si la portada sigue en tránsito.
+    page = browser.new_page(service_workers='block', viewport={'width': 375, 'height': 667})
+    pending = []
+    try:
+        page.set_default_timeout(8000)
+        page.route('https://fonts.googleapis.com/**', lambda route: route.abort())
+        page.route('**/assets/kai.avif', lambda route: pending.append(route))
+        page.goto(url, wait_until='domcontentloaded')
+        page.wait_for_selector('[data-a=start]')
+        assert len(pending) == 1 and page.locator('.dawn').evaluate('img=>!img.complete')
+        assert page.evaluate("""() => document.querySelector('[data-a=start]').getBoundingClientRect().bottom
+            <= document.querySelector('nav').getBoundingClientRect().top""")
+        page.click('[data-a=start]')
+        page.wait_for_selector('#run.on .tatami')
+        pending[0].continue_()
+        page.locator('.dawn').evaluate('img=>img.decode()')
+        assert page.is_visible('#run.on .tatami')
+        print('Entreno iniciado en móvil con la portada pendiente')
+    finally:
+        page.close()
+
+
 def check_cover_fallback(browser, url):
     # Simular una actualización parcial de Pages en un perfil sin caché.
     page = browser.new_page(service_workers='block', viewport={'width': 1280, 'height': 800})
@@ -35,6 +58,7 @@ def check_pwa(browser):
     with ThreadingHTTPServer(('127.0.0.1', 0), Pages) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         url=f'http://127.0.0.1:{server.server_port}/calistenia/?#hoy'
+        check_slow_cover(browser, url)
         check_cover_fallback(browser,url)
         ctx = browser.new_context(viewport={'width': 375, 'height': 800})
         try:

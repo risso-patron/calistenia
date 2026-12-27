@@ -195,6 +195,7 @@ function createDojoCover(name){
   source.srcset='assets/'+name+'.avif';
   img.className='dawn';
   img.fetchPriority='high';
+  img.decoding='async';
   img.alt=(name==='aki'?'Aki':'Kai')+' se prepara para entrenar al amanecer.';
   // Una instalación anterior puede tener solo el WebP guardado.
   img.onerror=function(){img.onerror=null;source.remove()};
