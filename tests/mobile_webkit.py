@@ -35,6 +35,7 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
             page.goto(url)
             assert not errors, errors
             page.wait_for_selector('#main [data-a=start]')
+            assert page.locator('link[rel=preload][as=image]').get_attribute('href')=='assets/kai.webp'
             if restricted:
                 assert page.is_visible('#storageNotice')
             else:
@@ -64,8 +65,16 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                 page.wait_for_selector(f'nav a[href="#{view}"][aria-current=page]')
                 assert page.inner_text('#main').strip()
                 if restricted:
+                    if view=='ejercicios':
+                        assert page.locator('.library .head').count()==page.locator('.library svg.fig').count()>0
                     continue
                 if view=='ejercicios':
+                    page.wait_for_selector('#group-push .cur .head',state='attached')
+                    ready=page.locator('.library .head').count()
+                    total=page.locator('.library svg.fig').count()
+                    print(f'Figuras iniciales en WebKit móvil: {ready} de {total}')
+                    assert 0<ready<total
+                    assert page.locator('#group-mob .head').count()==0
                     page.click('[data-a=wardrobe]')
                     assert not page.is_visible('[data-expression]')
                     assert page.is_visible('[data-idle]')
@@ -224,6 +233,7 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     page.click('.technique form button')
                     page.emulate_media(reduced_motion='no-preference')
                     jump('#group-core')
+                    page.wait_for_selector('#group-core .cur .head',state='attached')
                     toggle=page.locator('#group-core .compare-levels')
                     visible=page.locator('#group-core .lvl:visible')
                     assert visible.count()==1 and visible.locator('em').inner_text()=='Actual'
@@ -243,6 +253,8 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     page.wait_for_selector('#group-core .cur')
                     assert visible.count()==1 and chosen in visible.inner_text()
                     jump('#group-mob')
+                    page.wait_for_selector('#group-mob .head',state='attached')
+                    assert '#757c91' in page.locator('#group-mob .head').first.inner_html()
                 if view=='progreso':
                     records=page.evaluate("localStorage.getItem('f15-recs')")
                     assert page.is_visible('.journey')

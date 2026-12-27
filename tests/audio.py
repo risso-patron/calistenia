@@ -13,6 +13,7 @@ with sync_playwright() as pw:
       window.records=()=>JSON.parse(localStorage.getItem("f15-recs")||"[]");
     }''')
     p.goto(Path('index.html').resolve().as_uri()+'#meditar')
+    assert not p.locator('link[rel=preload][as=image]').count()
     click=lambda a:p.click('[data-a="'+a+'"]')
     ev=p.evaluate
     def check_scene():
@@ -164,6 +165,18 @@ with sync_playwright() as pw:
         if view=='ejercicios':
             assert p.locator('.tk .cur').count()==8
             assert p.locator('.inspect').count()==p.locator('.lvl').count()
+            # Abrir el catálogo no construye los grupos fuera de pantalla.
+            p.wait_for_selector('#group-push .cur .head',state='attached')
+            assert not p.locator('#group-mob .head').count()
+            # Visitar también los niveles plegados antes de validar todas las piezas.
+            p.emulate_media(reduced_motion='reduce')
+            p.set_viewport_size({'width':1280,'height':800})
+            for card in p.locator('.lvl').all():
+                if not card.locator('.head').count():
+                    card.scroll_into_view_if_needed()
+                    card.locator('.head').first.wait_for(state='attached')
+            p.evaluate('window.scrollTo(0,0)')
+            p.set_viewport_size({'width':375,'height':800})
             assert p.locator('.lvl .head').count()==p.locator('.lvl svg.fig').count()
             # El cinturón sigue al torso y queda por delante de la pierna de perfil.
             assert ev('''Array.from(document.querySelectorAll('.lvl .fig:not([data-v])')).every(svg=>{
@@ -178,7 +191,6 @@ with sync_playwright() as pw:
                     ['gi','arm','forearm','thigh','shin'].map(part=>
                       svg.querySelector('.'+part+':not(.far) path').getAttribute('d')))''')
             # Comparar la misma fase, pues el contorno ahora varía con la repetición.
-            p.emulate_media(reduced_motion='reduce')
             p.click('button[data-pupil=kai]')
             original=p.locator('.lvl .head').first.inner_html()
             kai=outlines()
@@ -194,6 +206,9 @@ with sync_playwright() as pw:
             p.emulate_media(reduced_motion='no-preference')
             p.reload()
             p.wait_for_selector('button[data-pupil=aki][aria-pressed=true]')
+            p.wait_for_selector('#group-push .cur .head',state='attached')
+            assert not p.locator('#group-push .lvl:not(.cur) .head').count()
+            assert not p.locator('#group-mob .head').count()
             assert p.locator('.compare-levels:visible').count()==8
             assert p.locator('.tk:not(#group-mob) .lvl:visible').count()==8
             assert p.locator('#group-mob .lvl:visible').count()==p.locator('#group-mob .lvl').count()
@@ -420,9 +435,11 @@ with sync_playwright() as pw:
     }''')
     p.reload()
     assert p.locator('.belt-label').inner_text()=='Cinturón amarillo'
+    assert p.locator('link[rel=preload][as=image]').get_attribute('href')=='assets/aki.webp'
     p.click('nav a[href="#ejercicios"]')
     p.click('button[data-pupil=kai]')
-    assert p.locator('.library .fig').first.get_attribute('data-stage')=='1'
+    p.wait_for_selector('#group-push .cur .head',state='attached')
+    assert p.locator('#group-push .cur .fig').first.get_attribute('data-stage')=='1'
     click('evolution')
     p.wait_for_function("document.activeElement.id==='evolution-title'")
     assert 'Kai' in p.locator('#evolution-title').inner_text()

@@ -843,6 +843,72 @@ test('las tarjetas parcialmente visibles descansan sin limitar la animación de 
   assert.equal(at(session).length,1);
 });
 
+test('cada cámara escribe solo los atributos SVG que cambian',()=>{
+  const {setTransform,setCoord}=vm.runInNewContext(html.slice(html.indexOf('function setTransform('),html.indexOf('function drawDefinition('))+
+    '\n;({setTransform,setCoord})');
+  const writes=[];
+  const node=()=>({setAttribute:(name,value)=>writes.push([name,value])});
+  const a=node(),b=node();
+  for(const target of [a,a,b]){
+    setTransform(target,'rotate(37)');
+    setCoord(target,'x1',1.101);
+    setCoord(target,'x2',2);
+  }
+  assert.equal(writes.length,6);
+  writes.length=0;
+  setCoord(a,'x1',1.109);
+  setCoord(b,'x2',2.06);
+  setTransform(a,'rotate(38)');
+  assert.deepEqual(writes,[['x2','2.1'],['transform','rotate(38)']]);
+});
+
+test('las tarjetas se preparan al acercarse, duermen bajo un diálogo y se liberan al salir',()=>{
+  const draws=[],events={},frames=[];
+  let modal=null;
+  const ctx=vm.createContext({
+    ST:{},document:{hidden:false,addEventListener:(type,cb)=>{events[type]=cb},querySelector:()=>modal},
+    matchMedia:()=>({matches:false,addEventListener(){}}),
+    requestAnimationFrame:cb=>frames.push(cb),
+    IntersectionObserver:class {
+      constructor(onChange){this.notify=onChange;this.seen=new Set()}
+      observe(s){this.seen.add(s)}
+      unobserve(s){this.seen.delete(s)}
+    },
+    motionAt:(d,key,t)=>t,drawFig:(s,t)=>{s._b=true;draws.push(t)}
+  });
+  const {io,nearby,hookFigs,releaseFigs,vis}=vm.runInContext(
+    html.slice(html.indexOf('const vis=new Set()'),html.indexOf('/* ---------- Programa'))+
+    '\n;({io,nearby,hookFigs,releaseFigs,vis})',ctx);
+  const card=()=>({isConnected:true,dataset:{},closest:()=>true});
+  const first=card(),last=card(),root={id:'main',querySelectorAll:()=>[first,last]};
+  const entry=target=>({target,isIntersecting:true,intersectionRatio:1});
+  hookFigs(root);
+  assert.equal(nearby.seen.size,2);
+  assert.equal(draws.length,0);
+  nearby.notify([entry(first)]);
+  assert.equal(io.seen.size,1);
+  assert.equal(nearby.seen.size,1);
+  assert.deepEqual(draws,[0]);
+  assert.equal(frames.length,0);
+  io.notify([entry(first)]);
+  frames.shift()(100);
+  modal={};
+  frames.shift()(110);
+  assert.equal(frames.length,0);
+  modal=null;
+  events.close();
+  frames.shift()(410);
+  frames.shift()(460);
+  assert.deepEqual(draws,[0,0,.05]);
+  releaseFigs(root);
+  assert.equal(nearby.seen.size+io.seen.size+vis.size,0);
+  last.isConnected=false;
+  nearby.notify([entry(last)]);
+  frames.shift()(500);
+  assert.equal(draws.length,3);
+  assert.equal(frames.length,0);
+});
+
 test('Kai y Aki concentran la mirada y expresan el esfuerzo sin cambiar la respiración',()=>{
   const {gestureAt,expressionAt,motionAt}=movement();
   const frame=(aki,s)=>{
