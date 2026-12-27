@@ -3622,10 +3622,11 @@ function finishRun(){
 }
 
 /* ---------- Vistas ---------- */
-function portrait(mood){
+function portrait(mood,secondary=false){
   // La ilustración original ocupa el cuadro completo. Las otras cuatro comparten una cuadrícula 2 × 2.
   const asset=mood==='welcome'?'ren':'ren-gestos';
-  return `<span class="portrait" data-mood="${mood}"><img src="assets/${asset}.webp" alt=""></span>`;
+  const priority=secondary?' loading="lazy" decoding="async" fetchpriority="low"':'';
+  return `<span class="portrait" data-mood="${mood}"><img src="assets/${asset}.webp" alt=""${priority}></span>`;
 }
 /* Recordatorios locales de Ren */
 const reminderKey='mi-dojo-ren-v1';
@@ -3738,7 +3739,7 @@ function renWelcome(day){
 }
 function renCard(message,mood,link=false){
   return `<aside class="ren" aria-label="Sensei Ren">
-${portrait(mood)}
+${portrait(mood,link)}
 <div><strong>Sensei Ren</strong><p>${esc(message)}</p></div>
 ${link?'<a href="#progreso">Ver mi rango →</a>':''}</aside>`;
 }

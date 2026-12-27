@@ -19,6 +19,14 @@ def check_pwa(browser):
         try:
             p = ctx.new_page()
             p.add_init_script("""{
+              // Registrar únicamente el elemento y la imagen en el servidor de prueba.
+              window.lcpCandidates=[];
+              new PerformanceObserver(list=>{
+                for(const entry of list.getEntries()){
+                  const el=entry.element;
+                  if(el)window.lcpCandidates.push([el.localName,el.getAttribute('class'),entry.size]);
+                }
+              }).observe({type:'largest-contentful-paint',buffered:true});
               window.loops=new Set();
               const start=AudioBufferSourceNode.prototype.start;
               AudioBufferSourceNode.prototype.start=function(...args){
@@ -33,6 +41,16 @@ def check_pwa(browser):
             p.route('https://fonts.googleapis.com/**', lambda route: route.abort())
             p.goto(f'http://127.0.0.1:{server.server_port}/calistenia/?#hoy')
             p.wait_for_function('!!navigator.serviceWorker.controller')
+            p.locator('.dawn').evaluate('img=>img.decode()')
+            p.wait_for_function('lcpCandidates.length>0')
+            cover=p.evaluate("""() => {
+                const img=document.querySelector('.dawn');
+                const loads=performance.getEntriesByName(img.currentSrc,'resource');
+                return {lcp:lcpCandidates.at(-1),src:img.currentSrc.split('/').pop(),
+                        requests:loads.length,bytes:loads[0]?.encodedBodySize};
+            }""")
+            print('Portada móvil',cover)
+            assert cover['requests']==1,cover
             click = lambda action: p.click(f'[data-a="{action}"]')
             p.click('#offline summary')
             click('download')
