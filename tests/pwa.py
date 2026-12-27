@@ -12,9 +12,30 @@ class Pages(SimpleHTTPRequestHandler):
         pass
 
 
+def check_cover_fallback(browser, url):
+    # Simular una actualización parcial de Pages en un perfil sin caché.
+    page = browser.new_page(service_workers='block', viewport={'width': 1280, 'height': 800})
+    try:
+        page.set_default_timeout(8000)
+        page.route('https://fonts.googleapis.com/**', lambda route: route.abort())
+        page.route('**/assets/aki.avif', lambda route: route.fulfill(status=404,body=''))
+        page.add_init_script("localStorage.setItem('mi-dojo-pupil','aki')")
+        page.goto(url)
+        page.wait_for_function("""() => {
+            const img=document.querySelector('.dawn');
+            return img?.currentSrc.endsWith('/assets/aki.webp') && img.naturalWidth===1248;
+        }""")
+        assert page.is_visible('[data-a=start]')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    finally:
+        page.close()
+
+
 def check_pwa(browser):
     with ThreadingHTTPServer(('127.0.0.1', 0), Pages) as server:
         Thread(target=server.serve_forever, daemon=True).start()
+        url=f'http://127.0.0.1:{server.server_port}/calistenia/?#hoy'
+        check_cover_fallback(browser,url)
         ctx = browser.new_context(viewport={'width': 375, 'height': 800})
         try:
             p = ctx.new_page()
@@ -39,24 +60,40 @@ def check_pwa(browser):
             }""")
             p.set_default_timeout(12000)
             p.route('https://fonts.googleapis.com/**', lambda route: route.abort())
-            p.goto(f'http://127.0.0.1:{server.server_port}/calistenia/?#hoy')
+            p.goto(url)
             p.wait_for_function('!!navigator.serviceWorker.controller')
             p.locator('.dawn').evaluate('img=>img.decode()')
             p.wait_for_function('lcpCandidates.length>0')
             cover=p.evaluate("""() => {
                 const img=document.querySelector('.dawn');
-                const loads=performance.getEntriesByName(img.currentSrc,'resource');
+                const loads=performance.getEntriesByType('resource').filter(e=>
+                    ['/calistenia/assets/kai.avif','/calistenia/assets/kai.webp',
+                     '/calistenia/assets/aki.avif','/calistenia/assets/aki.webp'].includes(new URL(e.name).pathname));
                 return {lcp:lcpCandidates.at(-1),src:img.currentSrc.split('/').pop(),
                         requests:loads.length,bytes:loads[0]?.encodedBodySize};
             }""")
             print('Portada móvil',cover)
             assert cover['requests']==1,cover
+            assert cover['src']=='kai.avif' and 0<cover['bytes']<80000,cover
             click = lambda action: p.click(f'[data-a="{action}"]')
             p.click('#offline summary')
             click('download')
             p.wait_for_function("document.querySelector('#offline').textContent.includes('dos pistas')")
             ctx.set_offline(True)
             p.reload()
+            p.locator('.dawn').evaluate('img=>img.decode()')
+            assert p.locator('.dawn').evaluate("img=>img.currentSrc.endsWith('/assets/kai.avif')")
+            # La instalación debe permitir cambiar de personaje sin red.
+            p.click('nav a[href="#ejercicios"]')
+            p.click('button[data-pupil=aki]')
+            p.click('nav a[href="#hoy"]')
+            p.wait_for_selector('img.dawn[src="assets/aki.webp"]')
+            p.locator('.dawn').evaluate('img=>img.decode()')
+            assert p.locator('.dawn').evaluate("img=>img.currentSrc.endsWith('/assets/aki.avif')")
+            p.click('nav a[href="#ejercicios"]')
+            p.click('button[data-pupil=kai]')
+            p.click('nav a[href="#hoy"]')
+            p.wait_for_selector('img.dawn[src="assets/kai.webp"]')
             assert p.evaluate("""async () => {
                 const m=await (await fetch('./manifest.webmanifest')).json();
                 for(const icon of m.icons){

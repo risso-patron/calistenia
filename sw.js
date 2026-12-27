@@ -1,6 +1,6 @@
 const base=self.registration.scope;
 const prefix='dojo-shell:'+base;
-const shell=prefix+'v2';
+const shell=prefix+'v3';
 const audioCache='dojo-audio:'+base;
 const home=new URL('index.html',base).href;
 const assets=[
@@ -28,9 +28,15 @@ const assets=[
   'assets/sakura.webp',
   'assets/sendero.webp',
 ].map(path=>new URL(path,base).href);
+const covers=['assets/kai.avif','assets/aki.avif'].map(path=>new URL(path,base).href);
 
 self.addEventListener('install',event=>{
-  event.waitUntil(caches.open(shell).then(cache=>cache.addAll(assets.map(url=>new Request(url,{cache:'reload'})))));
+  event.waitUntil(caches.open(shell).then(async cache=>{
+    await cache.addAll(assets.map(url=>new Request(url,{cache:'reload'})));
+    // Reutilizar la caché HTTP de la portada. Los WebP del paquete básico
+    // permiten completar la instalación aunque falle alguna copia AVIF.
+    await Promise.all(covers.map(url=>cache.add(url).catch(()=>{})));
+  }));
 });
 self.addEventListener('activate',event=>{
   event.waitUntil((async()=>{
@@ -80,7 +86,7 @@ self.addEventListener('fetch',event=>{
     event.respondWith(openPage(request));
   }else if(url.startsWith(base+'audio/')){
     event.respondWith(playAudio(request));
-  }else if(assets.includes(request.url)){
+  }else if(assets.includes(request.url)||covers.includes(request.url)){
     event.respondWith(caches.open(shell).then(async cache=>await cache.match(request)||fetch(request)));
   }
 });

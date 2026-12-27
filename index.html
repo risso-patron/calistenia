@@ -14,7 +14,8 @@
   var link=document.createElement('link');
   link.rel='preload';
   link.as='image';
-  link.href='assets/'+name+'.webp';
+  link.type='image/avif';
+  link.href='assets/'+name+'.avif';
   link.fetchPriority='high';
   document.head.appendChild(link);
 })();
@@ -82,6 +83,7 @@ body:has(.hero,.landscape){color-scheme:dark;--bg:#0b1021;--ink:#fff8eb;--card:#
 
 .hero{background:#0b1021;color:#fff8eb}
 .hg{display:grid;grid-template-columns:40% 60%;align-items:center}
+.hg>picture{display:contents}
 .training{padding:36px 0;z-index:1}
 .hero .k{font-weight:800;margin:0 0 12px;letter-spacing:.13em;text-transform:uppercase;color:#ff8960;font-size:14px}
 .hero h1{font-size:clamp(32px,4vw,54px);text-wrap:balance;letter-spacing:-.035em}
@@ -3998,7 +4000,10 @@ ${preparationPanel()}
     <label class="focus-choice"><input type="checkbox" id="focusChoice" ${focusMode?'checked':''}>
       <span>Modo concentración<small>Una vista, fondo liso y una indicación a la vez.</small></span>
     </label>
-</div></div><img class="dawn" src="assets/${pupil}.webp" width="1248" height="832" fetchpriority="high" alt="${pupil==='aki'?'Aki':'Kai'} se prepara para entrenar al amanecer."></div></section>
+</div></div><picture>
+  <source type="image/avif" srcset="assets/${pupil}.avif">
+  <img class="dawn" src="assets/${pupil}.webp" width="1248" height="832" fetchpriority="high" alt="${pupil==='aki'?'Aki':'Kai'} se prepara para entrenar al amanecer.">
+</picture></div></section>
 <div class="today-content">
 <div class="wrap welcome">${renWelcome(day)}${reminderPanel()}</div>
 <div id="todayMissions" data-today-panel="missions">
@@ -4884,6 +4889,11 @@ function medStop(){
 
 /* ---------- Router y eventos ---------- */
 const VIEWS={hoy:vHoy,ejercicios:vLib,progreso:vProg,meditar:vMed};
+// Si el AVIF falta en una instalación anterior, volver al WebP del mismo personaje.
+$('#main').addEventListener('error',event=>{
+  const img=event.target;
+  if(img.matches('picture > img.dawn'))img.parentElement.querySelector('source')?.remove();
+},true);
 const view=()=>{const h=location.hash.slice(1);return VIEWS[h]?h:'hoy'};
 const figureCache=new Map();
 // Se resuelve el destino al elegirlo porque algunos paneles se renuevan solos.
