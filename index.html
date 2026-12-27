@@ -15,6 +15,7 @@
   link.rel='preload';
   link.as='image';
   link.type='image/avif';
+  link.dataset.cover=name;
   link.href='assets/'+name+'.avif';
   link.fetchPriority='high';
   document.head.appendChild(link);
@@ -108,6 +109,12 @@ body:has(.hero,.landscape){color-scheme:dark;--bg:#0b1021;--ink:#fff8eb;--card:#
  .hero .big{width:100%}
  .hero .k{margin-bottom:8px}
 }
+@media(max-width:720px){
+ .dawn{height:105px;height:clamp(70px,15svh,148px);object-fit:cover;object-position:center 32%}
+}
+@media(max-height:680px) and (max-width:720px){
+ .dawn{height:60px}
+}
 .dual{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}.dual figure{margin:0;min-width:0}.dual figcaption{font-size:12px;text-align:center;color:var(--mut);margin-top:2px}
 
 section.blk{padding-block:28px}
@@ -176,6 +183,35 @@ section.blk{padding-block:28px}
   }
   window.addEventListener('error',failed);
   window.addEventListener('load',function(){window.removeEventListener('error',failed)});
+})();
+// En móvil la portada ocupa una franja de altura conocida. Se puede pintar
+// mientras llega el resto del documento y reutilizar al montar la rutina.
+function createDojoCover(name){
+  var picture=document.createElement('picture');
+  var source=document.createElement('source');
+  var img=new Image(1248,832);
+  picture.dataset.cover=name;
+  source.type='image/avif';
+  source.srcset='assets/'+name+'.avif';
+  img.className='dawn';
+  img.fetchPriority='high';
+  img.alt=(name==='aki'?'Aki':'Kai')+' se prepara para entrenar al amanecer.';
+  // Una instalación anterior puede tener solo el WebP guardado.
+  img.onerror=function(){img.onerror=null;source.remove()};
+  picture.appendChild(source);
+  picture.appendChild(img);
+  img.src='assets/'+name+'.webp';
+  return picture;
+}
+(function(){
+  var link=document.querySelector('link[data-cover]');
+  if(!link||!matchMedia('(max-width:720px)').matches)return;
+  var lead=document.createElement('div');
+  lead.className='hero';
+  lead.innerHTML='<div class="wrap hg"></div>';
+  lead.firstElementChild.appendChild(createDojoCover(link.dataset.cover));
+  var panel=document.getElementById('boot');
+  panel.parentNode.insertBefore(lead,panel);
 })();
 </script>
 
@@ -994,7 +1030,6 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
  .compare-levels[aria-expanded=false]+.lvls{grid-template-columns:1fr}
  .tk .small{margin:8px 0 12px}
  .tk{margin-bottom:20px}
- .dawn{height:105px;height:clamp(70px,15svh,148px);object-fit:cover;object-position:center 32%}
  .training{padding-top:4px}
  .hero h1{font-size:clamp(25px,6.6vw,31px)}
  .hero .k{margin-bottom:4px;font-size:12px}
@@ -1013,7 +1048,6 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
  .adapt{grid-template-columns:1fr 1fr}
 }
 @media(max-height:680px) and (max-width:720px){
- .dawn{height:60px}
  .training .adapt{grid-template-columns:1fr 1fr}
  .training .adapt label{display:flex;flex-direction:column;justify-content:space-between}
 }
@@ -4000,10 +4034,7 @@ ${preparationPanel()}
     <label class="focus-choice"><input type="checkbox" id="focusChoice" ${focusMode?'checked':''}>
       <span>Modo concentración<small>Una vista, fondo liso y una indicación a la vez.</small></span>
     </label>
-</div></div><picture>
-  <source type="image/avif" srcset="assets/${pupil}.avif">
-  <img class="dawn" src="assets/${pupil}.webp" width="1248" height="832" fetchpriority="high" alt="${pupil==='aki'?'Aki':'Kai'} se prepara para entrenar al amanecer.">
-</picture></div></section>
+</div></div></div></section>
 <div class="today-content">
 <div class="wrap welcome">${renWelcome(day)}${reminderPanel()}</div>
 <div id="todayMissions" data-today-panel="missions">
@@ -4889,11 +4920,6 @@ function medStop(){
 
 /* ---------- Router y eventos ---------- */
 const VIEWS={hoy:vHoy,ejercicios:vLib,progreso:vProg,meditar:vMed};
-// Si el AVIF falta en una instalación anterior, volver al WebP del mismo personaje.
-$('#main').addEventListener('error',event=>{
-  const img=event.target;
-  if(img.matches('picture > img.dawn'))img.parentElement.querySelector('source')?.remove();
-},true);
 const view=()=>{const h=location.hash.slice(1);return VIEWS[h]?h:'hoy'};
 const figureCache=new Map();
 // Se resuelve el destino al elegirlo porque algunos paneles se renuevan solos.
@@ -4961,10 +4987,13 @@ function render(){
   document.body.dataset.stage=RANKS.indexOf(dojoRank().rank);
   paintOutfit(document.body,equipped());
   document.body.style.setProperty('--belt',dojoRank().rank.color);
-  releaseFigs($('#main'));
-  const v=view();$('#main').innerHTML=VIEWS[v]();
+  const main=$('#main'),v=view();
+  const cover=v==='hoy'&&main.querySelector('picture[data-cover="'+pupil+'"]');
+  releaseFigs(main);
+  main.innerHTML=VIEWS[v]();
   if(v==='progreso')syncProgress();
   if(v==='hoy'){
+    $('.hg').appendChild(cover||createDojoCover(pupil));
     syncTodayLayout();
     const portrait=$('.arcade-open');
     if(portrait)whenIdle(()=>showArcadePortrait(portrait));

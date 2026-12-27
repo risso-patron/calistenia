@@ -40,6 +40,12 @@ def check_pwa(browser):
         try:
             p = ctx.new_page()
             p.add_init_script("""{
+              const early=new MutationObserver(()=>{
+                if(!document.getElementById('boot'))return;
+                const img=document.querySelector('#main .dawn');
+                if(img){window.firstCover=img;early.disconnect()}
+              });
+              early.observe(document,{childList:true,subtree:true});
               // Registrar únicamente el elemento y la imagen en el servidor de prueba.
               window.lcpCandidates=[];
               new PerformanceObserver(list=>{
@@ -63,6 +69,7 @@ def check_pwa(browser):
             p.goto(url)
             p.wait_for_function('!!navigator.serviceWorker.controller')
             p.locator('.dawn').evaluate('img=>img.decode()')
+            assert p.locator('.dawn').evaluate('img=>img===window.firstCover')
             p.wait_for_function('lcpCandidates.length>0')
             cover=p.evaluate("""() => {
                 const img=document.querySelector('.dawn');
