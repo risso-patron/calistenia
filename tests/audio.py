@@ -332,11 +332,13 @@ with sync_playwright() as pw:
     assert ev("document.querySelector('.album').scrollWidth<=document.querySelector('.album').clientWidth")
     p.click('[data-badge="和"]')
     assert 'Desbloqueada' in p.inner_text('dialog.badge-detail strong')
+    assert p.is_visible('.badge-detail [data-chibi=medal]')
     p.keyboard.press('Escape')
     p.wait_for_selector('.badge-detail',state='detached')
     assert ev("document.activeElement.dataset.badge==='和'")
     p.click('[data-badge="道"]')
     assert 'A · B · C' in p.inner_text('.badge-detail .ren')
+    assert p.is_visible('.badge-detail [data-chibi=ready]')
     assert p.locator('.badge-detail progress').get_attribute('value')=='1'
     p.click('.badge-detail form button')
     p.wait_for_selector('.badge-detail',state='detached')
@@ -499,6 +501,20 @@ with sync_playwright() as pw:
     p.check('[data-color=eyes][value=jade]')
     assert p.get_attribute('button[data-facing=front]','aria-pressed')=='true'
     assert p.locator('.mirror .iris').first.get_attribute('fill')=='#157957'
+    p.click('button[data-facing=chibi]')
+    mini=p.locator('.mirror .chibi')
+    assert mini.get_attribute('data-who')=='aki'
+    assert '#422654' in mini.inner_html()
+    assert mini.evaluate("el=>getComputedStyle(el).getPropertyValue('--gi').trim()")=='#fff3d4'
+    p.emulate_media(reduced_motion="reduce")
+    p.click('[data-reaction]')
+    assert mini.locator('.cup').count()==1
+    assert mini.evaluate("el=>el.getAnimations({subtree:true}).length===0")
+    p.emulate_media(reduced_motion="no-preference")
+    p.check('[data-color=eyes][value=blue]')
+    assert mini.locator('.iris').first.get_attribute('fill')=='#1958ab'
+    p.check('[data-color=eyes][value=jade]')
+    p.click('button[data-facing=front]')
     assert ev('JSON.stringify(records())')==previous
     p.click('[data-page=traits]')
     assert not p.is_visible('#colors')
@@ -524,6 +540,9 @@ with sync_playwright() as pw:
     for _ in range(3):
         click("skip")
     click('pause')
+    assert p.is_visible('#run .rest [data-chibi=tea]')
+    assert not p.is_visible('#run .rest [data-chibi=ready]')
+    assert p.locator('#run .rest-buddy').evaluate("el=>!el.getAnimations({subtree:true}).length")
     def seconds():
         m,s=p.locator('#clk').inner_text().split(':')
         return int(m)*60+int(s)
@@ -554,6 +573,7 @@ with sync_playwright() as pw:
     click('save')
     assert p.locator('#run .nxt').count()==1
     assert not p.locator('#run .nxt').is_visible()
+    assert not p.is_visible('#run .rest-buddy')
     assert p.locator('#clk').is_visible()
     click('focusMode')
     assert p.locator('#run .nxt').is_visible()
@@ -573,6 +593,19 @@ with sync_playwright() as pw:
     click('add')
     assert recovery.get_attribute('opacity')==frozen_load
     assert face.inner_html()==frozen_pose
+    # Avanza el reloj de esta pestaña hasta el aviso final sin esperar un descanso entero.
+    click('pause')
+    ev("offset=>{window.realNow=Date.now;const fixed=Date.now()+offset;Date.now=()=>fixed}",(seconds()-4)*1000)
+    encouragement=p.locator('#run .rest [data-chibi=ready]')
+    encouragement.wait_for()
+    assert not face.is_visible()
+    click('pause')
+    assert encouragement.is_visible()
+    clock_box=p.locator('#clk').bounding_box()
+    click('add')
+    assert face.is_visible() and not encouragement.is_visible()
+    assert p.locator('#clk').bounding_box()==clock_box
+    ev("Date.now=window.realNow")
     # Destinos avanzados en el perfil temporal de pruebas.
     ev('''() => {
         const sample=records().find(r=>r.kind==='train');
@@ -615,6 +648,8 @@ with sync_playwright() as pw:
     upright=salute.locator('.head').get_attribute('transform')
     assert 'Discípulo' in ceremony.inner_text()
     assert 'Cinturón amarillo' in ceremony.inner_text()
+    assert ceremony.locator('[data-chibi=victory]').is_visible()
+    assert ceremony.locator('.chibi').evaluate("el=>getComputedStyle(el).getPropertyValue('--belt').trim()")=='#ffe03a'
     assert 'Cascada de jade' in ceremony.inner_text()
     assert 'Uniforme Bambú' in ceremony.inner_text()
     assert ceremony.locator('.sash .ends').evaluate("el=>getComputedStyle(el).animationName")=='tieEnds'
