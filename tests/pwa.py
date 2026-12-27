@@ -1,6 +1,7 @@
 """Exercise the GitHub Pages subdirectory with a real service worker."""
 import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from statistics import median
 from threading import Thread
 
 
@@ -10,6 +11,47 @@ class Pages(SimpleHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+def check_mobile_controls(browser, url):
+    page = browser.new_page(service_workers='block', viewport={'width': 375, 'height': 667},
+                            is_mobile=True, has_touch=True)
+    try:
+        page.set_default_timeout(8000)
+        page.route('https://fonts.googleapis.com/**', lambda route: route.abort())
+        page.goto(url)
+        page.wait_for_selector('[data-a=start]')
+        print('Elementos en paneles ocultos de Hoy', page.locator('#todayMissions *, #todayStats *').count())
+        page.tap('[data-a=start]')
+        page.wait_for_selector('#run .tatami .head', state='attached')
+        # Medir solo el trabajo síncrono del clic. Los tiempos se informan sin fijar
+        # un umbral dependiente del hardware de GitHub Actions.
+        page.evaluate("""() => {
+            const run=document.getElementById('run');
+            window.pauseSamples=[];
+            let start,originals;
+            document.addEventListener('click',e=>{
+                if(!e.target.closest('[data-a=pause]'))return;
+                originals=[...run.querySelectorAll('*')];
+                start=performance.now();
+            },true);
+            window.addEventListener('click',()=>{
+                if(!originals)return;
+                const ms=performance.now()-start;
+                pauseSamples.push({ms,removed:originals.filter(el=>!el.isConnected).length});
+                originals=null;
+            });
+        }""")
+        for label in ('Seguir', 'Pausa') * 3:
+            page.tap('[data-a=pause]')
+            assert page.inner_text('[data-a=pause]') == label
+        samples = page.evaluate('pauseSamples')
+        assert len(samples) == 6
+        print('Pausa y reanudación en móvil', {
+            'mediana_ms': round(median(s['ms'] for s in samples), 2),
+            'elementos_retirados': sum(s['removed'] for s in samples)})
+    finally:
+        page.close()
 
 
 def check_slow_cover(browser, url):
@@ -58,6 +100,7 @@ def check_pwa(browser):
     with ThreadingHTTPServer(('127.0.0.1', 0), Pages) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         url=f'http://127.0.0.1:{server.server_port}/calistenia/?#hoy'
+        check_mobile_controls(browser, url)
         check_slow_cover(browser, url)
         check_cover_fallback(browser,url)
         ctx = browser.new_context(viewport={'width': 375, 'height': 800})
