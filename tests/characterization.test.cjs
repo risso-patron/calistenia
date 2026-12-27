@@ -768,6 +768,39 @@ test('el cinturón sigue la dirección, se asienta durante la pausa y permite re
   }
 });
 
+test('las tarjetas parcialmente visibles descansan sin limitar la animación de la rutina',()=>{
+  const draws=[];
+  const ctx=vm.createContext({
+    ST:{},document:{hidden:false,addEventListener(){},querySelector(){return null}},
+    matchMedia:()=>({matches:false,addEventListener(){}}),
+    requestAnimationFrame:()=>1,
+    IntersectionObserver:class {constructor(callback,options){this.thresholds=options.threshold}},
+    motionAt:(d,key,t)=>t,drawFig:(svg,t)=>draws.push([svg,t])
+  });
+  const {loop,onVisible,io}=vm.runInContext(html.slice(html.indexOf('const vis=new Set()'),html.indexOf('/* ---------- Programa'))
+    +'\n;({loop,onVisible,io})',ctx);
+  const card={isConnected:true,_card:true,_b:1,_start:0,dataset:{}};
+  const session={...card,_card:false,_training:true};
+  const visible=(target,intersectionRatio)=>({target,isIntersecting:true,intersectionRatio});
+  assert.deepEqual(Array.from(io.thresholds),[0,.25]);
+  onVisible([visible(card,.1),visible(session,.1)]);
+  loop(1000);
+  assert.equal(draws.length,1);
+  assert.equal(draws[0][0],session);
+  draws.length=0;
+  onVisible([visible(card,.25)]);
+  for(let i=1;i<=120;i++)loop(1000+i*1000/120);
+  const at=svg=>draws.filter(([s])=>s===svg).map(([,t])=>t);
+  assert.equal(at(session).length,120);
+  assert.ok(at(card).length>=29&&at(card).length<=31);
+  assert.ok(at(card).every(t=>at(session).includes(t)));
+  onVisible([visible(card,.24)]);
+  draws.length=0;
+  loop(2100);
+  assert.equal(at(card).length,0);
+  assert.equal(at(session).length,1);
+});
+
 test('Kai y Aki concentran la mirada y expresan el esfuerzo sin cambiar la respiración',()=>{
   const {gestureAt,expressionAt,motionAt}=movement();
   const frame=(aki,s)=>{

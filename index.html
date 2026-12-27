@@ -1619,6 +1619,7 @@ function buildFig(svg,look=activeLook()){
   if(svg.classList.contains('recovery'))svg.setAttribute('viewBox','62 -1 36 36');
   svg.innerHTML=h;svg._b=1;svg._e=[...svg.children].slice(-parts.length);svg._bd=[...svg.querySelectorAll('.bd')];svg._bands=bands;svg._parts=parts;
   // Capturar las capas una vez al vestir el modelo, fuera de los fotogramas.
+  svg._shadow=svg.querySelector('.sh');
   svg._pieces=pieces;
   svg._rear=rear;
   if(rear)return;
@@ -2108,7 +2109,7 @@ function drawFig(svg,t,seconds){
     }
     el.setAttribute('transform',`translate(${a[0]} ${y}) rotate(${angle}) scale(${sx} ${sy})`);
   });
-  const sh=svg.querySelector('.sh');
+  const sh=svg._shadow;
   if(sh){const xs=['p','f','w','fl','fr','wl','wr'].filter(k=>P[k]).map(k=>P[k][0]),lo=Math.min(...xs),hi=Math.max(...xs);set(sh,{cx:(lo+hi)/2,rx:Math.max(16,(hi-lo)/2+8)})}
   svg._bands.forEach((b,i)=>{const a=Array.isArray(b[0])?b[0]:P[b[0]],c=P[b[1]];if(a&&c)set(svg._bd[i],{x1:a[0],y1:a[1],x2:c[0],y2:c[1]})});
 }
@@ -2118,16 +2119,20 @@ let motionClock=0,lastTick=0,frameId=null;
 function scheduleMotion(){
   if(frameId===null&&vis.size&&!RM.matches&&!document.hidden)frameId=requestAnimationFrame(loop);
 }
+// Las tarjetas que apenas asoman conservan la pose. En la rutina basta con
+// ver cualquier parte del personaje para seguir el reloj de entrenamiento.
+const cardThreshold=.25;
 function onVisible(entries){
-  for(const {target:s,isIntersecting} of entries){
+  for(const {target:s,isIntersecting,intersectionRatio} of entries){
     if(!isIntersecting||!s.isConnected){vis.delete(s);continue}
     if(!s._b)drawFig(s,0);
+    if(s._card&&intersectionRatio<cardThreshold){vis.delete(s);continue}
     vis.add(s);
   }
   scheduleMotion();
 }
 // Si el navegador no ofrece observadores, dejar las tarjetas estáticas y animar la rutina.
-const io=typeof IntersectionObserver==='function'?new IntersectionObserver(onVisible):{
+const io=typeof IntersectionObserver==='function'?new IntersectionObserver(onVisible,{threshold:[0,cardThreshold]}):{
   observe(s){
     if(!s._b)drawFig(s,0);
     if(s._training)onVisible([{target:s,isIntersecting:true}]);
@@ -2140,6 +2145,7 @@ document.addEventListener('visibilitychange',scheduleMotion);
 function hookFigs(root,start=motionClock){
   root.querySelectorAll('svg.fig:not([data-h])').forEach(s=>{
     s.dataset.h=1;s._training=root.id==='run';s._start=start;
+    s._card=!s._training&&!!s.closest('.ex,.lvl');
     if(s.dataset.salute){
       s.dataset.stage=RANKS.indexOf(dojoRank(ST.run.done.count).rank);
       s._start=motionClock;
@@ -2154,8 +2160,11 @@ function hookFigs(root,start=motionClock){
         s._load=trainingLoad(run.log);
       }else if(step.k==='set')s._load=trainingLoad(run.log);
     }
-    // En Hoy las tarjetas fuera de pantalla conservan el espacio del SVG vacío.
-    if(!s.closest('.ex'))drawFig(s,RM.matches?0:motionAt(s.dataset.d,s.dataset.tempo,motionClock-start),motionClock-start);
+    // La biblioteca conserva el modelo estático para comparar niveles. Las capas
+    // de expresión se crean al entrar en pantalla. Hoy también difiere el cuerpo.
+    if(s._card){
+      if(!s.closest('.ex'))drawFig(s,0);
+    }else drawFig(s,RM.matches?0:motionAt(s.dataset.d,s.dataset.tempo,motionClock-start),motionClock-start);
     io.observe(s);
   });
 }
@@ -2166,8 +2175,13 @@ function loop(ts){
   lastTick=ts;
   if(!ST.run?.paused&&!document.querySelector('dialog[open]')){
     motionClock+=delta;
+    const cardFrame=Math.floor(motionClock*30);
     vis.forEach(s=>{
       if(!s.isConnected){io.unobserve(s);vis.delete(s);return}
+      if(s._card){
+        if(s._frame===cardFrame)return;
+        s._frame=cardFrame;
+      }
       if(s.dataset.salute){
         const elapsed=motionClock-s._start;
         drawFig(s,0,elapsed);
