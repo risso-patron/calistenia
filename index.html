@@ -653,11 +653,13 @@ dialog.wardrobe{width:760px;max-width:95vw;max-height:92svh;background:#10172c;c
 .wardrobe header,.wardrobe footer{display:flex;align-items:center;justify-content:space-between;gap:14px}
 .wardrobe header h2{font-size:22px}
 .fitting{display:grid;grid-template-columns:34% 1fr;gap:18px;margin:18px 0}
-.mirror{background:radial-gradient(ellipse at center,#394466,#19223b);display:grid;align-content:center;justify-items:center;border-radius:18px;padding:16px 0;gap:10px}
+.mirror{background:radial-gradient(ellipse at center,#394466,#19223b);display:grid;grid-template-columns:minmax(0,1fr);min-width:0;align-content:center;justify-items:center;border-radius:18px;padding:16px 0;gap:10px}
 .mirror .fig{height:260px}
 .look-caption{display:grid;justify-items:center;gap:8px}
 .look-caption button{font-size:14px;padding:0 10px;width:100%}
-.look-caption button[aria-pressed=true]{background:#3c2637;color:#ffcd9b;border-color:#a56651}
+.mirror-views{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:3px;width:100%;padding:0 6px}
+.mirror-views button{padding:0 2px;min-width:0;min-height:44px;font-size:13px;overflow-wrap:anywhere}
+.mirror button[aria-pressed=true]{background:#3c2637;color:#ffcd9b;border-color:#a56651}
 .look{margin-bottom:14px;padding:0 12px;background:#1b243d;border:1px solid #515a75}
 .look summary{color:#ffcc98;justify-content:space-between;gap:6px}
 .look summary::after{content:'+'}
@@ -1028,6 +1030,8 @@ const arm=(side,shoulder)=>[
 ];
 const trunk=[['neck','n','h'],['gi','n','p']];
 const PARTS=[...leg('2','p'),...arm('2','n'),...trunk,...leg('','p'),['sideBelt','n','p'],['head','h','n'],...arm('','n')];
+// Al celebrar un ascenso el puño sube por detrás de la cara.
+const RANK_PARTS=[...PARTS.filter(([part])=>part!=='head'),['head','h','n']];
 const PARTSF=[['hips','hl','hr'],...leg('l','hl'),...leg('r','hr'),['shoulders','sl','sr'],...trunk,...arm('l','sl'),...arm('r','sr'),['head','h','n']];
 // La definición cambia el contorno local de la pieza, nunca sus puntos de giro.
 // Se construye una vez por rango, fuera del bucle de animación.
@@ -1045,6 +1049,8 @@ function silhouette(stage,frame=0,tone='rank',who='kai'){
   const calf=(aki?5.15:6.35)+1.58*t+.68*frame;
   const knee=aki?4.08:4.85;
   const neck=aki?2.55:3.15;
+  // El espejo usa el mismo contorno y la misma paleta en ambos sentidos.
+  const jacket=`M-${shoulder} .5Q-5-1.1-2.5-1.8L0-.8 2.5-1.8Q5-1.1 ${shoulder} .5C${chest} 3 ${chest} 4.4 ${waist+1.35} 6.9Q${waist-.25} 10 ${waist} 11L6.65 14H-6.65L-${waist} 11Q-${waist-.25} 10 -${waist+1.35} 6.9C-${chest} 4.4 -${chest} 3 -${shoulder} .5Z`;
   // Solo varían los puntos de control entre articulaciones. El perfil de
   // cada personaje se comparte, pero cada miembro tiene su propia postura.
   const armOutline=(curl,push)=>`M-${sleeve} 1C-${sleeve-.6}-4.7 ${sleeve-.65}-4.7 ${sleeve} 1Q${sleeve+.35} 4 ${sleeve-.6} 6.2C${biceps+.64+2.1*curl} ${10-1.85*curl} ${biceps-.25+1.34*curl} ${13.7-1.6*curl} 2.85 17Q3.55 22.1 .2 22.18Q-3.28 22.1-3 17C-${biceps+.17+1.18*push} 13 -${biceps+.2+1.05*push} 9-${sleeve-.3} 6Q-${sleeve+.4} 4-${sleeve} 1Z`;
@@ -1052,9 +1058,40 @@ function silhouette(stage,frame=0,tone='rank',who='kai'){
   const hipOutline=(quad,lift)=>`M-2-6C-${seat+2+.85*lift} -6 -${seat+.8+1.2*lift} 2 -${leg+.25} 5Q-${leg-.35} 7 -${leg-.3} 10L-${knee} 17-${knee+.1} 19Q-1 24 4 21L${knee} 18 4.2 16C${leg+1+1.24*quad} 10 ${leg+1.6+.53*quad} 2 4.6-3Q2-6-2-6Z`;
   return {
   armOutline,thighOutline,hipOutline,
+  // Generar estas piezas solo al abrir la espalda en el vestuario.
+  rear:()=>({
+    gi:`<path fill="var(--gi)" d="${jacket}"/>
+      <path fill="var(--shade)" stroke="none" d="M-${shoulder-.5} .7L-3 3-4.4 3.2-1.6 7.3-${waist} 5.6-${waist+.3} 7.6-${shoulder-.8} 4Z M${shoulder-.3} 1L${waist+.5} 6 1 10 3 6 2.4 5 5 3Z M-${waist} 8L-1 11-2.4 11.3 1.8 13H-5.8Z M${waist-.3} 9L1.5 12.5 5.2 12Z"/>
+      <path fill="none" stroke="#40243e" stroke-width=".35" opacity="${.28+.5*t}" d="M-5 .8Q-3.8 5-2.6 5.4M5 .8Q3.8 5 2.6 5.4M0 8.2V11M-4.8 7.9L-2.8 9M4.8 7.9L2.8 9"/>
+      <path fill="#fff2bd" opacity=".73" stroke="none" d="M-6 .2L-3-1-3.5 0-5.6 1ZM2.8.55L5.8.1 4.7 1.5ZM-3.2 6.6L-1 8.2-2 8Z"/>
+      <g style="display:var(--lapel,inline)">
+        <path fill="#17203a" d="M-4.6-1.4Q0 .2 4.6-1.4L4-.1Q0 1.6-4-.1Z"/>
+        <path fill="none" stroke="#ffdc91" stroke-width=".32" d="M-4.3-.56Q0 .94 4.3-.56"/>
+      </g>
+      <g style="display:var(--tank,none)"><path fill="var(--skin)" d="M-3.2-1.5Q0 2.5 3.2-1.5Q0-3-3.2-1.5Z"/></g>
+      <g class="dojo-crest" transform="translate(0 4.65)">
+        <circle r="2.7" fill="#131d38" stroke="#ffe2a6" stroke-width=".24"/>
+        <path stroke="none" fill="#ffebbd" d="M1.65-1A1.95 1.95 0 1 0 1.92.14Q1.3 2.07-.47 1.28A1.49 1.49 0 1 1 1.65-1Z"/>
+      </g>
+      <path fill="var(--pants)" d="M-6.9 14Q-${seat} 17-6.3 20Q-2 22 0 20Q2 22 6.3 20Q${seat} 17 6.9 14Z"/>
+      <path stroke="none" fill="#121831" opacity=".6" d="M-6.9 15H6.9L6.2 17 3.8 16.5 5.3 16 0 17.1-5 16-4.1 17-6.8 16.6ZM-6.6 19Q-2 20 0 18Q2 20 6.6 19L6.2 20Q3 21.5 0 20Q-3 21.5-6.2 20Z"/>
+      <path fill="none" d="M0 16V20M-5 17L-2 17.6M5 17L2 17.6" stroke-width=".33"/>
+      <g class="obi" fill="var(--belt)"><path d="M-7 12Q0 13.2 7 12V15.3Q0 16.4-7 15.3Z"/>
+        <path fill="none" stroke="#fff7cf" stroke-width=".44" d="M-6.5 12.8Q0 13.8 6.5 12.8"/>
+        <path fill="#15213a" stroke="none" opacity=".34" d="M-6.7 14Q0 15.3 6.7 14V15Q0 16-6.7 15Z"/></g>`,
+    arm:`<path fill="var(--skin)" d="${armOutline(0,0)}"/>
+      <path fill="var(--skin-shadow,#b45e4a)" stroke="none" d="M-${sleeve-.25} 1L-2.3 6.5 0 5.7-2.2 9.8-1.1 15.6 1.3 18-2.5 17-${biceps-.1} 10Z"/>
+      <path stroke="none" fill="var(--skin-light,#ffe3b2)" d="M-1-1.9Q3-3 3 2L1 1ZM1.3 6.4L${biceps-.7} 4Q${biceps} 11 .8 14L2.4 8.3Z"/>
+      <path stroke="var(--skin-ink,#8d403e)" opacity="${.54+.4*t}" stroke-width=".34" fill="none" d="M-3.1 4Q-.6 7 2.7 4.4M-.3 7L-.3 12 .85 15M-1.2 18Q.25 20 1.4 18"/>`,
+    hand:`<path fill="var(--skin)" d="M-3-1.8Q0-2.6 3-1.8L3 2 1.5 3.4H-2L-3.4 1Z"/>
+      <path stroke-width=".35" fill="none" d="M-1.65 3V1M0 3.4V1.4M1.55 3V1.1M-2.6-.7L.7.5"/>`,
+    foot:`<path fill="#263154" d="M-4-2.3L0-3 4-2.3 4.9 1.1H-4.9Z"/>
+      <path fill="var(--gi)" d="M-3.8-1.9L0-.8 3.8-1.9 4.2-.6 0 .6-4.2-.6Z"/>
+      <path fill="#fdf0d8" d="M-4.9.8Q0 1.7 4.9.8V3H-4.9Z"/>`
+  }),
   neck:`<path fill="var(--skin)" d="M-${neck}-2L-${neck} 12L-1.6 19H2L${neck} 9V-2Z"/>
     <path stroke="none" fill="var(--skin-neck,#d88e65)" d="M-${neck} 1L${neck} 6V15L-${neck} 10Z"/>`,
-  gi:`<g class="chest"><path fill="var(--gi)" d="M-${shoulder} .5Q-5-1.1-2.5-1.8L0-.8 2.5-1.8Q5-1.1 ${shoulder} .5C${chest} 3 ${chest} 4.4 ${waist+1.35} 6.9Q${waist-.25} 10 ${waist} 11L6.65 14H-6.65L-${waist} 11Q-${waist-.25} 10 -${waist+1.35} 6.9C-${chest} 4.4 -${chest} 3 -${shoulder} .5Z"/>
+  gi:`<g class="chest"><path fill="var(--gi)" d="${jacket}"/>
     <g stroke="none">
       <path fill="var(--shade)" d="M-${shoulder} 1Q-5.7 5.6-1 5.1L0 4.3Q2 6.4 ${shoulder-.4} 3.1L${waist+1.1} 6.6Q${waist-.7} 9.5 ${waist} 11L6 13H-6L-${waist} 11Q-${waist-.7} 9-${waist+1.2} 6Z"/>
       <path fill="var(--gi)" d="M-4.7 6.3Q-2.3 6-.4 6.7L-1.1 8.1-3.6 8.3ZM.6 6.6L4.9 5.9 3.7 7.9 1 8.1ZM-3.7 9.2L0 8.9 3.8 8.4 3 10.5-2.8 11.6Z"/>
@@ -1086,12 +1123,18 @@ function silhouette(stage,frame=0,tone='rank',who='kai'){
     <path stroke="none" fill="#192042" opacity=".5" d="M-7 15L7 14L6.8 17 2 16 5 18 1 17 0 20-1 18-6 19-3 17-7 18Z"/>
     <g class="obi" fill="var(--belt)">
       <path d="M-7 12Q0 13.2 7 12V15.3Q0 16.4-7 15.3Z"/>
-      <path d="M-1 14L-5 19-3 20 0 16 4 21 5.5 19 1 14Z"/>
+      <g class="belt-end">
+        <path d="M-1 14Q-2 16-5.6 19.1L-3.4 20.3Q-1 18 .4 15Z"/>
+        <path stroke="#fff4cc" stroke-width=".3" fill="none" d="M-4.1 18.6L-2.3 16.6"/>
+      </g>
+      <g class="belt-end">
+        <path d="M0 14.2Q2.3 19 3.9 21L5.8 19.3Q3.1 16.8 1.6 14Z"/>
+        <path stroke="#fff4cc" stroke-width=".3" fill="none" d="M2.3 16.4L3.5 17.8"/>
+        <path d="M3.1 19L4.6 17.7" stroke="#1a203b" stroke-width=".8"/>
+      </g>
       <path d="M-1.9 12.6L1.6 12.3 2 15.4-1.6 16Z"/>
       <path d="M-6.6 13L-2.2 13.4M2.4 13.4L6.5 13M-.9 13L.8 15" stroke="#fff" opacity=".55" stroke-width=".45"/>
-      <path d="M3.1 19L4.6 17.7" stroke="#1a203b" stroke-width=".8"/>
       <path stroke="none" fill="#2b2141" opacity=".3" d="M-7 14L-2 14.7-1.8 13-1.5 15.6-7 15ZM2 13L2.6 14.4 7 14V15L2 15.5ZM-1.5 13L1.8 15-1.4 15.6Z"/>
-      <path stroke="#fff4cc" stroke-width=".27" fill="none" d="M-4 18.6L-2.3 16.6M2.3 16.4L3.5 17.8"/>
     </g>`,
   // El nudo queda junto al abdomen en la vista lateral.
   giSide:`<g class="chest"><path fill="var(--gi)" d="M-${shoulder} 1Q-4.4-2.6 2.6-1.4C${chest-1.7} -.8 ${chest+1.6} 3.5 ${chest-.8} 5.7Q${abdomen} 7 ${abdomen} 10Q${abdomen} 12 6.1 14H-6.4L-${abdomen} 10Q-${shoulder+.25} 6 -${shoulder} 1Z"/>
@@ -1129,11 +1172,13 @@ function silhouette(stage,frame=0,tone='rank',who='kai'){
     </g>`,
   sideBelt:`<g class="obi" fill="var(--belt)">
       <path d="M-6.8 12Q-1 13 6 12L6.4 15.1Q0 16.2-6.9 15Z"/>
-      <path d="M5 14L8.2 18.5 6.5 19.2 4 15Z"/>
+      <g class="belt-end">
+        <path d="M5.8 14Q6.4 16.2 8.6 18.6L6.5 19.2 4 15Z"/>
+        <path stroke="#20223a" stroke-width=".6" d="M6.2 18L7.5 17.4"/>
+      </g>
       <path d="M3.5 12.3L6.6 12 7 14.8 4.1 15.5Z"/>
       <path fill="#271e40" opacity=".32" stroke="none" d="M-6.5 14Q-2 15 3.5 14L3.8 15Q-2 15.8-6.5 14.8ZM4 13L6.5 14.5 4.2 15Z"/>
       <path fill="none" stroke="#fff" opacity=".65" stroke-width=".36" d="M-6 12.7Q-1 13.6 3 13M4.5 12.7L6 13.8"/>
-      <path stroke="#20223a" stroke-width=".6" d="M6.2 18L7.5 17.4"/>
     </g>`,
   shoulders:'<rect x="-4" width="8" height="20" rx="2" fill="var(--gi)"/>',
   hips:'<path fill="var(--pants)" d="M-3 0Q-7 10-3 20H4V0Z"/>',
@@ -1204,9 +1249,9 @@ function silhouette(stage,frame=0,tone='rank',who='kai'){
     <path stroke="var(--skin-light,#ffefca)" stroke-width=".49" d="M-2.5-1.38L-1.65-1.57M-.8-1.7L.1-1.74M.5.14L1.53-.2"/>`
   };
 }
-function pupilHead(front,age='young',style='classic',mood='focus',colors={}){
+function pupilHead(front,age='young',style='classic',mood='focus',colors={},rear=false){
   const smile=mood==='smile',calm=mood==='calm';
-  const mouth=front?(smile?6.12:calm?4.6:pupil==='aki'?5.18:4.78):(smile?5.15:calm?4.45:4.2);
+  const mouth=front?(smile?6.12:calm?4.6:pupil==='aki'?4.88:4.72):(smile?5.15:calm?4.45:4.2);
   const brow=smile?'M.85-1.1Q2.7-2.95 5.2-1.4Q3.2-2.1 1.2-.65Z':
     calm?'M.8-1Q2.5-1.9 5.2-1.4L4-1.1Q2-1.38 1-.7Z':'M.6-.3L1.1-1.25 5-2.1 3.7-1.35Z';
   const aki=pupil==='aki',silver=age==='senior',mature=age!=='young';
@@ -1214,6 +1259,7 @@ function pupilHead(front,age='young',style='classic',mood='focus',colors={}){
     silver?['#757c91','#e4e5e9',aki?'#ae7080':'#718cb5','#a7afbd']:
     aki?['#302035','#744060','#ae7080']:['#18213c','#415980','#718cb5','#493443']);
   const [iris,spark]=colors.eyes||(aki?['#267d76','#7ef8da']:['#99502a','#ffbf60']);
+  if(rear)return backHair(aki,style,age,hair,shine,glint);
   const trim=aki?'none':colors.beard||(mature?'full':'none');
   const beard=trim==='none'?'':trim==='goatee'?`<g data-beard="goatee" stroke="none" fill="${whiskers}">
     <path stroke="#151525" stroke-width=".21" d="${front?'M-2.8 4.8L-1.9 5.8Q0 6.6 1.9 5.8L2.8 4.8 2.4 7.1 0 8.6-2.4 7.1ZM-2.9 4.1Q0 2.8 2.9 4.1L1.9 4.25 0 3.95-1.9 4.25Z':'M2.2 5.9L4 6.3 5.9 5.2 6.2 7 4.6 8.1 2.5 7ZM4.2 3.9L5.5 3.4 6.6 3.8 6.4 4.05Z'}"/>
@@ -1287,17 +1333,53 @@ function pupilHead(front,age='young',style='classic',mood='focus',colors={}){
       <path stroke="none" fill="${glint}" d="M-2.85-2.25Q-2-4.4.39-4L-.5-3.48.18-3.48Z"/>
       <path stroke="none" fill="#fff5b6" d="M-3.3-.19L-.95-1.13-1.42-.54Z"/>
     </g></g>`:`<g class="hair-motion">
-      <path fill="var(--outfit-tie)" d="M-6-3Q-9-4-14-1L-11-.7-13 1-8-.5-10 4-6 0Z"/>
-      <path fill="#813436" opacity=".58" stroke="none" d="M-7.2-2L-11.7.34-8.1-.81-9.4 2.85-6.6-.45Z"/>
-      <path stroke="none" fill="#ffeac6" d="M-12.45-1.21Q-10.2-2.85-8.54-2.54L-10.15-1.96-9.25-1.88Z"/>
+      <path fill="var(--outfit-tie)" d="M-6-3.2C-10-5-11.6-1.3-15-2.7L-14-1-15.1-.2Q-12.9 1-10.5-.6Q-8.7-2-6-.6Z"/>
+      <path stroke="none" fill="#ffeac6" d="M-14-2Q-12.1-1.2-9.4-3L-11.8-1.45-11.2-1.6Q-13.3-.9-14-2Z"/>
+      <g class="ribbon-tip">
+        <path fill="var(--outfit-tie)" d="M-6-2Q-9.3-1.9-10 .84Q-11 3-13.2 2.6L-11.6 4-12 5Q-8.8 4.9-7.8 1.6L-6.3.8Z"/>
+        <path fill="#813436" opacity=".52" stroke="none" d="M-6-1.55Q-8.1-1.3-9.6 2L-8 1-10.4 4.4-8.6 3-6.4.3Z"/>
+      </g>
     </g>`}
     <path fill="${hair}" d="M-6 5Q-12-5-3-9Q7-11 6.6-.4L3-2 -2 5Z"/>
     ${face}
+    ${smile?`<g class="smile" stroke-width=".3">
+      <path fill="#6e2c38" d="${front?'M-2.18 4Q0 4.75 2.18 4Q1.45 6.23 0 6.16Q-1.46 6.14-2.18 4Z':'M3 4Q4.55 4.58 6.12 4.02L5.9 5.44Q4.05 5.95 3 4Z'}"/>
+      <path fill="#fff6df" stroke="none" d="${front?'M-1.76 4.32Q0 4.86 1.78 4.32L1.35 4.94Q0 5.34-1.32 4.94Z':'M3.45 4.28Q5.41 4.69 6 4.29L5.9 4.8Q4.2 5 3.45 4.28Z'}"/>
+      <path fill="#ff8b79" stroke="none" d="${front?'M-1 5.6Q0 5.03 1 5.6Q0 6.38-1 5.6Z':'M4.6 5.28Q5.4 4.82 5.8 5.26Q5.1 5.57 4.6 5.28Z'}"/>
+    </g>`:''}
     <path class="lip-light" opacity="0" fill="#ff9679" stroke="none" d="${front?'M-.83 .29Q-.1-.09 .83 .21Q.17 .67-.83 .29Z':'M-.47 .13Q0-.07 .49 .06Q.06 .4-.47 .13Z'}"/>
     ${mature?lines:front?cheek+'<g transform="scale(-1 1)">'+cheek+'</g>':'<g transform="translate(-.45 .1)">'+cheek+'</g>'}${hairdo}${temples}
     ${style==='classic'?`<path stroke="none" fill="${glint}" d="${aki?'M-6.7-4Q-5.8-7-2-7.8L-4-6.6-3.7-6.1-5-5.6ZM1.5-8L4.6-7 5.5-5.3 3-7Z':'M-4.8-8.5L-2-6.8-3.2-7-3-6.6Z M-.9-10L.8-8.4 2.6-9.2 1.2-8Z M3-7.4L7-8.8 5.6-8Z'}"/>`:''}
     <path stroke="${glint}" stroke-width=".25" fill="none" opacity=".85" d="${style==='swept'?'M-4.7-3.7Q-3-5.4.6-6.3M2.4-8.7Q6.4-8 7-5.9':style==='crop'?'M-5.8-4.45L-3.4-5.65M.4-7.38L2.6-8.46':aki?'M-6.5-2.7Q-4.7-6.4-1.6-7M.23-4.4L1.58-5.9M5.1-5.8L6.5-4.3':'M-7.3-5.9L-4.1-5M-1.78-8.84L-.63-7.3M3.4-6.24L5.9-7.15'}"/>
     ${front?'':`<path fill="${hair}" d="M-6.8-2L.3-3.8-.35 .5-1 3-2.8 .6-4 5-6 3Z"/><path stroke="none" fill="${shine}" d="M-5-1.6L-.4-3-1.1-.2-1.7-1.8-3.8-.7Z"/><g transform="translate(3.4 0)">${ear}</g>`}
+  </g>`;
+}
+function backHair(aki,style,age,hair,shine,glint){
+  const crown=style==='crop'?'M-7 1Q-9-4-6.5-7L-7.6-7Q-5-9.4-2-9L-2-10.1 1-9.4 3-10.2 3.5-9Q8-8 7 1':
+    style==='swept'?'M-7 1Q-10-4-6-8L-8-8Q-5-11 1-10L.2-12Q5-11 5-8Q9-8 7 1':
+    aki?'M-7 1Q-10-10 0-10Q10-10 7 1':
+    'M-7 1L-9-.1-7-2-10-4-7.5-4-10.7-8-5.6-6.5-6.3-10.6-3-8.4-1.8-12.6 1-9.7 5.1-12 4.7-9 9.7-9.6 7.3-6.7 10-5.4 6.5-4.7 7.4-2.5 7 1';
+  return `<g class="nape" data-style="${style}">
+    <path fill="var(--skin)" d="M-6-1Q-9.4-1-7 2.8L-5 3Q0 10 5 3L7 2.8Q9.4-1 6-1Z"/>
+    <path fill="${hair}" d="${crown}L5.6 4.2 4.3 3.3 2.5 6 .6 5.3-1.1 6.8-2.8 5-4.3 5.3-5.5 3-6.1 4Z"/>
+    <path stroke="none" fill="${shine}" d="M-6.6-4Q-4-8 .2-8.7L-3.7-6-1.8-6.4-5.5-3.7-4.9-5ZM1-8.6Q6-7.5 6-3.5L4-5 4.4-3.8ZM-5 1L-2 3.7-2.7 1.5-.3 5-3.6 4.4ZM2 4L5 .4 3.7 3.4Z"/>
+    <path stroke="${glint}" stroke-width=".4" fill="none" d="M-6.1-5Q-4.1-7-2-7.4M2.9-7L5-5.4M-4 2L-3 3.1"/>
+    ${age==='young'?'':`<path fill="${age==='senior'?'#fff5de':glint}" stroke="none" d="M-6.6-2L-4.6 1.5-5.7 1-5 3ZM6.6-2L4.7.5 5.5.4 5 3Z"/>`}
+    ${aki&&style!=='crop'?`<path d="M-6 0Q-5-3-2-7M6 0Q6-4 1-8M-1 4Q-2-3-1-6M1 3L.5-5" fill="none" stroke="${shine}" stroke-width=".58"/>
+      <path fill="${hair}" d="M-5-9C-6-16 4-17 4.6-10Q5-5-1-5.5Q-4-5.5-5-9Z"/>
+      <path fill="none" stroke="${shine}" stroke-width="1.16" d="M-3.8-9Q-4-13 0-13.2Q3-12.8 2.9-10M-1.2-11Q1-11.6 1-9.5"/>
+      <path fill="var(--outfit-tie)" d="M-4.6-8Q0-6.5 4.2-8.5L4-6.7Q0-4.8-4.4-6Z"/>
+      <path stroke="none" fill="#fff2b2" d="M-3.6-7.2L-1-6.8-2-6.5Z"/>`:`<g fill="var(--outfit-tie)">
+      <path d="M-7.5-4Q0-2.4 7.4-4L7.1-1Q0 .4-7-.7Z"/>
+      <path fill="#fff2c8" stroke="none" opacity=".65" d="M-7-3.4L0-2.7-5-2.3ZM2-2.7L7-3.4 6-2.7Z"/>
+      <g transform="translate(5 -1.8) scale(${aki ? .57 : 1})">
+        <path d="M0-.7C3.8 1 5-2.5 10.2-.5L8.3.3 10.1 1.9C5.3-.1 5 3.5 0 1.3Z"/>
+        <path d="M.25.6C4 1 2 4 8.2 5.6L5.7 6.1 6.3 7.4Q1 7 0 1.2Z"/>
+        <path stroke="none" fill="#862235" opacity=".65" d="M0 1L5 .4 2 1.9 4.8 6.7 2.6 5Z"/>
+        <path stroke="none" fill="#fff2c8" d="M3 2.1L5 4.9 4 4.4ZM4.5-.2Q6-1.4 8.5-.4Z"/>
+        <path d="M-2-1.7L1-1.9 1.5 1.1-1.6 1.6Z"/>
+      </g>
+    </g>`}
   </g>`;
 }
 const fig=(d,cls='',v='',key='')=>`<svg${key?` data-tempo="${key}"`:''} class="fig ${cls}" data-d="${d}"${v?' data-v="f"':''} viewBox="0 -14 160 122" aria-hidden="true"></svg>`;
@@ -1314,7 +1396,11 @@ function buildFig(svg,look=activeLook()){
   skinChannels.forEach((channel,i)=>svg.style.setProperty(channel,colors.skin?.[i]||''));
   svg._gesture=null;
   svg.dataset.stage=String(stage);
-  const fr=svg.dataset.v==='f',d=svg.dataset.d,pr=fr?{}:(PROP[d]||{}),parts=fr?PARTSF:PARTS;
+  const fr=svg.dataset.v==='f',d=svg.dataset.d,pr=fr?{}:(PROP[d]||{});
+  const parts=fr?PARTSF:svg.dataset.salute==='rank'?RANK_PARTS:PARTS;
+  const rear=fr&&d==='fitting'&&svg.dataset.facing==='back';
+  const costume=rear?pieces.rear():null;
+  const mood=svg.dataset.salute?(svg.dataset.salute==='bow'?'calm':'smile'):look.mood;
   let h=fr&&FRONT[d].lab==='Desde arriba'?'<rect class="mat" x="52" y="-10" width="56" height="114" rx="6"/>':'<rect class="mat" x="-60" y="101.5" width="280" height="4" rx="2"/><ellipse class="sh" cy="102" ry="3"/>';
   if(pr.box)h+=`<rect class="bx" x="${pr.box[0]}" y="${pr.box[1]}" width="${pr.box[2]}" height="${pr.box[3]}" rx="3"/>`;
   let bands=fr?(FRONT[d].bands||[]):pr.band?[[pr.band==='f'?'fb':pr.band,'w']]:[];
@@ -1323,7 +1409,8 @@ function buildFig(svg,look=activeLook()){
   parts.forEach(([kind,start,end])=>{
     const far=!fr&&(start.endsWith('2')||end?.endsWith('2'));
     const piece=!fr&&kind==='gi'?'giSide':!fr&&kind==='thigh'?'thighSide':kind;
-    h+=`<g class="piece ${kind}${far?' far':''}">${kind==='head'?pupilHead(fr,look.age,look.style,look.mood,colors):pieces[piece]}</g>`;
+    const shape=kind==='head'?pupilHead(fr,look.age,look.style,mood,colors,rear):costume?.[piece]||pieces[piece];
+    h+=`<g class="piece ${kind}${far?' far':''}">${shape}</g>`;
   });
   const src=fr?[FRONT[d].A,FRONT[d].B]:(POSE[d]||POSE.stand),xs=[],ys=[];
   src.forEach(P=>Object.values(P).forEach(([x,y])=>{xs.push(x);ys.push(y)}));
@@ -1341,6 +1428,8 @@ function buildFig(svg,look=activeLook()){
   svg.innerHTML=h;svg._b=1;svg._e=[...svg.children].slice(-parts.length);svg._bd=[...svg.querySelectorAll('.bd')];svg._bands=bands;svg._parts=parts;
   // Capturar las capas una vez al vestir el modelo, fuera de los fotogramas.
   svg._pieces=pieces;
+  svg._rear=rear;
+  if(rear)return;
   svg._e.forEach((el,i)=>{
     const kind=parts[i][0];
     if(kind==='arm'){
@@ -1575,7 +1664,7 @@ function gestureAt(d,key,t,seconds,aki,load,recoverySeconds=0){
   const cycle=(seconds+(aki ? .63:0)+(key?.length||0)*.31)%13;
   const since=cycle>=11.3?cycle-11.3:cycle>=6.1?cycle-6.1:cycle-1.9;
   const blink=Math.max(0,Math.min(1,since/.072,(.19-since)/.10));
-  const sway=Math.sin(seconds*2.1)*1.5+(d==='march'?7:3)*(2*t-1);
+  const sway=Math.sin(seconds*2.1)*1.5;
   return {breath,effort,blink,sway,fatigue,warmth,tension,air,relief};
 }
 // Conservar la expresión elegida en el vestuario cuando desaparece el esfuerzo.
@@ -1589,6 +1678,29 @@ function mouthAt(front,curve,tension,air,relief){
     `M${-x} 4.48Q0 ${line-gap} ${x} 4.36Q0 ${line+gap} ${-x} 4.48Z`:
     `M${x} 4.3Q5.4 ${line-gap*.72} 6.1 4.17Q5.5 ${line+gap*.78} ${x} 4.3Z`;
   return {outline,light:`translate(${front?0:6.1-.8*width} ${(center+line)/2}) scale(${width} ${gap})`};
+}
+// Dos muestras del mismo reloj dan inercia sin acumular errores al pausar
+// o buscar una pose en el visor. La punta sigue al nudo unas décimas después.
+function clothAt(d,key,t,seconds){
+  if(d==='stand'||d==='fitting')return {near:0,tip:0};
+  const [out,hold,back]=tempoFor(d,key);
+  const period=out+hold+back;
+  const phase=seconds%period;
+  const sample=delay=>{
+    if(d==='arms')return Math.cos((phase-delay)*2*Math.PI/period);
+    return motionAt(d,key,phase+period-delay);
+  };
+  const now=d==='arms'?sample(0):t;
+  const prev=sample(.13);
+  const weight=d==='march'?1:d==='plank'||d==='squatHold'||d.startsWith('hollow') ? .08 : .78;
+  return {near:weight*(now-prev),tip:weight*(prev-sample(.31))};
+}
+function closingMood(kind,seconds){
+  const ease=t=>.5-.5*Math.cos(Math.PI*Math.max(0,Math.min(1,t)));
+  const bow=ease((seconds-.32)/.46)-ease((seconds-1.64)/.54);
+  const smile=kind==='bow'?0:ease((seconds-2.35)/.8);
+  const joy=kind==='rank'?ease((seconds-3.1)/.6):0;
+  return {bow,smile,joy};
 }
 function drawGesture(svg,t,seconds){
   const {d,tempo}=svg.dataset;
@@ -1609,11 +1721,15 @@ function drawGesture(svg,t,seconds){
     svg._gesture={aki,sweat:svg.querySelector('.sweat'),bead:svg.querySelector('.bead'),chest:svg.querySelector('.chest'),eyes:svg.querySelectorAll('.eye-open'),
       lids:svg.querySelectorAll('.eye-closed'),brows:svg.querySelectorAll('.brow'),
       warmth:svg.querySelector('.warmth'),lips:svg.querySelector('.lips'),light:svg.querySelector('.lip-light'),
-      tie:svg.querySelector('.hair-motion')};
+      tie:svg.querySelector('.hair-motion'),bun:aki&&!svg.querySelector('[data-style="crop"]'),
+      ribbon:svg.querySelector('.ribbon-tip'),
+      belt:svg.querySelectorAll('.belt-end'),smile:svg.querySelector('.smile')};
   }
   const nodes=svg._gesture;
   const {breath,tension,blink,sway,fatigue,warmth,air,relief}=gestureAt(d,tempo,t,seconds,aki,svg._load,svg._recovery);
-  setShade(nodes.warmth,warmth);
+  const closing=svg.dataset.salute?closingMood(svg.dataset.salute,seconds):null;
+  if(nodes.smile)setShade(nodes.smile,closing?closing.smile:Math.max(0,1-1.6*tension-air));
+  setShade(nodes.warmth,closing?.smile ? .38*closing.smile : warmth);
   if(nodes.sweat){
     nodes.sweat.setAttribute('opacity',Math.min(1,fatigue*2.6));
     nodes.bead.setAttribute('opacity',Math.max(0,2*fatigue-1));
@@ -1621,11 +1737,18 @@ function drawGesture(svg,t,seconds){
   }
   const lift=breath*(tempo==='m:breathe' ? .075:.038+.046*fatigue);
   nodes.chest.setAttribute('transform',`translate(0 12) scale(${1+lift} ${1+lift*.6}) translate(0 -12)`);
-  const opening=Math.max(.015,(1-blink)*(1-.29*tension-.18*air-.12*relief));
+  const lidLevel=closing?Math.max(blink,closing.bow,closing.joy):blink;
+  const opening=Math.max(.015,(1-lidLevel)*(1-.29*tension-.18*air-.12*relief));
   if(nodes.opening!==opening){
     nodes.opening=opening;
-    for(const eye of nodes.eyes)eye.setAttribute('transform',`translate(0 .9) scale(1 ${opening}) translate(0 -.9)`);
-    for(const lid of nodes.lids)lid.setAttribute('opacity',blink);
+    for(const eye of nodes.eyes){
+      eye.setAttribute('transform',`translate(0 .9) scale(1 ${opening}) translate(0 -.9)`);
+      if(closing)setShade(eye,1-lidLevel);
+    }
+    for(const lid of nodes.lids){
+      setShade(lid,lidLevel);
+      if(closing?.joy)lid.setAttribute('d','M1 1.26Q3.2-1.22 5.56 1.28');
+    }
   }
   if(nodes.tension!==tension||nodes.relief!==relief||nodes.air!==air){
     nodes.tension=tension;nodes.relief=relief;nodes.air=air;
@@ -1635,7 +1758,16 @@ function drawGesture(svg,t,seconds){
     setShade(nodes.light,air*.9);
     if(air>0)nodes.light.setAttribute('transform',mouth.light);
   }
-  nodes.tie.setAttribute('transform',aki?`rotate(${sway*.7} 0 3)`:`rotate(${sway} -6 -2)`);
+  const {near,tip}=clothAt(d,tempo,t,seconds);
+  const twist=sway+32*near+18*tip;
+  nodes.tie.setAttribute('transform',nodes.bun?`rotate(${twist*.64} 0 2)`:`rotate(${twist} -6 -2)`);
+  if(nodes.ribbon)nodes.ribbon.setAttribute('transform',`rotate(${26*tip} -7 -1)`);
+  if(nodes.belt.length&&nodes.swing!==tip){
+    nodes.swing=tip;
+    const side=svg.dataset.v!=='f';
+    nodes.belt[0].setAttribute('transform',`rotate(${tip*35} ${side?5:0} 14)`);
+    if(!side)nodes.belt[1].setAttribute('transform',`rotate(${-tip*49} 0 14)`);
+  }
   return breath;
 }
 // Rei de perfil. Los pies permanecen en el tatami y el tronco gira desde la cadera.
@@ -1646,13 +1778,13 @@ function salutePose(kind,seconds){
   const reach=kind==='rank'?ease(3.23,.54):0;
   const link=([x,y],len,angle)=>[x+len*Math.sin(angle),y+len*Math.cos(angle)];
   const p=S.p,n=link(p,30,Math.PI-.57*bow),h=link(n,10,Math.PI-.68*bow);
-  const e=link(n,15,-.44*bow+.64*salute+1.86*reach);
-  const w=link(e,14,-.57*bow+2.94*salute-.49*reach);
+  const e=link(n,15,-.44*bow+.64*salute+1.51*reach);
+  const w=link(e,14,-.57*bow+2.94*salute-.14*reach);
   return {...S,n,h,e,w};
 }
 function drawFig(svg,t,seconds){
   if(!svg._b)buildFig(svg);
-  const breath=seconds!==undefined&&!RM.matches?drawGesture(svg,t,seconds):0;
+  const breath=seconds!==undefined&&!RM.matches&&!svg._rear?drawGesture(svg,t,seconds):0;
   const fr=svg.dataset.v==='f',d=svg.dataset.d,key=svg.dataset.tempo;
   const kind=svg.dataset.salute;
   const still=kind==='bow'?1.2:4;
@@ -1688,7 +1820,7 @@ function drawFig(svg,t,seconds){
       if(['thigh','shin','hips'].includes(kind))sx*=.66;
       if(kind==='gi'){angle=0;sy=.58-.14*t;sx=1.68}
     }
-    if(kind==='arm'||kind==='thigh'||kind==='gi')drawDefinition(el,kind,end,P,d,key,t,svg._pieces,fr);
+    if(!svg._rear&&(kind==='arm'||kind==='thigh'||kind==='gi'))drawDefinition(el,kind,end,P,d,key,t,svg._pieces,fr);
     if(fr&&d==='squat'&&['arm','forearm','hand'].includes(kind))sx*=.82;
     if(kind==='foot'){
       const onToes=['push','pushInc','plank'].includes(d);
@@ -3647,8 +3779,12 @@ function openWardrobe(previewId){
   dialog.innerHTML=`<header><h2 id="ward-title">Vestuario de ${pupil==='kai'?'Kai':'Aki'}</h2><form method="dialog"><button>Cancelar</button></form></header>
   <div class="fitting"><div class="mirror">${fig('fitting','','f')}
     <div class="look-caption">${beltLabel(dojoRank(count).rank)}
-    <button data-portrait aria-pressed="false">Ver rostro</button>
-    <button data-turn aria-pressed="false">Ver perfil</button></div></div>
+    <button data-portrait aria-pressed="false">Ver rostro</button></div>
+    <div class="mirror-views" role="group" aria-label="Vista del personaje">
+      <button data-facing="front" aria-pressed="true">Frente</button>
+      <button data-facing="side" aria-pressed="false">Perfil</button>
+      <button data-facing="back" aria-pressed="false">Espalda</button>
+    </div></div>
   <div><details class="look">
     <summary>Personalizar personaje</summary>
     <p>Solo cambia el dibujo animado. Tu rutina y tu cinturón siguen igual.</p>
@@ -3667,11 +3803,11 @@ function openWardrobe(previewId){
   <footer><p role="status"></p><button class="prim" data-equip>Equipar</button></footer>`;
   const preview=dialog.querySelector('.mirror'),save=dialog.querySelector('[data-equip]');
   const model=preview.querySelector('svg.fig');
-  const turn=dialog.querySelector('[data-turn]');
+  const views=preview.querySelectorAll('[data-facing]');
   const portrait=dialog.querySelector('[data-portrait]');
   function framePortrait(zoom){
     portrait.setAttribute('aria-pressed',String(zoom));
-    portrait.textContent=zoom?'Ver cuerpo':'Ver rostro';
+    portrait.textContent=zoom?'Ver cuerpo':model.dataset.facing==='back'?'Ver peinado':'Ver rostro';
     model.setAttribute('viewBox',zoom?'62 -1 36 35':'45 -2 70 110');
   }
   portrait.onclick=()=>framePortrait(portrait.getAttribute('aria-pressed')!=='true');
@@ -3694,6 +3830,7 @@ function openWardrobe(previewId){
   for(const swatch of swatches)swatch.onchange=()=>{
     look[swatch.dataset.color]=swatch.value;
     syncColors();
+    if(swatch.dataset.color==='eyes'&&model.dataset.facing==='back')face('front');
     framePortrait(true);
     redraw();
   };
@@ -3702,16 +3839,16 @@ function openWardrobe(previewId){
     drawFig(model,0);
     framePortrait(portrait.getAttribute('aria-pressed')==='true');
   }
-  turn.onclick=()=>{
-    const side=model.dataset.v==='f';
-    model.dataset.d=side?'stand':'fitting';
-    model.dataset.v=side?'':'f';
-    turn.textContent=side?'Ver de frente':'Ver perfil';
-    turn.setAttribute('aria-pressed',String(side));
-    redraw();
-  };
+  function face(angle){
+    model.dataset.facing=angle;
+    model.dataset.d=angle==='side'?'stand':'fitting';
+    model.dataset.v=angle==='side'?'':'f';
+    for(const button of views)button.setAttribute('aria-pressed',String(button.dataset.facing===angle));
+  }
+  for(const button of views)button.onclick=()=>{face(button.dataset.facing);redraw()};
   inputs.forEach(input=>input.onchange=()=>{
     look[input.dataset.look]=input.value;
+    if(model.dataset.facing==='back'&&['mood','beard'].includes(input.dataset.look))face('front');
     framePortrait(['style','mood','age','beard'].includes(input.dataset.look));
     redraw();
   });
