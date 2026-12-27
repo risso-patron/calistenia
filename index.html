@@ -664,16 +664,30 @@ dialog.wardrobe{width:760px;max-width:95vw;max-height:92svh;background:#10172c;c
 .fitting{display:grid;grid-template-columns:34% 1fr;gap:18px;margin:18px 0}
 .mirror{background:radial-gradient(ellipse at center,#394466,#19223b);display:grid;grid-template-columns:minmax(0,1fr);min-width:0;align-content:center;justify-items:center;border-radius:18px;padding:16px 0;gap:10px}
 .chibi{--gi:var(--outfit-shirt);--shade:var(--outfit-shade);--pants:var(--outfit-pants);display:block;width:100%}
+.chibi-arm{transform-box:fill-box;transform-origin:18% 76%}
+.chibi-head,.chibi .prize,.chibi .sakura-petal{transform-box:fill-box;transform-origin:center}
 @media(prefers-reduced-motion:no-preference){
- .animate .chibi-pose{animation:chibiNod .48s ease-out}
  .animate .chibi .steam{animation:chibiSteam 2.1s ease-in-out 2}
- .animate .chibi .glints{animation:chibiSpark .64s ease-in-out 2}
+ .animate .chibi[data-who=kai] .glints,.animate .chibi .hot-drop{animation:chibiSpark .64s ease-in-out 2}
+ .animate .chibi-arm.pump,.animate .chibi-arm.lift{animation:kaiLift .56s ease-out}
+ .animate .chibi[data-who=kai][data-chibi=victory] .chibi-pose{animation:kaiJump .68s ease-out}
+ .animate .chibi[data-who=aki] .chibi-head{animation:akiTilt 1.1s ease-in-out}
+ .animate .chibi-arm.peace{animation:akiWave .52s ease-in-out 2}
+ .animate .chibi[data-who=aki] .prize{animation:akiHug .9s ease-in-out}
+ .animate .chibi .sakura-petal{animation:akiPetal 1.65s ease-out}
 }
-@keyframes chibiNod{0%{transform:translateY(1px)}45%{transform:translateY(-1px)}}
+@keyframes kaiLift{0%{transform:rotate(22deg)}65%{transform:rotate(-5deg)}}
+@keyframes kaiJump{0%,85%{transform:translateY(2px)}45%{transform:translateY(-2px)}}
+@keyframes akiTilt{45%{transform:rotate(-4deg)}}
+@keyframes akiWave{30%{transform:rotate(-7deg)}70%{transform:rotate(9deg)}}
+@keyframes akiHug{50%{transform:translateY(-.55px) scale(1.06)}}
+@keyframes akiPetal{from{opacity:0;transform:translateY(-3px) rotate(-80deg)}}
 @keyframes chibiSteam{50%{transform:translateY(-1.5px);opacity:.3}}
 @keyframes chibiSpark{50%{opacity:.28}}
 .mirror :is(.fig,.chibi){height:260px}
-.look-caption{display:grid;justify-items:center;gap:8px}
+.look-caption{display:grid;justify-items:center;gap:8px;min-width:0}
+.chibi-line:not([hidden]){display:grid;align-items:center;min-height:45px;max-width:100%;padding:5px 9px;border-radius:12px 12px 12px 2px;font-size:14px;line-height:1.25;text-align:center;text-wrap:balance;color:#19213e;font-weight:700;background:#ffdaac}
+body[data-pupil=aki] .chibi-line{background:#b8f4de}
 .look-caption button{font-size:14px;padding:0 10px;width:100%}
 .mirror-views{grid-column:1/-1;display:grid;grid-template-columns:1fr .88fr 1.15fr .97fr;gap:2px;width:100%;padding:0 4px}
 .mirror-views button{padding:0 1px;min-width:0;min-height:44px;font-size:12px;overflow-wrap:anywhere}
@@ -728,6 +742,8 @@ dialog.wardrobe{width:760px;max-width:95vw;max-height:92svh;background:#10172c;c
  .wardrobe .choices button{max-width:100%;overflow-wrap:anywhere}
  .wardrobe .look label{grid-template-columns:minmax(0,1fr)}
  .wardrobe .look-caption{grid-template-columns:minmax(0,1fr);width:100%}
+ .wardrobe .look-caption:has(.chibi-line:not([hidden])){gap:5px}
+ .look-caption:has(.chibi-line:not([hidden])) .belt-label svg{display:none}
  .wardrobe .look-caption button{max-width:100%;padding:3px 5px}
  .fitting{grid-template-columns:minmax(0,1fr);gap:12px;margin:10px 0}
  .mirror{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;padding:6px 8px}
@@ -1378,12 +1394,14 @@ function pupilHead(front,age='young',style='classic',mood='focus',colors={},rear
 function chibiFace(emote,iris,spark,beard,aki){
   const tea=emote==='tea',won=emote==='victory',wink=emote==='medal';
   function eye(side){
-    const shut=tea||won||(wink&&side===-1);
+    const shut=tea||won||(wink&&side===(aki?1:-1));
+    const lid=aki?(tea?'M1.46 1.1Q3.1 3.07 5.14.71L5.56.74':'M1.36 1.96Q3.06-.94 5.12 1.54L5.66 1.48'):
+      (tea||won?'M4.86-.04L1.48 1.48 4.87 2.15':'M1.36 1.96Q3.06-.94 5.37 1.75');
     return `<g transform="scale(${side} 1)" stroke="none">
       <ellipse cx="4.55" cy="3.22" rx="1.55" ry=".75" fill="#f06c5d" opacity=".67"/>
       <path stroke="#ffd6ac" stroke-width=".21" d="M3.8 3.25L4.07 2.98M4.56 3.38L4.83 3M5.26 3.29L5.5 3"/>
-      <path fill="#211629" d="${emote==='ready'?'M.74-.97L1.1-.27 5.46-1.9 3.22-1.7Z':'M1.17-1.04Q3-2.59 5.22-1.56Q3-2.04 1.17-.55Z'}"/>
-      ${shut?`<path fill="none" stroke="#251527" stroke-width=".74" d="${tea?'M1.46 1.1Q3.1 3.07 5.14.71':'M1.36 1.96Q3.06-.94 5.37 1.75'}"/>`:`
+      <path fill="#211629" d="${!aki&&!tea?'M.74-.97L1.1-.27 5.46-1.9 3.22-1.7Z':'M1.17-1.04Q3-2.59 5.22-1.56Q3-2.04 1.17-.55Z'}"/>
+      ${shut?`<path fill="none" stroke="#251527" stroke-width="${aki ? .62 : .76}" d="${lid}"/>`:`
       <path fill="#fff7e9" d="M.99 1.35Q1.2-.94 4.11-.5Q5.94-.07 5 2.36Q4.55 3.22 2.25 3Q1 2.8.99 1.35Z"/>
       <ellipse class="iris" fill="${iris}" stroke="#251629" stroke-width=".23" cx="3.12" cy="1.18" rx="1.66" ry="1.97"/>
       <ellipse cx="3.12" cy=".78" rx="1.16" ry="1.51" fill="#161425"/>
@@ -1395,15 +1413,41 @@ function chibiFace(emote,iris,spark,beard,aki){
   return `<path fill="var(--skin)" d="M-6.45-3C-6.45-7 6.4-7 6.45-3L6.7.88Q8-.3 7.66 1.95Q7.48 3.48 6.28 3.13Q5.98 6.94 0 7.34Q-5.98 6.94-6.28 3.13Q-7.48 3.48-7.66 1.95Q-8-.3-6.7.88Z"/>
     <path fill="var(--skin-shadow,#b76248)" opacity=".52" stroke="none" d="M-6.38-2.81L6.4-3 6.36.38 5.21-1.22.48-1.67-1.22-.95-4.84-1.48-6.52.81ZM-5.65 4.16Q0 8.8 5.65 4.16Q4.65 6.71 0 7.1Q-4.65 6.71-5.65 4.16Z"/>
     ${eye(-1)}${eye(1)}${beard}
-    ${tea?'<path d="M-.88 4.23Q0 5.03.88 4.23" stroke="#532239" fill="none"/>':
+    ${tea&&!aki?'<ellipse cy="4.56" rx=".67" ry=".59" fill="#813b38" stroke="#371827" stroke-width=".32"/>':
+      tea||aki&&wink?'<path d="M-1.24 4.19Q0 5.52 1.24 4.19" stroke="#532239" fill="none"/>':
+      !aki&&emote==='ready'?'<path d="M-1.95 4.15Q0 4.66 2.15 3.83Q1.5 5.86.16 5.67Q-1.22 5.72-1.95 4.15Z" fill="#fff9dc" stroke="#4e2328" stroke-width=".34"/>':
       wink||won?`<g stroke-width=".3"><path fill="#712538" d="M-1.96 4Q0 4.56 1.96 4Q1.6 6.17.08 6.19Q-1.6 6.17-1.96 4Z"/>
         <path stroke="none" fill="#fff7dd" d="M-1.64 4.24Q0 4.69 1.64 4.24L1.31 4.86H-1.31Z"/>
         <path stroke="none" fill="#ff8d77" d="M-1.1 5.55Q0 4.93 1.1 5.55Q0 6.54-1.1 5.55Z"/></g>`:
       '<path fill="none" d="M-1.4 4.33Q-.2 5.41 1.52 4.11"/>'}`;
 }
 const chibiMoods={ready:'Ánimo',tea:'Descanso',medal:'Logro',victory:'Ascenso'};
+// Brazos y piernas en orden de pantalla. Los ángulos se aplican antes de reflejar el lado izquierdo.
+const chibiScenes={
+  kai:{
+    ready:{line:'¡Vamos con todo!',tilt:-5,arms:['hip','pump'],legs:[-10,-6]},
+    tea:{line:'¡Ojo con el té!',tilt:-3,arms:['sip','sip'],legs:[-8,-8]},
+    medal:{line:'¡Lo logramos!',tilt:6,arms:['hip','lift'],legs:[-16,0]},
+    victory:{line:'¡Subimos de rango!',tilt:4,arms:['high','high'],legs:[-42,-42]}
+  },
+  aki:{
+    ready:{line:'A tu ritmo.',tilt:6,arms:['heart','peace'],legs:[0,-14]},
+    tea:{line:'Un sorbo de calma.',tilt:0,arms:['sip','sip'],legs:[0,0]},
+    medal:{line:'Cada paso cuenta.',tilt:-8,arms:['hold','hold'],legs:[0,0]},
+    victory:{line:'¡Mira cuánto creciste!',tilt:-10,arms:['open','reach'],legs:[-46,0]}
+  }
+};
+// Control del codo, centro de la muñeca y giro de la mano.
+const chibiArms={
+  hip:[9.64,11.5,6.68,14,-137], pump:[10.92,14,11.3,6.46,12],
+  sip:[7.3,14,3.65,12.12,-69], lift:[10.24,11,12.6,6.7,18],
+  high:[10.64,8.4,12.36,2.84,22], heart:[8.62,14.9,3.3,11,-53],
+  peace:[10.73,14,10.84,7.55,14], hold:[8.66,14.5,4.22,13.1,-66],
+  open:[9.32,11.68,13.4,9.12,76], reach:[10.67,9.66,12.95,5.83,38]
+};
 function chibi(emote,look=activeLook()){
   const tea=emote==='tea',won=emote==='victory',medal=emote==='medal';
+  const aki=pupil==='aki',scene=chibiScenes[pupil][emote];
   const colors=characterColors(look);
   const skin=colors.skin?colors.skin.map((color,i)=>skinChannels[i]+':'+color).join(';'):
     '--skin:'+(pupil==='aki'?'#ffd2a7':'#ffc28b');
@@ -1415,31 +1459,59 @@ function chibi(emote,look=activeLook()){
     <path stroke="var(--gi)" stroke-width=".68" d="M2.19 24L5.5 23.76"/>
     <path fill="#232945" d="M1.85 24.91L5.73 24.62Q8.64 25.3 7.59 27H1.56Z"/>
     <path stroke="#fff0cc" stroke-width=".59" d="M1.96 26.45L7.33 26.45M4.85 25.82L5.35 25.1"/>`;
-  function arm(side){
-    const up=won||(medal&&side===-1);
-    // Todas las manos giran con su propia muñequera.
-    const elbow=up?'10 7':tea?'7.3 14':side>0?'8.45 12':'8.68 14.2';
-    const [x,y,a]=up?[12.15,3.75,22]:tea?[3.65,12.12,-69]:side>0?[6.32,14.62,-155]:[7.6,10,-18];
-    const d=`M4.23 9.63Q${elbow} ${x} ${y}`;
-    return `<g transform="scale(${side} 1)">
+  const star=`<path fill="#ffe487" stroke="#673636" stroke-width=".36" d="M0-3L.86-.9 2.65 0 .86.76 0 3-.86.76-2.65 0-.86-.9Z"/>`;
+  const prize=medal?`<g class="prize">
+    <path fill="#f15c45" d="M-3 0L-2.79 6-.15 4.35 2.76 6 2.95 0Z"/>
+    <circle r="4" fill="#f7ad39"/><circle r="3.12" fill="#a24c25" stroke="#fff4a0" stroke-width=".61"/>
+    ${star}</g>`:'';
+  function hand(pose){
+    if(pose==='peace')return `<path fill="var(--skin)" d="M-1.64-.24Q-3.05-2.94-1.16-3.13L-2.1-6.05C-2.55-7.53-.98-7.93-.53-6.68L.42-4.02 1.48-6.52C2.18-7.92 3.49-7.22 3.09-6L2.04-2.79Q2.95-1.48 1.62-.18Z"/>
+      <path fill="none" stroke="var(--skin-ink,#82403a)" stroke-width=".35" d="M-1.44-3L.42-2.43Q1.17-1.43-.36-1.59L-.83-1.7M1.96-2.88L1.48-2.27"/>`;
+    if(pose==='open'||pose==='reach')return `<path fill="var(--skin)" d="M-1.51-.24Q-3.64-2.1-3.03-2.94Q-2.62-3.56-1.57-2.63L-1.82-4.8Q-1.68-6.2-.51-5.01L-.42-5.68Q.22-6.88.92-5.65L1.04-5.1Q2.47-5.81 2.27-3.66Q3.33-4.09 2.84-2.13L1.54-.13Z"/>
+      <path d="M-1.46-2.69L-.33-1.94M-.42-4.91L-.32-3.61M1-4.9L.96-3.51M2.2-3.7L2.07-3.06" fill="none" stroke-width=".3" stroke="var(--skin-ink,#82403a)"/>`;
+    return `<path fill="var(--skin)" d="M-2-.36Q-3-2.08-1.73-3.2Q-.2-4.14 1.96-3.13Q3.24-1.89 1.75-.18Z"/>
+      <path fill="none" stroke-width=".32" stroke="var(--skin-ink,#82403a)" d="M-2-1.17Q-.69-2.39.01-1.21M-.32-3.22L-.21-2.51M.72-3.19L.86-2.46"/>`;
+  }
+  function arm(pose,side){
+    const [cx,cy,x,y,a]=chibiArms[pose];
+    const d=`M4.23 9.63Q${cx} ${cy} ${x} ${y}`;
+    return `<g transform="scale(${side} 1)"><g class="chibi-arm ${pose}">
       <path d="${d}" stroke="#14112c" stroke-width="4.55" fill="none"/>
       <path d="${d}" stroke="var(--skin)" stroke-width="3.35" fill="none"/>
       <path d="${d}" stroke="var(--skin-shadow,#ad5747)" opacity=".55" stroke-width=".74" transform="translate(0 .98)" fill="none"/>
       <g transform="translate(${x} ${y}) rotate(${a})">
         <rect x="-2" y="-.4" width="4" height="2.3" rx=".49" fill="var(--outfit-wrap)"/>
         <path stroke="var(--gi)" stroke-width=".55" d="M-1.57.73H1.57"/>
-        <path fill="var(--skin)" d="M-2-.36Q-3-2.08-1.73-3.2Q-.2-4.14 1.96-3.13Q3.24-1.89 1.75-.18Z"/>
-        <path fill="none" stroke-width=".32" stroke="var(--skin-ink,#82403a)" d="M-2-1.17Q-.69-2.39.01-1.21M-.32-3.22L-.21-2.51M.72-3.19L.86-2.46"/>
-      </g></g>`;
+        ${hand(pose)}
+        ${pose==='lift'?`<g transform="translate(0 -4.72)">${prize}</g>
+          <path fill="var(--skin)" d="M-2.23-1.3Q-2.74-3.13-.33-2.81Q.47-2.58.15-1.54L-1.15-.91Z"/>`:''}
+      </g></g></g>`;
   }
-  const star=`<path fill="#ffe487" stroke="#673636" stroke-width=".36" d="M0-3L.86-.9 2.65 0 .86.76 0 3-.86.76-2.65 0-.86-.9Z"/>`;
+  function accents(){
+    if(tea)return aki?'':`<g class="hot-drop" transform="translate(9.5 -5)">
+      <path fill="#91e1ff" d="M0-3Q4.37 2.07.11 2.37Q-3.44 1.9 0-3Z"/>
+      <path stroke="white" stroke-width=".46" d="M.82.46L.69 1.17"/></g>`;
+    if(!aki)return `<g class="glints">
+      <path fill="#ff9e43" stroke="#fff1ba" stroke-width=".38" d="M17-13L11.84-8.35 14.21-8.27 12.5-4.97 18.88-10.1 16.11-10Z"/>
+      <path stroke="#ffc454" stroke-width="1.13" d="M-13-7L-16-9.4M-10.87-10.19L-12-13.31"/>
+      <g transform="translate(-16.75 7.5) scale(.73)">${star}</g>
+    </g>`;
+    const petals=[[-16,-5,27],[14,-9,-35],...(won?[[-12,-12,-37],[15,15,52],[-16,17,15]]:[])];
+    return `<g class="glints">
+      ${petals.map(([x,y,a])=>`<g transform="translate(${x} ${y}) rotate(${a})">
+        <path class="sakura-petal" fill="#ffbcd6" stroke="#7a3955" stroke-width=".34" d="M0 2.58Q-2.81-.59-.85-2.58L0-1.53.84-2.58Q2.76-.65 0 2.58Z"/>
+      </g>`).join('')}
+      <g transform="translate(-14.97 2) scale(.65)">${star}</g>
+      <g transform="translate(16.7 -4.23) scale(.52)">${star}</g>
+    </g>`;
+  }
   const head=pupilHead(true,look.age,look.style,look.mood,colors,false,emote);
   return `<svg class="chibi" data-chibi="${emote}" data-who="${pupil}" viewBox="-21 -19 42 48" aria-hidden="true" style="${skin}">
     <ellipse cx="0" cy="26.75" rx="10" ry="1.2" fill="#060a20" opacity=".42"/>
     <g class="chibi-pose" stroke="#171429" stroke-width=".63" stroke-linejoin="round" stroke-linecap="round">
       <g transform="scale(${width} 1)">
-        <g transform="scale(-1 1)">${leg}</g>
-        <g transform="rotate(${won?-37:medal?-14:0} 2 17)">${leg}</g>
+        <g transform="scale(-1 1) rotate(${scene.legs[0]} 2 17)">${leg}</g>
+        <g transform="rotate(${scene.legs[1]} 2 17)">${leg}</g>
         <path d="M-5.5 8.95Q0 5.17 5.5 8.95L4.42 15.54Q0 19-4.42 15.54Z" fill="var(--gi)"/>
         <path stroke="none" fill="var(--shade)" d="M-5.21 9L-1.8 12.88 1.65 13.36-2.39 14.41 4.5 13.46 4.3 15H-4.25Z"/>
         <g style="display:var(--lapel,inline)">
@@ -1453,23 +1525,17 @@ function chibi(emote,look=activeLook()){
           <path d="M1.89 18L2.74 17.5"/>
         </g>
       </g>
-      <g transform="translate(0 -.68) rotate(${tea?0:medal?-8:won?5:-3}) scale(1.24 1.12)">${head}</g>
-      ${arm(-1)}${arm(1)}
+      <g transform="translate(0 -.46) rotate(${scene.tilt}) scale(1.24 1.12)"><g class="chibi-head">${head}</g></g>
+      ${arm(scene.arms[0],-1)}${arm(scene.arms[1],1)}
       ${tea?`<g class="cup" transform="translate(0 9)">
-        <path fill="#9ce1ca" d="M-3.36.4Q-3.26 5.45 0 5.12Q3.2 5.48 3.38.36Z"/>
-        <path fill="#348386" stroke="none" d="M-2.82 1.34Q-1.84 4.07 1.82 3.68Q-.44 6.35-2.17 3.75Z"/>
+        <path fill="${aki?'#9ce1ca':'#ff9162'}" d="M-3.36.4Q-3.26 5.45 0 5.12Q3.2 5.48 3.38.36Z"/>
+        <path fill="${aki?'#348386':'#a73732'}" stroke="none" d="M-2.82 1.34Q-1.84 4.07 1.82 3.68Q-.44 6.35-2.17 3.75Z"/>
         <ellipse rx="3.35" ry="1.1" fill="#877443" stroke="#fff4ca" stroke-width=".44"/>
         <path fill="none" stroke="#fffbdf" stroke-width=".66" d="M-1.21 2.2L0 3.26 1.18 2.2"/>
         <path class="steam" fill="none" stroke="#fff9dc" stroke-width=".58" d="M2-1.9Q1.3-3 2.1-3.65T2.45-5.47M3.85-2.3Q3.05-3.44 4-4.45"/>
       </g>`:''}
-      ${medal?`<g transform="translate(6.7 12.3) rotate(13)">
-        <path fill="#f15c45" d="M-3 0L-2.79 6-.15 4.35 2.76 6 2.95 0Z"/>
-        <circle r="4" fill="#f7ad39"/><circle r="3.12" fill="#a24c25" stroke="#fff4a0" stroke-width=".61"/>
-        ${star}</g>`:''}
-      ${tea?'':`<g class="glints"><g transform="translate(13.6 -6)">${star}</g>
-        <g transform="translate(-16.8 6.8) scale(.58)">${star}</g>
-        <path fill="none" stroke="${won?'#ffc863':'#9ff8d8'}" stroke-width="1.32" d="M13-10L15-12.5M-13-8L-15-10"/>
-      </g>`}
+      ${aki&&medal?`<g transform="translate(0 11.55) scale(.9)">${prize}</g>`:''}
+      ${accents()}
     </g></svg>`;
 }
 function backHair(aki,style,age,hair,shine,glint){
@@ -3910,7 +3976,8 @@ function openWardrobe(previewId){
   <div class="fitting"><div class="mirror${ambientOn?' animate':''}">${fig('fitting','','f')}
     <div class="look-caption">${beltLabel(dojoRank(count).rank)}
     <button data-portrait aria-pressed="false">Ver rostro</button>
-    <button data-reaction hidden><small aria-live="polite"></small>Otro gesto</button></div>
+    <span class="chibi-line" aria-live="polite" hidden></span>
+    <button data-reaction hidden><small></small>Otro gesto</button></div>
     <div class="mirror-views" role="group" aria-label="Vista del personaje">
       <button data-facing="front" aria-pressed="true">Frente</button>
       <button data-facing="side" aria-pressed="false">Perfil</button>
@@ -3938,6 +4005,7 @@ function openWardrobe(previewId){
   const views=preview.querySelectorAll('[data-facing]');
   const portrait=dialog.querySelector('[data-portrait]');
   const reaction=preview.querySelector('[data-reaction]');
+  const line=preview.querySelector('.chibi-line');
   const gestures=Object.keys(chibiMoods);
   let pose='ready';
   reaction.onclick=()=>{
@@ -3979,11 +4047,12 @@ function openWardrobe(previewId){
   function redraw(){
     const mini=model.dataset.facing==='chibi';
     portrait.hidden=mini;
-    reaction.hidden=!mini;
+    line.hidden=reaction.hidden=!mini;
     model.style.display=mini?'none':'';
     preview.querySelector('.chibi')?.remove();
     if(mini){
       reaction.querySelector('small').textContent=chibiMoods[pose];
+      line.textContent=chibiScenes[pupil][pose].line;
       preview.insertAdjacentHTML('afterbegin',chibi(pose,look));
       return;
     }
