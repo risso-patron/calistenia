@@ -5,6 +5,20 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mi Dojo</title>
 <meta name="theme-color" content="#0b1021">
+<script>
+// Pedir la portada durante la descarga del HTML, solo en la entrada a Hoy.
+(function(){
+  if(location.hash&&location.hash!=='#hoy')return;
+  var name='kai';
+  try{if(localStorage.getItem('mi-dojo-pupil')==='aki')name='aki'}catch(error){}
+  var link=document.createElement('link');
+  link.rel='preload';
+  link.as='image';
+  link.href='assets/'+name+'.webp';
+  link.fetchPriority='high';
+  document.head.appendChild(link);
+})();
+</script>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./assets/icon-180.png">
 <meta name="claude:search" content="App de calistenia diaria de 15 minutos con rutinas guiadas, temporizador de series y descansos, y demostraciones animadas de cada ejercicio con personajes de Mi Dojo. Ajusta el nivel de cada ejercicio de forma automática, registra el progreso con gráficas y calendario, e incluye sesiones de meditación y respiración guiada. Usa variantes que mantienen la muñeca recta, con bandas elásticas y peso corporal.">
@@ -915,6 +929,7 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
 .ex .lvb{background:#312837;color:#ffcd9b;border:1px solid #694739}
 .arcade-open{float:right;width:64px;height:68px;margin:0 0 4px 8px;padding:0;overflow:hidden;
   background:linear-gradient(140deg,#623644,#171e33 75%);border-color:#a56651}
+.arcade-open:disabled{visibility:hidden}
 .arcade-open canvas{display:block;width:100%;height:100%;object-fit:contain}
 .arcade{background:#101629;color:#fff6e9;width:540px;max-width:94vw;padding:16px;border:1px solid #52506a}
 .arcade header{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -1806,6 +1821,19 @@ function setShade(node,value){
   node.setAttribute('opacity',value);
   node._level=value;
 }
+// Guardar el último valor en la pieza, no en la pose compartida por las cámaras.
+function setTransform(node,value){
+  if(node._transform===value)return;
+  node.setAttribute('transform',value);
+  node._transform=value;
+}
+function setCoord(node,key,value){
+  const next=value.toFixed(1);
+  if(!node._coords)node._coords={};
+  if(node._coords[key]===next)return;
+  node.setAttribute(key,next);
+  node._coords[key]=next;
+}
 function drawDefinition(el,kind,end,P,d,key,t,pieces,front){
   if(kind==='arm'){
     const side=end.slice(1),bend=jointBend(front?P['s'+side]:P.n,P['e'+side],P['w'+side]);
@@ -2071,11 +2099,11 @@ function drawGesture(svg,t,seconds,idle){
   drawExpression(svg,nodes,gesture,salute?closingMood(salute,seconds):null);
   const {breath,sway,fatigue}=gesture;
   const lift=breath*(tempo==='m:breathe' ? .075:.038+.046*fatigue);
-  nodes.chest.setAttribute('transform',`translate(0 12) scale(${1+lift} ${1+lift*.6}) translate(0 -12)`);
+  setTransform(nodes.chest,`translate(0 12) scale(${1+lift} ${1+lift*.6}) translate(0 -12)`);
   const {near,tip}=clothAt(d,tempo,t,seconds);
   const twist=sway+32*near+18*tip+(idle?16*idle.tug:0);
   nodes.tie.setAttribute('transform',nodes.bun?`rotate(${twist*.64} 0 2)`:`rotate(${twist} -6 -2)`);
-  if(nodes.ribbon)nodes.ribbon.setAttribute('transform',`rotate(${26*tip-(idle?25*idle.tug:0)} -7 -1)`);
+  if(nodes.ribbon)setTransform(nodes.ribbon,`rotate(${26*tip-(idle?25*idle.tug:0)} -7 -1)`);
   if(nodes.belt.length&&nodes.swing!==tip){
     nodes.swing=tip;
     const side=svg.dataset.v!=='f';
@@ -2121,11 +2149,10 @@ function drawFig(svg,t,seconds){
   }
   if(idle){
     poseIdle(P,idle,svg._gesture.bun);
-    svg._fingers.setAttribute('transform',`scale(1 ${idle.fold**3*(1-.22*idle.tug)})`);
+    setTransform(svg._fingers,`scale(1 ${idle.fold**3*(1-.22*idle.tug)})`);
   }
   if(P.f)P.fb=[P.f[0]+3,P.f[1]];
   const projected=fr&&d.startsWith('push');
-  const set=(el,o)=>{for(const k in o)el.setAttribute(k,o[k].toFixed?o[k].toFixed(1):o[k])};
   svg._parts.forEach(([kind,start,end],i)=>{
     const el=svg._e[i],a=P[start],b=P[end];
     if(!a||(end&&!b)){el.style.display='none';return}
@@ -2162,12 +2189,26 @@ function drawFig(svg,t,seconds){
       if(fr){sx=(start==='fl'?-1:1)*(projected ? .43 : .7);if(projected)sy=.68}
       sy=1;
     }
-    el.setAttribute('transform',`translate(${a[0]} ${y}) rotate(${angle}) scale(${sx} ${sy})`);
+    setTransform(el,`translate(${a[0]} ${y}) rotate(${angle}) scale(${sx} ${sy})`);
   });
   const sh=svg._shadow;
-  if(sh&&idle)set(sh,{cx:80,rx:23});
-  else if(sh){const xs=['p','f','w','fl','fr','wl','wr'].filter(k=>P[k]).map(k=>P[k][0]),lo=Math.min(...xs),hi=Math.max(...xs);set(sh,{cx:(lo+hi)/2,rx:Math.max(16,(hi-lo)/2+8)})}
-  svg._bands.forEach((b,i)=>{const a=Array.isArray(b[0])?b[0]:P[b[0]],c=P[b[1]];if(a&&c)set(svg._bd[i],{x1:a[0],y1:a[1],x2:c[0],y2:c[1]})});
+  if(sh&&idle){
+    setCoord(sh,'cx',80);setCoord(sh,'rx',23);
+  }else if(sh){
+    let lo=Infinity,hi=-Infinity;
+    for(const key of ['p','f','w','fl','fr','wl','wr']){
+      if(!P[key])continue;
+      lo=Math.min(lo,P[key][0]);hi=Math.max(hi,P[key][0]);
+    }
+    setCoord(sh,'cx',(lo+hi)/2);
+    setCoord(sh,'rx',Math.max(16,(hi-lo)/2+8));
+  }
+  svg._bands.forEach(([from,to],i)=>{
+    const a=Array.isArray(from)?from:P[from],b=P[to],line=svg._bd[i];
+    if(!a||!b)return;
+    setCoord(line,'x1',a[0]);setCoord(line,'y1',a[1]);
+    setCoord(line,'x2',b[0]);setCoord(line,'y2',b[1]);
+  });
 }
 const vis=new Set();
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
@@ -2195,13 +2236,42 @@ const io=typeof IntersectionObserver==='function'?new IntersectionObserver(onVis
   },
   unobserve(){}
 };
+// Observar el contenedor HTML con tamaño estable, incluso con los SVG vacíos.
+// Preparar las dos cámaras juntas. La animación depende de la visibilidad de cada una.
+function prepareCards(entries,observer){
+  for(const {target:card,isIntersecting} of entries){
+    if(!isIntersecting)continue;
+    observer.unobserve(card);
+    if(!card.isConnected)continue;
+    for(const s of card.querySelectorAll('svg.fig')){
+      if(!s._b)drawFig(s,0);
+      io.observe(s);
+    }
+  }
+}
+const nearby=typeof IntersectionObserver==='function'?new IntersectionObserver(prepareCards,{rootMargin:'240px 0px'}):null;
+const todayCards=nearby&&new IntersectionObserver(prepareCards);
+function releaseFigs(root){
+  if(nearby&&root.id==='main'){
+    nearby.disconnect();
+    todayCards.disconnect();
+  }
+  root.querySelectorAll('svg.fig[data-h]').forEach(s=>{
+    io.unobserve(s);
+    vis.delete(s);
+  });
+}
 if(RM.addEventListener)RM.addEventListener('change',scheduleMotion);
 else if(RM.addListener)RM.addListener(scheduleMotion);
 document.addEventListener('visibilitychange',scheduleMotion);
+document.addEventListener('close',scheduleMotion,true);
 function hookFigs(root,start=motionClock){
+  // En pantallas bajas la primera ficha puede quedar por debajo del margen.
+  const first=root.id==='main'&&root.querySelector('.library .lvl.cur');
   root.querySelectorAll('svg.fig:not([data-h])').forEach(s=>{
     s.dataset.h=1;s._training=root.id==='run';s._start=start;
-    s._card=!s._training&&!!s.closest('.ex,.lvl');
+    const card=!s._training&&s.closest('.ex,.lvl');
+    s._card=!!card;
     if(s.dataset.salute){
       s.dataset.stage=RANKS.indexOf(dojoRank(ST.run.done.count).rank);
       s._start=motionClock;
@@ -2217,10 +2287,14 @@ function hookFigs(root,start=motionClock){
         s._load=trainingLoad(run.log);
       }else if(step.k==='set')s._load=trainingLoad(run.log);
     }
-    // La biblioteca conserva el modelo estático para comparar niveles. Las capas
-    // de expresión se crean al entrar en pantalla. Hoy también difiere el cuerpo.
-    if(s._card){
-      if(!s.closest('.ex'))drawFig(s,0);
+    if(card){
+      if(nearby&&card!==first){
+        // En Hoy priorizar la portada. En Ejercicios anticipar la siguiente ficha.
+        const observer=card.classList.contains('ex')?todayCards:nearby;
+        observer.observe(card);
+        return;
+      }
+      drawFig(s,0);
     }else drawFig(s,RM.matches?0:motionAt(s.dataset.d,s.dataset.tempo,motionClock-start),motionClock-start);
     io.observe(s);
   });
@@ -2240,7 +2314,11 @@ function loop(ts){
       mirror._frame=frame;
       drawFig(mirror,0,mirror._elapsed);
     }
-  }else if(!ST.run?.paused&&!modal){
+  }else if(modal||ST.run?.paused){
+    // El cierre del diálogo o el observador de la sesión reactivan el reloj.
+    lastTick=0;
+    return;
+  }else{
     motionClock+=delta;
     const cardFrame=Math.floor(motionClock*30);
     vis.forEach(s=>{
@@ -3317,6 +3395,7 @@ function restCompanion(run){
 }
 function renderRun(){
   const run=R(),el=$('#run');
+  releaseFigs(el);
   syncLandscape();
   $('#main').inert=!!run;
   $('header.top').inert=!!run;
@@ -3903,7 +3982,7 @@ ${pending?`<aside class="pending-session" aria-label="Sesión pendiente">
 <strong>Sesión pendiente · Día ${pending.day}</strong>
 <p>${esc(pendingStep(pending))}<br><small>Paso ${pending.i+1} de ${pending.steps.length}</small></p>
 <button class="big" data-a="restore">Retomar sesión</button></aside>`:''}
-${pupil==='kai'?'<button class="arcade-open" data-a="arcade" aria-label="Ver a Kai en pixel art" aria-haspopup="dialog" hidden><canvas aria-hidden="true"></canvas></button>':''}
+${pupil==='kai'?'<button class="arcade-open" data-a="arcade" aria-label="Ver a Kai en pixel art" aria-haspopup="dialog" disabled><canvas aria-hidden="true"></canvas></button>':''}
 <p class="k">Hoy toca · Día ${day}</p><h1>${D.n}</h1>
 ${preparationPanel()}
 <p class="meta" role="status">${sessionSummary(plan,st)}</p>
@@ -4074,13 +4153,14 @@ function paintOutfit(root,{gi,band}){
   }
 }
 // Las láminas conservan sus píxeles originales. El fondo se filtra al dibujar.
-async function drawSprite(canvas,name,[x,y,w,h]){
+async function spritePixels(name,[x,y,w,h],priority='auto'){
   const img=new Image();
+  img.fetchPriority=priority;
   img.src='assets/'+name+'.webp';
   await img.decode();
   const buffer=document.createElement('canvas');
   buffer.width=w;buffer.height=h;
-  const ctx=buffer.getContext('2d');
+  const ctx=buffer.getContext('2d',{willReadFrequently:true});
   ctx.drawImage(img,x,y,w,h,0,0,w,h);
   const pixels=ctx.getImageData(0,0,w,h),rgba=pixels.data;
   for(let i=0;i<rgba.length;i+=4){
@@ -4091,8 +4171,29 @@ async function drawSprite(canvas,name,[x,y,w,h]){
       rgba[i+1]=limit;
     }
   }
-  canvas.width=w;canvas.height=h;
+  return pixels;
+}
+function paintSprite(canvas,pixels){
+  canvas.width=pixels.width;canvas.height=pixels.height;
   canvas.getContext('2d').putImageData(pixels,0,0);
+}
+async function drawSprite(canvas,name,box){
+  paintSprite(canvas,await spritePixels(name,box));
+}
+// Reutilizar el recorte al cambiar de día o volver de otra sección.
+let arcadePortrait;
+async function showArcadePortrait(button){
+  if(!button.isConnected)return;
+  if(!arcadePortrait)arcadePortrait=spritePixels('kai-arcade',[164,12,318,336],'low');
+  try{
+    const ready=await arcadePortrait;
+    if(!button.isConnected)return;
+    paintSprite(button.querySelector('canvas'),ready);
+    button.disabled=false;
+  }catch{
+    arcadePortrait=null;
+    button.hidden=true;
+  }
 }
 function openArcade(){
   const card=document.createElement('dialog');
@@ -4840,17 +4941,22 @@ function syncTodayLayout(){
 }
 if(mobileLayout.addEventListener)mobileLayout.addEventListener('change',syncTodayLayout);
 else if(mobileLayout.addListener)mobileLayout.addListener(syncTodayLayout);
+// Dejar que los controles se pinten antes de procesar imágenes auxiliares.
+function whenIdle(task){
+  if(typeof requestIdleCallback==='function')requestIdleCallback(task,{timeout:1000});
+  else setTimeout(task,0);
+}
 function render(){
   document.body.dataset.stage=RANKS.indexOf(dojoRank().rank);
   paintOutfit(document.body,equipped());
   document.body.style.setProperty('--belt',dojoRank().rank.color);
+  releaseFigs($('#main'));
   const v=view();$('#main').innerHTML=VIEWS[v]();
   if(v==='progreso')syncProgress();
   if(v==='hoy'){
     syncTodayLayout();
     const portrait=$('.arcade-open');
-    if(portrait)drawSprite(portrait.querySelector('canvas'),'kai-arcade',[164,12,318,336])
-      .then(()=>{portrait.hidden=false}).catch(()=>{portrait.hidden=true});
+    if(portrait)whenIdle(()=>showArcadePortrait(portrait));
   }
   setupShortcuts(v);
   // El botón queda junto a la práctica elegida, antes de las opciones en móvil.
@@ -5128,7 +5234,10 @@ function start(data){
     $('#run').classList.add('on');document.body.style.overflow='hidden';renderRun()}
   render();
   storageReady=true;updateStorageNotice();
-  initDB();prepareOffline();
+  initDB();
+  // La instalación descarga todos los escenarios. Primero cargar la pantalla actual.
+  if(document.readyState==='complete')whenIdle(prepareOffline);
+  else addEventListener('load',()=>whenIdle(prepareOffline),{once:true});
   if(window.claude&&window.claude.use)window.claude.use('tts').then(t=>{if(t){ST.tts=t;if(view()==='meditar'&&!ST.med)render()}}).catch(()=>{});
 }
 const H=window.claude&&window.claude.hot;
