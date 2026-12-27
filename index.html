@@ -2236,20 +2236,27 @@ const io=typeof IntersectionObserver==='function'?new IntersectionObserver(onVis
   },
   unobserve(){}
 };
-// Las tarjetas reservan su espacio con el viewBox. Preparar el cuerpo una
-// tarjeta antes de verlo y dejar que solo el observador visible lo anime.
-const nearby=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
-  for(const {target:s,isIntersecting} of entries){
+// Observar el contenedor HTML con tamaño estable, incluso con los SVG vacíos.
+// Preparar las dos cámaras juntas. La animación depende de la visibilidad de cada una.
+function prepareCards(entries,observer){
+  for(const {target:card,isIntersecting} of entries){
     if(!isIntersecting)continue;
-    nearby.unobserve(s);
-    if(!s.isConnected)continue;
-    drawFig(s,0);
-    io.observe(s);
+    observer.unobserve(card);
+    if(!card.isConnected)continue;
+    for(const s of card.querySelectorAll('svg.fig')){
+      if(!s._b)drawFig(s,0);
+      io.observe(s);
+    }
   }
-},{rootMargin:'240px 0px'}):null;
+}
+const nearby=typeof IntersectionObserver==='function'?new IntersectionObserver(prepareCards,{rootMargin:'240px 0px'}):null;
+const todayCards=nearby&&new IntersectionObserver(prepareCards);
 function releaseFigs(root){
+  if(nearby&&root.id==='main'){
+    nearby.disconnect();
+    todayCards.disconnect();
+  }
   root.querySelectorAll('svg.fig[data-h]').forEach(s=>{
-    if(s._card)nearby?.unobserve(s);
     io.unobserve(s);
     vis.delete(s);
   });
@@ -2259,9 +2266,12 @@ else if(RM.addListener)RM.addListener(scheduleMotion);
 document.addEventListener('visibilitychange',scheduleMotion);
 document.addEventListener('close',scheduleMotion,true);
 function hookFigs(root,start=motionClock){
+  // En pantallas bajas la primera ficha puede quedar por debajo del margen.
+  const first=root.id==='main'&&root.querySelector('.library .lvl.cur');
   root.querySelectorAll('svg.fig:not([data-h])').forEach(s=>{
     s.dataset.h=1;s._training=root.id==='run';s._start=start;
-    s._card=!s._training&&!!s.closest('.ex,.lvl');
+    const card=!s._training&&s.closest('.ex,.lvl');
+    s._card=!!card;
     if(s.dataset.salute){
       s.dataset.stage=RANKS.indexOf(dojoRank(ST.run.done.count).rank);
       s._start=motionClock;
@@ -2277,11 +2287,15 @@ function hookFigs(root,start=motionClock){
         s._load=trainingLoad(run.log);
       }else if(step.k==='set')s._load=trainingLoad(run.log);
     }
-    if(s._card&&nearby){
-      nearby.observe(s);
-      return;
-    }
-    if(!s._card)drawFig(s,RM.matches?0:motionAt(s.dataset.d,s.dataset.tempo,motionClock-start),motionClock-start);
+    if(card){
+      if(nearby&&card!==first){
+        // En Hoy priorizar la portada. En Ejercicios anticipar la siguiente ficha.
+        const observer=card.classList.contains('ex')?todayCards:nearby;
+        observer.observe(card);
+        return;
+      }
+      drawFig(s,0);
+    }else drawFig(s,RM.matches?0:motionAt(s.dataset.d,s.dataset.tempo,motionClock-start),motionClock-start);
     io.observe(s);
   });
 }
@@ -4146,7 +4160,7 @@ async function spritePixels(name,[x,y,w,h],priority='auto'){
   await img.decode();
   const buffer=document.createElement('canvas');
   buffer.width=w;buffer.height=h;
-  const ctx=buffer.getContext('2d');
+  const ctx=buffer.getContext('2d',{willReadFrequently:true});
   ctx.drawImage(img,x,y,w,h,0,0,w,h);
   const pixels=ctx.getImageData(0,0,w,h),rgba=pixels.data;
   for(let i=0;i<rgba.length;i+=4){
@@ -4169,6 +4183,7 @@ async function drawSprite(canvas,name,box){
 // Reutilizar el recorte al cambiar de día o volver de otra sección.
 let arcadePortrait;
 async function showArcadePortrait(button){
+  if(!button.isConnected)return;
   if(!arcadePortrait)arcadePortrait=spritePixels('kai-arcade',[164,12,318,336],'low');
   try{
     const ready=await arcadePortrait;
@@ -4926,6 +4941,11 @@ function syncTodayLayout(){
 }
 if(mobileLayout.addEventListener)mobileLayout.addEventListener('change',syncTodayLayout);
 else if(mobileLayout.addListener)mobileLayout.addListener(syncTodayLayout);
+// Dejar que los controles se pinten antes de procesar imágenes auxiliares.
+function whenIdle(task){
+  if(typeof requestIdleCallback==='function')requestIdleCallback(task,{timeout:1000});
+  else setTimeout(task,0);
+}
 function render(){
   document.body.dataset.stage=RANKS.indexOf(dojoRank().rank);
   paintOutfit(document.body,equipped());
@@ -4936,7 +4956,7 @@ function render(){
   if(v==='hoy'){
     syncTodayLayout();
     const portrait=$('.arcade-open');
-    if(portrait)showArcadePortrait(portrait);
+    if(portrait)whenIdle(()=>showArcadePortrait(portrait));
   }
   setupShortcuts(v);
   // El botón queda junto a la práctica elegida, antes de las opciones en móvil.
@@ -5216,8 +5236,8 @@ function start(data){
   storageReady=true;updateStorageNotice();
   initDB();
   // La instalación descarga todos los escenarios. Primero cargar la pantalla actual.
-  if(document.readyState==='complete')prepareOffline();
-  else addEventListener('load',prepareOffline,{once:true});
+  if(document.readyState==='complete')whenIdle(prepareOffline);
+  else addEventListener('load',()=>whenIdle(prepareOffline),{once:true});
   if(window.claude&&window.claude.use)window.claude.use('tts').then(t=>{if(t){ST.tts=t;if(view()==='meditar'&&!ST.med)render()}}).catch(()=>{});
 }
 const H=window.claude&&window.claude.hot;

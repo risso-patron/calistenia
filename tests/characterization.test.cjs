@@ -816,7 +816,7 @@ test('las tarjetas parcialmente visibles descansan sin limitar la animación de 
     ST:{},document:{hidden:false,addEventListener(){},querySelector(){return null}},
     matchMedia:()=>({matches:false,addEventListener(){}}),
     requestAnimationFrame:()=>1,
-    IntersectionObserver:class {constructor(callback,options){this.thresholds=options.threshold}},
+    IntersectionObserver:class {constructor(callback,options={}){this.thresholds=options.threshold}},
     motionAt:(d,key,t)=>t,drawFig:(svg,t)=>draws.push([svg,t])
   });
   const {loop,onVisible,io}=vm.runInContext(html.slice(html.indexOf('const vis=new Set()'),html.indexOf('/* ---------- Programa'))
@@ -870,27 +870,36 @@ test('las tarjetas se preparan al acercarse, duermen bajo un diálogo y se liber
     matchMedia:()=>({matches:false,addEventListener(){}}),
     requestAnimationFrame:cb=>frames.push(cb),
     IntersectionObserver:class {
-      constructor(onChange){this.notify=onChange;this.seen=new Set()}
+      constructor(onChange){this.notify=entries=>onChange(entries,this);this.seen=new Set()}
       observe(s){this.seen.add(s)}
       unobserve(s){this.seen.delete(s)}
+      disconnect(){this.seen.clear()}
     },
     motionAt:(d,key,t)=>t,drawFig:(s,t)=>{s._b=true;draws.push(t)}
   });
   const {io,nearby,hookFigs,releaseFigs,vis}=vm.runInContext(
     html.slice(html.indexOf('const vis=new Set()'),html.indexOf('/* ---------- Programa'))+
     '\n;({io,nearby,hookFigs,releaseFigs,vis})',ctx);
-  const card=()=>({isConnected:true,dataset:{},closest:()=>true});
-  const first=card(),last=card(),root={id:'main',querySelectorAll:()=>[first,last]};
+  const card=()=>{
+    const box={isConnected:true,classList:{contains:()=>false}};
+    const figure={isConnected:true,dataset:{},closest:()=>box};
+    box.querySelectorAll=()=>[figure];
+    return {box,figure};
+  };
+  const first=card(),second=card(),last=card();
+  const root={id:'main',querySelector:()=>first.box,querySelectorAll:()=>[first.figure,second.figure,last.figure]};
   const entry=target=>({target,isIntersecting:true,intersectionRatio:1});
   hookFigs(root);
   assert.equal(nearby.seen.size,2);
-  assert.equal(draws.length,0);
-  nearby.notify([entry(first)]);
-  assert.equal(io.seen.size,1);
-  assert.equal(nearby.seen.size,1);
   assert.deepEqual(draws,[0]);
+  assert.ok(io.seen.has(first.figure));
+  nearby.notify([entry(second.box)]);
+  assert.equal(io.seen.size,2);
+  assert.equal(nearby.seen.size,1);
+  assert.deepEqual(draws,[0,0]);
+  draws.length=0;
   assert.equal(frames.length,0);
-  io.notify([entry(first)]);
+  io.notify([entry(first.figure)]);
   frames.shift()(100);
   modal={};
   frames.shift()(110);
@@ -899,13 +908,13 @@ test('las tarjetas se preparan al acercarse, duermen bajo un diálogo y se liber
   events.close();
   frames.shift()(410);
   frames.shift()(460);
-  assert.deepEqual(draws,[0,0,.05]);
+  assert.deepEqual(draws,[0,.05]);
   releaseFigs(root);
   assert.equal(nearby.seen.size+io.seen.size+vis.size,0);
-  last.isConnected=false;
-  nearby.notify([entry(last)]);
+  last.box.isConnected=false;
+  nearby.notify([entry(last.box)]);
   frames.shift()(500);
-  assert.equal(draws.length,3);
+  assert.equal(draws.length,2);
   assert.equal(frames.length,0);
 });
 
