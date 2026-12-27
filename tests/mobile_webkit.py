@@ -78,7 +78,13 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     page.select_option('[data-look=tone]','defined')
                     assert page.get_attribute('[data-portrait]','aria-pressed')=='false'
                     page.click('[data-portrait]')
-                    page.click('[data-turn]')
+                    page.click('button[data-facing=back]')
+                    assert page.locator('.mirror .nape[data-style=swept]').count()==1
+                    assert page.locator('.mirror .iris,.mirror .lips,.mirror [data-beard]').count()==0
+                    assert page.locator('.mirror .dojo-crest').count()==1
+                    assert '#757c91' in page.inner_html('.mirror .head')
+                    assert page.locator('.mirror-views [aria-pressed=true]').inner_text()=='Espalda'
+                    page.click('button[data-facing=side]')
                     assert page.get_attribute('.mirror svg.fig','viewBox')=='62 -1 36 35'
                     assert page.is_visible('.mirror [data-d=stand]')
                     assert '#757c91' in page.inner_html('.mirror .head')
@@ -142,6 +148,7 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     assert outline.get_attribute('d')!=start
                     assert face.inner_html()==static_face
                     assert page.locator('.technique .chest').get_attribute('transform') is None
+                    assert page.locator('.technique .belt-end').get_attribute('transform') is None
                     slider.fill('0')
                     assert outline.get_attribute('d')==start
                     page.click('.technique form button')

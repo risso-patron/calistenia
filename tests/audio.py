@@ -225,6 +225,9 @@ with sync_playwright() as pw:
             assert lips!=head.locator('.lips').get_attribute('d')
             assert float(cheeks.get_attribute('opacity'))>0
             assert p.locator('dialog .chest').get_attribute('transform')!=chest_pose
+            tails=p.locator('dialog .belt-end')
+            assert tails.count()==2
+            assert tails.first.get_attribute('transform')!=tails.last.get_attribute('transform')
             assert head.locator('.eye-closed').count()==2
             assert 'NaN' not in p.locator('dialog .fig').inner_html()
             p.click('dialog [data-slow]')
@@ -487,6 +490,16 @@ with sync_playwright() as pw:
     p.check('[data-color=hair][value=plum]')
     assert '#422654' in p.inner_html('.mirror .head')
     assert p.get_attribute('[data-portrait]','aria-pressed')=='true'
+    p.click('button[data-facing=back]')
+    assert '#422654' in p.inner_html('.mirror .nape')
+    assert p.locator('.mirror .eye-open,.mirror .belt-end').count()==0
+    assert p.locator('.mirror .gi path').first.evaluate('el=>getComputedStyle(el).fill')=='rgb(255, 243, 212)'
+    p.click('[data-portrait]')
+    assert p.inner_text('[data-portrait]')=='Ver peinado'
+    p.check('[data-color=eyes][value=jade]')
+    assert p.get_attribute('button[data-facing=front]','aria-pressed')=='true'
+    assert p.locator('.mirror .iris').first.get_attribute('fill')=='#157957'
+    assert ev('JSON.stringify(records())')==previous
     p.click('[data-page=traits]')
     assert not p.is_visible('#colors')
     p.click('[data-equip]')
@@ -597,6 +610,8 @@ with sync_playwright() as pw:
     ceremony.wait_for()
     salute=p.locator('#run [data-salute=rank]')
     assert salute.get_attribute('data-stage')=='1'
+    assert salute.evaluate("svg=>svg.lastElementChild.classList.contains('head')")
+    assert salute.locator('.head .smile').count()==1
     upright=salute.locator('.head').get_attribute('transform')
     assert 'Discípulo' in ceremony.inner_text()
     assert 'Cinturón amarillo' in ceremony.inner_text()

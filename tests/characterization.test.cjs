@@ -191,7 +191,7 @@ function movement(){
   return vm.runInContext(html.slice(html.indexOf('const S={h:'),html.indexOf('let pupil='))+
     html.slice(html.indexOf('const tempos='),html.indexOf('function drawFig('))+
     html.slice(html.indexOf('function movementBox('),html.indexOf('function leaveArena('))+
-    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt,mouthAt,trainingLoad,salutePose})',ctx);
+    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt,mouthAt,trainingLoad,salutePose,closingMood,clothAt})',ctx);
 }
 
 test('all projections stay finite and planted supports remain fixed',()=>{
@@ -749,6 +749,37 @@ test('el esfuerzo visual cuenta solo series positivas y se disipa durante el des
   }
 });
 
+test('el cinturón sigue la dirección, se asienta durante la pausa y permite rebobinar',()=>{
+  const {clothAt,motionAt}=movement();
+  const at=s=>clothAt('push','push:4',motionAt('push','push:4',s),s);
+  assert.ok(at(1.5).tip>0&&at(4.5).tip<0);
+  assert.ok(Math.abs(at(1.5).near)<Math.abs(at(4.5).near));
+  assert.deepEqual({...at(3.5)},{near:0,tip:0});
+  assert.deepEqual(at(0),at(5));
+  const before=at(1.5);
+  at(4.75);
+  assert.deepEqual(at(1.5),before);
+  for(const [d,key] of [['arms','m:arms'],['march','m:march'],['row','pull:1'],['stand','m:breathe']]){
+    for(let i=0;i<500;i++){
+      const t=motionAt(d,key,i/50);
+      const {near,tip}=clothAt(d,key,t,i/50);
+      assert.ok(Math.abs(near)<.45&&Math.abs(tip)<.48);
+    }
+  }
+});
+
+test('la reverencia, la insignia y el ascenso tienen expresiones finales distintas',()=>{
+  const {closingMood}=movement();
+  for(const kind of ['bow','badge','rank']){
+    assert.equal(closingMood(kind,1.2).bow,1);
+    const end=closingMood(kind,4);
+    assert.equal(end.bow,0);
+    assert.equal(end.smile,kind==='bow'?0:1);
+    assert.equal(end.joy,kind==='rank'?1:0);
+    assert.deepEqual(end,closingMood(kind,12));
+  }
+});
+
 test('reverencia con apoyo fijo, puño al pecho por logro y en alto por ascenso',()=>{
   const {salutePose}=movement();
   for(const kind of ['bow','badge','rank']){
@@ -995,6 +1026,31 @@ test('Kai y Aki conservan sus tres edades en las dos vistas',()=>{
     assert.match(heads[2],/#757c91/);
   }
 });
+test('el reverso mantiene el uniforme, la complexión y los colores de cada personaje',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('function silhouette('),html.indexOf('const fig=')),ctx);
+  for(const who of ['kai','aki']){
+    ctx.pupil=who;
+    for(const rank of [0,.5,1])for(const build of [-.75,0,1]){
+      const pieces=ctx.silhouette(rank,build,'rank',who),rear=pieces.rear();
+      const outline=g=>g.match(/ d="([^"]+)"/)[1];
+      assert.equal(outline(rear.gi),outline(pieces.gi));
+      assert.match(rear.gi,/dojo-crest/);
+      assert.match(rear.gi,/var\(--belt\)/);
+      assert.doesNotMatch(rear.gi,/belt-end/);
+      assert.doesNotMatch(Object.values(rear).join(''),/NaN|undefined|Infinity/);
+    }
+    const colors={hair:['#412736','#ff8765','#ffbb44','#975339']};
+    for(const style of ['classic','crop','swept'])for(const age of ['young','mature','senior']){
+      const back=ctx.pupilHead(true,age,style,'smile',colors,true);
+      assert.match(back,/#412736/);
+      assert.match(back,/var\(--outfit-tie\)/);
+      assert.doesNotMatch(back,/iris|lips|eye-open|data-beard|NaN|undefined/);
+      assert.match(ctx.pupilHead(true,age,style,'smile',colors),/class="smile"/);
+    }
+  }
+});
+
 test('Kai y Aki conservan ojos, boca y movimiento del pelo en las 108 variantes del rostro',()=>{
   const ctx=vm.createContext({});
   vm.runInContext(html.slice(html.indexOf('function pupilHead('),html.indexOf('const fig=')),ctx);
