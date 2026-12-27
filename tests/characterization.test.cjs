@@ -1110,3 +1110,48 @@ test('los colores y la barba respetan la edad por defecto y las dos vistas del p
     }
   }
 });
+
+test('los cuatro gestos chibi respetan la personalización de Kai y Aki sin modificarla',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('const own='),html.indexOf(';',html.indexOf('const own='))+1)
+    +html.slice(html.indexOf('const lookFields='),html.indexOf('function activeLook('))
+    +html.slice(html.indexOf('function pupilHead('),html.indexOf('const fig=')),ctx);
+  for(const who of ['kai','aki'])for(const style of ['classic','crop','swept']){
+    ctx.pupil=who;
+    const look=Object.freeze(ctx.cleanLook({style,mood:'smile',beard:'goatee',skin:'bronze',eyes:'blue',hair:'copper'}));
+    for(const [pose,eyes] of Object.entries({ready:2,tea:0,medal:1,victory:0})){
+      const svg=ctx.chibi(pose,look);
+      assert.ok(svg.includes('data-chibi="'+pose+'" data-who="'+who+'"'));
+      assert.doesNotMatch(svg,/NaN|Infinity|undefined|class="smile"/);
+      assert.match(svg,/--skin:#c88156/);
+      assert.match(svg,/#993e26/);
+      assert.match(svg,/var\(--belt\)/);
+      assert.equal(svg.includes('data-beard="goatee"'),who==='kai');
+      assert.equal(svg.includes('class="cup"'),pose==='tea');
+      assert.equal((svg.match(/class="iris" fill="#1958ab"/g)||[]).length,eyes);
+    }
+  }
+});
+
+test('el gesto de ánimo sigue al reloj incluso al pausar o añadir tiempo',()=>{
+  let soon;
+  const ctx=vm.createContext({ambientOn:true,fmt:String,
+    trainingLoad:()=>1,fig:()=>'<svg class="recovery"></svg>',chibi:pose=>pose,
+    document:{querySelectorAll:()=>[],querySelector:()=>({classList:{toggle:(name,value)=>{
+      assert.equal(name,'soon');
+      soon=value;
+    }}})}});
+  vm.runInContext(html.slice(html.indexOf('function endingRest('),html.indexOf('function renderRun('))
+    +html.slice(html.indexOf('function paintClock('),html.indexOf('const draftKey=')),ctx);
+  const run={steps:[{k:'rest'}],i:0,rem:5001,paused:false};
+  for(const rem of [5001,5000,2500,17500]){
+    run.rem=rem;
+    run.paused=rem===2500||rem===17500;
+    ctx.paintClock(run);
+    assert.equal(soon,rem<=5000);
+    const markup=ctx.restCompanion(run);
+    assert.equal(markup.includes(' soon'),soon);
+    assert.equal(markup.includes(' animate'),!run.paused);
+    assert.match(markup,/recovery.*ready/);
+  }
+});
