@@ -35,7 +35,10 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
             page.goto(url)
             assert not errors, errors
             page.wait_for_selector('#main [data-a=start]')
-            assert page.locator('link[rel=preload][as=image]').get_attribute('href')=='assets/kai.webp'
+            assert page.locator('link[rel=preload][as=image][type="image/avif"]').get_attribute('href')=='assets/kai.avif'
+            page.wait_for_function("document.querySelector('.dawn').naturalWidth===1248")
+            assert page.locator('.dawn').evaluate("img=>img.naturalHeight===832 && img.getBoundingClientRect().height>0")
+            assert page.locator('.dawn').evaluate("img=>img.currentSrc").endswith(('kai.avif','kai.webp'))
             if restricted:
                 assert page.is_visible('#storageNotice')
             else:

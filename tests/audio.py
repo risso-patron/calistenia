@@ -435,7 +435,9 @@ with sync_playwright() as pw:
     }''')
     p.reload()
     assert p.locator('.belt-label').inner_text()=='Cinturón amarillo'
-    assert p.locator('link[rel=preload][as=image]').get_attribute('href')=='assets/aki.webp'
+    assert p.locator('link[rel=preload][as=image][type="image/avif"]').get_attribute('href')=='assets/aki.avif'
+    p.locator('.dawn').evaluate('img=>img.decode()')
+    assert p.locator('.dawn').evaluate("img=>img.currentSrc.endsWith('/assets/aki.avif')")
     p.click('nav a[href="#ejercicios"]')
     p.click('button[data-pupil=kai]')
     p.wait_for_selector('#group-push .cur .head',state='attached')
@@ -460,6 +462,7 @@ with sync_playwright() as pw:
     p.click('nav a[href="#hoy"]')
     p.locator('.dawn').evaluate('img => img.decode()')
     assert p.locator('.dawn').get_attribute('src')=='assets/kai.webp'
+    assert p.locator('.dawn').evaluate("img=>img.currentSrc.endsWith('/assets/kai.avif')")
     p.click('nav a[href="#progreso"]')
     p.click('#tab-logros')
     assert p.locator('.rank-summary .belt-label').inner_text()=='Cinturón amarillo'
