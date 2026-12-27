@@ -689,6 +689,10 @@ dialog.wardrobe{width:760px;max-width:95vw;max-height:92svh;background:#10172c;c
 .chibi-line:not([hidden]){display:grid;align-items:center;min-height:45px;max-width:100%;padding:5px 9px;border-radius:12px 12px 12px 2px;font-size:14px;line-height:1.25;text-align:center;text-wrap:balance;color:#19213e;font-weight:700;background:#ffdaac}
 body[data-pupil=aki] .chibi-line{background:#b8f4de}
 .look-caption button{font-size:14px;padding:0 10px;width:100%}
+.expression-picker:not([hidden]){display:grid;gap:3px;min-width:0;width:100%;color:#ffcf98;font-size:13px;text-align:center}
+.expression-picker select{width:100%;min-width:0;min-height:44px;border-radius:10px;padding:0 6px;border:1px solid #767d9a;background:#141a31;color:#fff8eb;font:16px Archivo,sans-serif}
+.look-caption:has(.expression-picker:not([hidden])){width:min(100%,180px);grid-template-columns:minmax(0,1fr)}
+.mirror .look-caption .belt-label[hidden]{display:none}
 .mirror-views{grid-column:1/-1;display:grid;grid-template-columns:1fr .88fr 1.15fr .97fr;gap:2px;width:100%;padding:0 4px}
 .mirror-views button{padding:0 1px;min-width:0;min-height:44px;font-size:12px;overflow-wrap:anywhere}
 @media(min-width:601px) and (max-width:735px){.mirror-views{grid-template-columns:1fr 1fr}}
@@ -753,6 +757,9 @@ body[data-pupil=aki] .chibi-line{background:#b8f4de}
  .choices button{padding:5px 7px;font-size:13px}
  .wardrobe footer{flex-wrap:wrap}
  .wardrobe footer button{width:100%}
+}
+@media(max-width:360px){
+ .mirror:has(.expression-picker:not([hidden])){grid-template-columns:minmax(0,1fr) 146px;gap:6px}
 }
 .evolution{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:24px}
 .evolution h2{margin:0}
@@ -1316,11 +1323,12 @@ function pupilHead(front,age='young',style='classic',mood='focus',colors={},rear
   </g>`;
   const eye=`<g stroke="none"><g class="eye-open">
     <path fill="#fff5df" d="M1 .6Q3.3-1 5.45-.5L4.5 1.7Q2.5 2.7 1 .6"/>
+    <g class="gaze">
     <ellipse class="iris" fill="${iris}" cx="3.05" cy=".83" rx="1.19" ry="1.26"/>
     <ellipse fill="#181527" cx="3.05" cy=".6" rx=".72" ry="1.02"/>
     <path fill="${spark}" d="M2.19 1.12Q2.95 2 3.93 1.08Q3 2.64 2.19 1.12"/>
     <circle fill="white" cx="3.53" cy=".24" r=".4"/>
-    <circle fill="#fff9e1" cx="2.47" cy="1.43" r=".17"/>
+    <circle fill="#fff9e1" cx="2.47" cy="1.43" r=".17"/></g>
     <path fill="none" stroke="#743e39" stroke-width=".17" d="M3.85 2.03Q4.8 1.85 5.1 1.05"/>
     ${calm?'<path fill="var(--skin)" d="M.6-.9H5.7L5.3.34Q3.3-.1.7 1Z"/><path fill="#2b1a26" d="M.85 1Q3-.4 5.55.12L5 .52Q3 .2.85 1Z"/>':''}
     <path opacity="${calm?0:1}" fill="#211629" d="M.85 .92Q2.5-1.1 5-.78L${aki?'6-1.26':'5.54-1'} 4.97 .25Q3.5-.4 .85 .92"/></g>
@@ -1849,7 +1857,9 @@ function gestureAt(d,key,t,seconds,aki,load,recoverySeconds=0){
   const since=cycle>=11.3?cycle-11.3:cycle>=6.1?cycle-6.1:cycle-1.9;
   const blink=Math.max(0,Math.min(1,since/.072,(.19-since)/.10));
   const sway=Math.sin(seconds*2.1)*1.5;
-  return {breath,effort,blink,sway,fatigue,warmth,tension,air,relief};
+  const strain=strength?effort:0;
+  const focus=strength?(1-strain)*(1-fatigue):0;
+  return {breath,effort,blink,sway,fatigue,warmth,tension,air,relief,strain,focus};
 }
 // Conservar la expresión elegida en el vestuario cuando desaparece el esfuerzo.
 function mouthAt(front,curve,tension,air,relief){
@@ -1886,12 +1896,54 @@ function closingMood(kind,seconds){
   const joy=kind==='rank'?ease((seconds-3.1)/.6):0;
   return {bow,smile,joy};
 }
-function drawGesture(svg,t,seconds){
-  const {d,tempo}=svg.dataset;
+// Los gestos se mezclan en el mismo instante que la repetición. No hay un segundo
+// reloj que pueda desfasar el rostro al pausar, cambiar de vista o mover el visor.
+function expressionAt(aki,{blink,focus,strain,tension,air,fatigue,relief},closing){
+  const tired=fatigue*(1-.72*strain);
+  const pride=closing?closing.smile:Math.min(1,relief*1.2);
+  const joy=closing?.joy||0;
+  const happy=aki?pride:joy;
+  const lid=Math.max(blink,closing?.bow||0,happy);
+  const opening=Math.max(.015,(1-lid)*(1-(aki ? .28 : .43)*strain-.13*air-(aki ? .31 : .46)*tired-.08*relief));
+  const turn=(aki?-8:-13)*strain+(aki?10:-2)*focus+(aki?18:11)*tired+12*pride;
+  const lift=.28*strain+.28*tired+.06*pride;
+  const pupilSize=1+(aki ? .08 : -.11)*focus-.16*strain+.08*pride;
+  const grit=strain*strain*(1-air)*(1-.35*fatigue);
+  return {opening,lid,turn,lift,pupilSize,tired,pride,grit,happy,
+    jaw:Math.min(1,tension+.24*strain),exhale:Math.min(1,air+(aki ? .08 : .24)*tired)};
+}
+// Trazos dentro de la cara. El perfil usa el eje de la nariz, no el centro de la cabeza.
+function trainingFeatures(front,aki){
+  const creases=front?'M-5.04 1.65Q-4.04 2.54-2.21 2.32M2.21 2.32Q4.04 2.54 5.04 1.65':
+    'M2.82 1.41Q3.35 2.36 4.89 2.23';
+  const flush=front?'M-4.61 3.06L-4 2.48M-3.75 3.23L-3.1 2.61M-2.89 3.35L-2.27 2.74M2.31 3.35L2.92 2.74M3.17 3.23L3.81 2.61M4.03 3.06L4.66 2.48':
+    'M2.34 2.81L2.9 2.24M3.08 3.03L3.67 2.46M3.84 3.18L4.37 2.6';
+  const strain=aki?
+    `<path d="M-1.02 4.43Q.15 3.73 1.23 4.5Q.07 5.83-1.02 4.43Z" fill="#87333b"/>
+      <path stroke="#ffad86" d="M-.19 4.68L.39 4.71"/>`:
+    `<path fill="#fff8d9" d="M-1.84 4.78Q-.82 3.35 1.85 4.1L2 4.89Q.09 4.38-1.84 5.11Z"/>
+      <path fill="none" stroke="#86413d" stroke-width=".14" d="M-1.42 4.75Q.21 4.19 1.85 4.55"/>`;
+  const proud=aki?
+    `<path fill="#a43739" d="M-1.68 4.07Q0 4.97 1.77 4.07Q1.16 5.84 0 5.8Q-1.28 5.79-1.68 4.07Z"/>
+      <path fill="#ff9c80" stroke="none" d="M-.87 5.24Q0 4.75.94 5.24Q.08 6.05-.87 5.24Z"/>`:
+    `<path fill="#782535" d="M-2.32 4.25Q-.47 4.83 2.4 3.74Q1.82 6.14.11 6.04Q-1.25 6.11-2.32 4.25Z"/>
+      <path fill="#fffbe4" stroke="none" d="M-1.97 4.49Q-.24 4.97 2.1 4.05L1.58 5.03Q0 5.65-1.48 5.06Z"/>
+      <path fill="#ff9476" stroke="none" d="M-.69 5.67Q.02 5.33.94 5.56Q.11 6.16-.69 5.67Z"/>`;
+  return `<g class="training-face" stroke-width=".28" fill="none">
+    <path class="under-eye" opacity="0" stroke="var(--skin-ink,#6e3632)" d="${creases}"/>
+    <path class="cheek-strokes" opacity="0" stroke="${aki?'#be4254':'#b54530'}" d="${flush}"/>
+    <g stroke="#4c1e2c" transform="${front?'translate(0 0)':'translate(4.98 .14) scale(.56 .94)'}">
+      <g class="effort-mouth" opacity="0">${strain}</g>
+      <g class="proud-mouth" opacity="0">${proud}</g>
+    </g>
+  </g>`;
+}
+function gestureNodes(svg,acting,hasLoad){
   const aki=pupil==='aki';
   if(!svg._gesture||svg._gesture.aki!==aki){
-    if(svg._load){
-      const x=svg.dataset.v==='f'?-5.45:.18;
+    if(acting)svg.querySelector('.head').insertAdjacentHTML('beforeend',trainingFeatures(svg.dataset.v==='f',aki));
+    if(hasLoad){
+      const x=svg.dataset.v==='f'?(aki?5.45:-5.45):.18;
       svg.querySelector('.head').insertAdjacentHTML('beforeend',`
         <g transform="translate(${x} -.2) scale(.78)">
           <g class="sweat" opacity="0" fill="#a9ecff" stroke="#244769" stroke-width=".28">
@@ -1904,44 +1956,76 @@ function drawGesture(svg,t,seconds){
     }
     svg._gesture={aki,sweat:svg.querySelector('.sweat'),bead:svg.querySelector('.bead'),chest:svg.querySelector('.chest'),eyes:svg.querySelectorAll('.eye-open'),
       lids:svg.querySelectorAll('.eye-closed'),brows:svg.querySelectorAll('.brow'),
+      gaze:svg.querySelectorAll('.gaze'),creases:svg.querySelector('.under-eye'),flush:svg.querySelector('.cheek-strokes'),
+      grit:svg.querySelector('.effort-mouth'),proud:svg.querySelector('.proud-mouth'),
       warmth:svg.querySelector('.warmth'),lips:svg.querySelector('.lips'),light:svg.querySelector('.lip-light'),
       tie:svg.querySelector('.hair-motion'),bun:aki&&!svg.querySelector('[data-style="crop"]'),
       ribbon:svg.querySelector('.ribbon-tip'),
       belt:svg.querySelectorAll('.belt-end'),smile:svg.querySelector('.smile')};
   }
-  const nodes=svg._gesture;
-  const {breath,tension,blink,sway,fatigue,warmth,air,relief}=gestureAt(d,tempo,t,seconds,aki,svg._load,svg._recovery);
-  const closing=svg.dataset.salute?closingMood(svg.dataset.salute,seconds):null;
-  if(nodes.smile)setShade(nodes.smile,closing?closing.smile:Math.max(0,1-1.6*tension-air));
-  setShade(nodes.warmth,closing?.smile ? .38*closing.smile : warmth);
-  if(nodes.sweat){
-    nodes.sweat.setAttribute('opacity',Math.min(1,fatigue*2.6));
-    nodes.bead.setAttribute('opacity',Math.max(0,2*fatigue-1));
-    nodes.sweat.setAttribute('transform',`translate(0 ${fatigue*(.7+.55*breath)})`);
+  return svg._gesture;
+}
+function drawExpression(svg,nodes,gesture,closing){
+  const {aki}=nodes;
+  const {breath,tension,fatigue,warmth,air,relief,focus}=gesture;
+  const face=expressionAt(aki,gesture,closing);
+  const {opening,lid,turn,lift,pupilSize,tired,pride,grit,happy,jaw,exhale}=face;
+  if(nodes.smile)setShade(nodes.smile,nodes.proud?0:Math.max(0,1-1.6*tension-air));
+  setShade(nodes.warmth,Math.max(warmth,pride*(aki ? .58 : .34)));
+  if(nodes.proud){
+    setShade(nodes.creases,tired*.74);
+    setShade(nodes.flush,Math.max(warmth*.54,pride*(aki ? .81 : .38)));
+    setShade(nodes.grit,grit);
+    setShade(nodes.proud,pride);
+    setShade(nodes.lips,(1-grit)*(1-pride));
   }
-  const lift=breath*(tempo==='m:breathe' ? .075:.038+.046*fatigue);
-  nodes.chest.setAttribute('transform',`translate(0 12) scale(${1+lift} ${1+lift*.6}) translate(0 -12)`);
-  const lidLevel=closing?Math.max(blink,closing.bow,closing.joy):blink;
-  const opening=Math.max(.015,(1-lidLevel)*(1-.29*tension-.18*air-.12*relief));
-  if(nodes.opening!==opening){
+  if(nodes.sweat){
+    setShade(nodes.sweat,Math.min(1,fatigue*2.6));
+    setShade(nodes.bead,aki?0:Math.max(0,2*fatigue-1));
+    nodes.sweat.setAttribute('transform',`translate(0 ${fatigue*(.7+.55*breath)}) scale(${aki ? .86 : 1})`);
+  }
+  if(nodes.opening!==opening||nodes.lid!==lid){
     nodes.opening=opening;
+    nodes.lid=lid;
     for(const eye of nodes.eyes){
       eye.setAttribute('transform',`translate(0 .9) scale(1 ${opening}) translate(0 -.9)`);
-      if(closing)setShade(eye,1-lidLevel);
+      setShade(eye,1-lid);
     }
-    for(const lid of nodes.lids){
-      setShade(lid,lidLevel);
-      if(closing?.joy)lid.setAttribute('d','M1 1.26Q3.2-1.22 5.56 1.28');
-    }
+    for(const path of nodes.lids)setShade(path,lid);
   }
-  if(nodes.tension!==tension||nodes.relief!==relief||nodes.air!==air){
-    nodes.tension=tension;nodes.relief=relief;nodes.air=air;
-    for(const brow of nodes.brows)brow.setAttribute('transform',`rotate(${-10*tension+9*relief} 4 -1.6)`);
-    const mouth=mouthAt(svg.dataset.v==='f',Number(nodes.lips.dataset.curve),tension,air,relief);
+  if(nodes.happy!==happy){
+    nodes.happy=happy;
+    const arc=`M1 ${.8+.46*happy}Q3.2 ${2.25-3.47*happy} 5.35 ${.4+.88*happy}`;
+    for(const path of nodes.lids)path.setAttribute('d',arc);
+  }
+  if(nodes.pupilSize!==pupilSize){
+    nodes.pupilSize=pupilSize;
+    for(const eye of nodes.gaze)eye.setAttribute('transform',`translate(3.05 .83) scale(${pupilSize}) translate(-3.05 -.83)`);
+  }
+  if(nodes.turn!==turn||nodes.lift!==lift){
+    nodes.turn=turn;nodes.lift=lift;
+    for(const brow of nodes.brows)brow.setAttribute('transform',`translate(0 ${lift}) rotate(${turn} 4 -1.6)`);
+  }
+  setShade(nodes.light,exhale*.9*(1-grit)*(1-pride));
+  if(nodes.jaw!==jaw||nodes.relief!==relief||nodes.air!==exhale||nodes.focus!==focus){
+    nodes.jaw=jaw;nodes.relief=relief;nodes.air=exhale;nodes.focus=focus;
+    const curve=Number(nodes.lips.dataset.curve);
+    const front=svg.dataset.v==='f';
+    const focusedCurve=aki?(front?5.13:4.72):(front?4.41:4.23);
+    const mouth=mouthAt(front,curve+(focusedCurve-curve)*focus,jaw,exhale,relief);
     nodes.lips.setAttribute('d',mouth.outline);
-    setShade(nodes.light,air*.9);
-    if(air>0)nodes.light.setAttribute('transform',mouth.light);
+    if(exhale>0)nodes.light.setAttribute('transform',mouth.light);
   }
+}
+function drawGesture(svg,t,seconds){
+  const {d,tempo,salute}=svg.dataset;
+  const acting=salute||svg._recovery||(tempo&&!tempo.startsWith('m:'));
+  const nodes=gestureNodes(svg,acting,svg._load);
+  const gesture=gestureAt(d,tempo,t,seconds,nodes.aki,svg._load,svg._recovery);
+  drawExpression(svg,nodes,gesture,salute?closingMood(salute,seconds):null);
+  const {breath,sway,fatigue}=gesture;
+  const lift=breath*(tempo==='m:breathe' ? .075:.038+.046*fatigue);
+  nodes.chest.setAttribute('transform',`translate(0 12) scale(${1+lift} ${1+lift*.6}) translate(0 -12)`);
   const {near,tip}=clothAt(d,tempo,t,seconds);
   const twist=sway+32*near+18*tip;
   nodes.tie.setAttribute('transform',nodes.bun?`rotate(${twist*.64} 0 2)`:`rotate(${twist} -6 -2)`);
@@ -1965,6 +2049,15 @@ function salutePose(kind,seconds){
   const e=link(n,15,-.44*bow+.64*salute+1.51*reach);
   const w=link(e,14,-.57*bow+2.94*salute-.14*reach);
   return {...S,n,h,e,w};
+}
+// El espejo usa fotogramas de una flexión y su descanso, sin iniciar una sesión.
+function previewExpression(svg,id){
+  const rest=id==='tired'||id==='proud';
+  const nodes=gestureNodes(svg,true,id==='tired');
+  const seconds=id==='tired'?1.7:id==='proud'?20:id==='effort'?3:0;
+  const gesture=rest?gestureAt('fitting','',0,seconds,nodes.aki,1,20):
+    gestureAt('push','push:4',motionAt('push','push:4',seconds),seconds,nodes.aki,0);
+  drawExpression(svg,nodes,gesture,null);
 }
 function drawFig(svg,t,seconds){
   if(!svg._b)buildFig(svg);
@@ -3976,6 +4069,15 @@ function openWardrobe(previewId){
   <div class="fitting"><div class="mirror${ambientOn?' animate':''}">${fig('fitting','','f')}
     <div class="look-caption">${beltLabel(dojoRank(count).rank)}
     <button data-portrait aria-pressed="false">Ver rostro</button>
+    <label class="expression-picker" hidden>Vista previa
+      <select data-expression aria-label="Gesto de entrenamiento">
+        <option value="">Mi expresión</option>
+        <option value="focus">Concentración</option>
+        <option value="effort">Esfuerzo</option>
+        <option value="tired">Cansancio</option>
+        <option value="proud">Satisfacción</option>
+      </select>
+    </label>
     <span class="chibi-line" aria-live="polite" hidden></span>
     <button data-reaction hidden><small></small>Otro gesto</button></div>
     <div class="mirror-views" role="group" aria-label="Vista del personaje">
@@ -4004,6 +4106,9 @@ function openWardrobe(previewId){
   const model=preview.querySelector('svg.fig');
   const views=preview.querySelectorAll('[data-facing]');
   const portrait=dialog.querySelector('[data-portrait]');
+  const expression=preview.querySelector('[data-expression]');
+  const belt=preview.querySelector('.belt-label');
+  expression.onchange=()=>redraw();
   const reaction=preview.querySelector('[data-reaction]');
   const line=preview.querySelector('.chibi-line');
   const gestures=Object.keys(chibiMoods);
@@ -4013,11 +4118,15 @@ function openWardrobe(previewId){
     redraw();
   };
   function framePortrait(zoom){
+    const showPicker=zoom&&!['chibi','back'].includes(model.dataset.facing);
+    expression.parentElement.hidden=!showPicker;
+    belt.hidden=showPicker;
+    if(!showPicker)expression.value='';
     portrait.setAttribute('aria-pressed',String(zoom));
     portrait.textContent=zoom?'Ver cuerpo':model.dataset.facing==='back'?'Ver peinado':'Ver rostro';
     model.setAttribute('viewBox',zoom?'62 -1 36 35':'45 -2 70 110');
   }
-  portrait.onclick=()=>framePortrait(portrait.getAttribute('aria-pressed')!=='true');
+  portrait.onclick=()=>redraw(portrait.getAttribute('aria-pressed')!=='true');
   const inputs=dialog.querySelectorAll('[data-look]');
   const pages=dialog.querySelectorAll('[data-page]');
   for(const tab of pages)tab.onclick=()=>{
@@ -4039,26 +4148,27 @@ function openWardrobe(previewId){
     syncColors();
     if(swatch.dataset.color==='eyes'){
       if(model.dataset.facing==='back')face('front');
+      expression.value='';
       pose='ready';
     }
-    framePortrait(true);
-    redraw();
+    redraw(true);
   };
-  function redraw(){
+  function redraw(zoom=portrait.getAttribute('aria-pressed')==='true'){
     const mini=model.dataset.facing==='chibi';
     portrait.hidden=mini;
     line.hidden=reaction.hidden=!mini;
     model.style.display=mini?'none':'';
     preview.querySelector('.chibi')?.remove();
+    if(!mini){
+      buildFig(model,look);
+      drawFig(model,0);
+    }
+    framePortrait(zoom);
     if(mini){
       reaction.querySelector('small').textContent=chibiMoods[pose];
       line.textContent=chibiScenes[pupil][pose].line;
       preview.insertAdjacentHTML('afterbegin',chibi(pose,look));
-      return;
-    }
-    buildFig(model,look);
-    drawFig(model,0);
-    framePortrait(portrait.getAttribute('aria-pressed')==='true');
+    }else if(expression.value)previewExpression(model,expression.value);
   }
   function face(angle){
     model.dataset.facing=angle;
@@ -4069,12 +4179,13 @@ function openWardrobe(previewId){
   for(const button of views)button.onclick=()=>{face(button.dataset.facing);redraw()};
   inputs.forEach(input=>input.onchange=()=>{
     look[input.dataset.look]=input.value;
+    if(input.dataset.look==='mood')expression.value='';
     if(model.dataset.facing==='chibi'&&input.dataset.look==='mood')face('front');
     if(model.dataset.facing==='back'&&['mood','beard'].includes(input.dataset.look))face('front');
-    framePortrait(['style','mood','age','beard'].includes(input.dataset.look));
-    redraw();
+    redraw(['style','mood','age','beard'].includes(input.dataset.look));
   });
   dialog.querySelector('[data-reset-look]').onclick=()=>{
+    expression.value='';
     Object.assign(look,cleanLook());
     inputs.forEach(input=>input.value=look[input.dataset.look]);
     syncColors();

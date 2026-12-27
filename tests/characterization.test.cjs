@@ -191,7 +191,7 @@ function movement(){
   return vm.runInContext(html.slice(html.indexOf('const S={h:'),html.indexOf('let pupil='))+
     html.slice(html.indexOf('const tempos='),html.indexOf('function drawFig('))+
     html.slice(html.indexOf('function movementBox('),html.indexOf('function leaveArena('))+
-    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt,mouthAt,trainingLoad,salutePose,closingMood,clothAt})',ctx);
+    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt,expressionAt,mouthAt,trainingLoad,salutePose,closingMood,clothAt})',ctx);
 }
 
 test('all projections stay finite and planted supports remain fixed',()=>{
@@ -765,6 +765,52 @@ test('el cinturón sigue la dirección, se asienta durante la pausa y permite re
       const {near,tip}=clothAt(d,key,t,i/50);
       assert.ok(Math.abs(near)<.45&&Math.abs(tip)<.48);
     }
+  }
+});
+
+test('Kai y Aki concentran la mirada y expresan el esfuerzo sin cambiar la respiración',()=>{
+  const {gestureAt,expressionAt,motionAt}=movement();
+  const frame=(aki,s)=>{
+    const t=motionAt('push','push:4',s);
+    const g=gestureAt('push','push:4',t,s,aki,0);
+    return {g,face:expressionAt(aki,Object.freeze(g))};
+  };
+  const a=frame(false,0),b=frame(true,0);
+  assert.equal(a.g.focus,1);
+  assert.ok(a.face.pupilSize<b.face.pupilSize);
+  const kai=frame(false,3),aki=frame(true,3);
+  assert.equal(kai.face.grit,1);
+  assert.ok(kai.face.opening<aki.face.opening);
+  assert.ok(kai.face.turn<aki.face.turn);
+  for(let i=0;i<=100;i++){
+    const k=frame(false,i/20),a=frame(true,i/20);
+    assert.equal(k.g.breath,a.g.breath);
+    assert.equal(k.g.air,a.g.air);
+    for(const {face} of [k,a]){
+      assert.ok(Object.values(face).every(Number.isFinite));
+      for(const key of ['opening','lid','pride','grit','jaw','exhale'])assert.ok(face[key]>=0&&face[key]<=1,key);
+    }
+  }
+  assert.deepEqual(frame(false,3),kai);
+  assert.deepEqual(frame(true,3),aki);
+});
+
+test('el gesto se suaviza en el descanso y el cierre respeta el motivo de la reverencia',()=>{
+  const {gestureAt,expressionAt,closingMood}=movement();
+  for(const aki of [true,false]){
+    const at=s=>expressionAt(aki,gestureAt('fitting','',0,s,aki,1,20));
+    assert.ok(at(1).tired>at(10).tired&&at(10).tired>at(20).tired);
+    assert.equal(at(0).pride,0);
+    assert.equal(at(20).pride,1);
+    assert.equal(at(20).tired,0);
+    assert.equal(at(20).happy,aki?1:0);
+    assert.deepEqual(at(20),at(35));
+    const still=gestureAt('stand','',0,4,aki);
+    assert.equal(expressionAt(aki,still,closingMood('bow',4)).pride,0);
+    assert.equal(expressionAt(aki,still,closingMood('badge',4)).pride,1);
+    assert.equal(expressionAt(aki,still,closingMood('rank',4)).happy,1);
+    const warmup=expressionAt(aki,gestureAt('march','m:march',1,10,aki));
+    assert.equal(warmup.grit+warmup.tired+warmup.pride,0);
   }
 });
 
