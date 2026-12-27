@@ -747,6 +747,8 @@ body[data-pupil=aki] .chibi-line{background:#b8f4de}
  .wardrobe .look label{grid-template-columns:minmax(0,1fr)}
  .wardrobe .look-caption{grid-template-columns:minmax(0,1fr);width:100%}
  .wardrobe .look-caption:has(.chibi-line:not([hidden])){gap:5px}
+ .look-caption:has([data-idle]:not([hidden])) .belt-label{gap:2px;font-size:13px}
+ .look-caption:has([data-idle]:not([hidden])) .belt-label svg{width:30px}
  .look-caption:has(.chibi-line:not([hidden])) .belt-label svg{display:none}
  .wardrobe .look-caption button{max-width:100%;padding:3px 5px}
  .fitting{grid-template-columns:minmax(0,1fr);gap:12px;margin:10px 0}
@@ -1075,7 +1077,17 @@ const trunk=[['neck','n','h'],['gi','n','p']];
 const PARTS=[...leg('2','p'),...arm('2','n'),...trunk,...leg('','p'),['sideBelt','n','p'],['head','h','n'],...arm('','n')];
 // Al celebrar un ascenso el puño sube por detrás de la cara.
 const RANK_PARTS=[...PARTS.filter(([part])=>part!=='head'),['head','h','n']];
-const PARTSF=[['hips','hl','hr'],...leg('l','hl'),...leg('r','hr'),['shoulders','sl','sr'],...trunk,...arm('l','sl'),...arm('r','sr'),['head','h','n']];
+const frontBody=[['hips','hl','hr'],...leg('l','hl'),...leg('r','hr'),['shoulders','sl','sr'],...trunk];
+const frontArms=[...arm('l','sl'),...arm('r','sr')];
+const PARTSF=[...frontBody,...frontArms,['head','h','n']];
+// Solo al ajustar la cinta o el lazo pasan las manos por delante del pelo.
+const IDLE_PARTS=[...frontBody,['head','h','n'],...frontArms];
+// Índice y medio se despliegan detrás de los nudillos al alcanzar el nudo.
+const idleFingers=`<g class="fingers" transform="scale(1 0)" stroke-width=".36">
+  <path fill="var(--skin)" d="M-1.36 1.8V5.6Q-.86 6.85 .2 5.9L.58 5.16Q1.24 6.5 2.06 5.28L2.32 1.8Z"/>
+  <path fill="none" stroke="var(--skin-ink,#763c3c)" d="M.58 5.16L.65 3M-.95 4.24L-.35 4.3"/>
+  <path stroke="var(--skin-light,#ffefca)" d="M1.7 3.6L1.54 4.85"/>
+</g>`;
 // La definición cambia el contorno local de la pieza, nunca sus puntos de giro.
 // Se construye una vez por rango, fuera del bucle de animación.
 function silhouette(stage,frame=0,tone='rank',who='kai'){
@@ -1589,7 +1601,7 @@ function buildFig(svg,look=activeLook()){
   svg._gesture=null;
   svg.dataset.stage=String(stage);
   const fr=svg.dataset.v==='f',d=svg.dataset.d,pr=fr?{}:(PROP[d]||{});
-  const parts=fr?PARTSF:svg.dataset.salute==='rank'?RANK_PARTS:PARTS;
+  const parts=fr?(svg._idle?IDLE_PARTS:PARTSF):svg.dataset.salute==='rank'?RANK_PARTS:PARTS;
   const rear=fr&&d==='fitting'&&svg.dataset.facing==='back';
   const costume=rear?pieces.rear():null;
   const mood=svg.dataset.salute?(svg.dataset.salute==='bow'?'calm':'smile'):look.mood;
@@ -1602,7 +1614,8 @@ function buildFig(svg,look=activeLook()){
     const far=!fr&&(start.endsWith('2')||end?.endsWith('2'));
     const piece=!fr&&kind==='gi'?'giSide':!fr&&kind==='thigh'?'thighSide':kind;
     const shape=kind==='head'?pupilHead(fr,look.age,look.style,mood,colors,rear):costume?.[piece]||pieces[piece];
-    h+=`<g class="piece ${kind}${far?' far':''}">${shape}</g>`;
+    const fingers=svg._idle&&start==='wl'?idleFingers:'';
+    h+=`<g class="piece ${kind}${far?' far':''}">${fingers}${shape}</g>`;
   });
   const src=fr?[FRONT[d].A,FRONT[d].B]:(POSE[d]||POSE.stand),xs=[],ys=[];
   src.forEach(P=>Object.values(P).forEach(([x,y])=>{xs.push(x);ys.push(y)}));
@@ -1620,6 +1633,7 @@ function buildFig(svg,look=activeLook()){
   svg.innerHTML=h;svg._b=1;svg._e=[...svg.children].slice(-parts.length);svg._bd=[...svg.querySelectorAll('.bd')];svg._bands=bands;svg._parts=parts;
   // Capturar las capas una vez al vestir el modelo, fuera de los fotogramas.
   svg._shadow=svg.querySelector('.sh');
+  svg._fingers=svg._idle&&svg.querySelector('.fingers');
   svg._pieces=pieces;
   svg._rear=rear;
   if(rear)return;
@@ -2018,7 +2032,38 @@ function drawExpression(svg,nodes,gesture,closing){
     if(exhale>0)nodes.light.setAttribute('transform',mouth.light);
   }
 }
-function drawGesture(svg,t,seconds){
+// En el espejo se alternan gestos y quietud. En el descanso basta una pasada.
+function idleAt(seconds,aki,rest){
+  const t=rest?seconds:seconds%(aki?15:13);
+  const ease=x=>(1-Math.cos(Math.PI*Math.max(0,Math.min(1,x))))/2;
+  const pulse=(s,a,b,c,d)=>ease((s-a)/(b-a))-ease((s-c)/(d-c));
+  // Aki estira el cuello antes de acomodarse el lazo. Kai empieza por la cinta.
+  const adjust=aki?t-4.35:t;
+  // El antebrazo sale primero para que la mano rodee la cara al subir y bajar.
+  const reach=pulse(adjust,.8,2,2.77,4.04);
+  const fold=aki?pulse(adjust,.33,1.86,3,4.52):pulse(adjust,.45,1.89,2.99,4.42);
+  const tug=pulse(adjust,2,2.26,2.35,2.7)-.28*pulse(adjust,2.7,2.9,2.9,3.24);
+  const stretch=aki?pulse(t,.45,1.85,2.55,3.95):pulse(t,5,5.95,6.46,7.52);
+  const tilt=-5*reach+(aki?13:-6)*stretch+(aki?0:5*pulse(t,7.52,8.15,8.3,9));
+  return {aki,reach,fold,tug,stretch,tilt};
+}
+function poseIdle(P,{aki,reach,fold,tug,stretch,tilt},bun){
+  const rad=Math.PI/180;
+  const link=([x,y],len,angle)=>[x+len*Math.sin(angle),y+len*Math.cos(angle)];
+  // Rotar desde la nuca y los hombros conserva la longitud de cada segmento.
+  P.h=link(P.n,P.n[1]-P.h[1],Math.PI-tilt*rad);
+  P.sl[1]-=reach+(aki?-.7:1.8)*stretch;
+  P.sr[1]-=(aki?1:1.8)*stretch;
+  const upper=Math.atan2(4,14),lower=Math.atan2(1,13);
+  // El lazo de pelo corto queda entre la altura del moño y la cinta de Kai.
+  const raise=(bun?148:aki?118:111)*rad, bend=239*rad;
+  const open=aki?19:12;
+  P.el=link(P.sl,Math.hypot(4,14),-upper-(raise-upper)*reach-open*rad*stretch);
+  P.wl=link(P.el,Math.hypot(1,13),-lower-(bend-lower)*fold+rad*(3*tug+(aki?-23:40)*stretch));
+  P.er=link(P.sr,Math.hypot(4,14),upper+rad*((aki?7:open)*stretch+4*reach));
+  P.wr=link(P.er,Math.hypot(1,13),lower-rad*((aki?16:40)*stretch+6*reach));
+}
+function drawGesture(svg,t,seconds,idle){
   const {d,tempo,salute}=svg.dataset;
   const acting=salute||svg._recovery||(tempo&&!tempo.startsWith('m:'));
   const nodes=gestureNodes(svg,acting,svg._load);
@@ -2028,9 +2073,9 @@ function drawGesture(svg,t,seconds){
   const lift=breath*(tempo==='m:breathe' ? .075:.038+.046*fatigue);
   nodes.chest.setAttribute('transform',`translate(0 12) scale(${1+lift} ${1+lift*.6}) translate(0 -12)`);
   const {near,tip}=clothAt(d,tempo,t,seconds);
-  const twist=sway+32*near+18*tip;
+  const twist=sway+32*near+18*tip+(idle?16*idle.tug:0);
   nodes.tie.setAttribute('transform',nodes.bun?`rotate(${twist*.64} 0 2)`:`rotate(${twist} -6 -2)`);
-  if(nodes.ribbon)nodes.ribbon.setAttribute('transform',`rotate(${26*tip} -7 -1)`);
+  if(nodes.ribbon)nodes.ribbon.setAttribute('transform',`rotate(${26*tip-(idle?25*idle.tug:0)} -7 -1)`);
   if(nodes.belt.length&&nodes.swing!==tip){
     nodes.swing=tip;
     const side=svg.dataset.v!=='f';
@@ -2062,15 +2107,21 @@ function previewExpression(svg,id){
 }
 function drawFig(svg,t,seconds){
   if(!svg._b)buildFig(svg);
-  const breath=seconds!==undefined&&!RM.matches&&!svg._rear?drawGesture(svg,t,seconds):0;
+  const playing=seconds!==undefined&&!RM.matches&&!svg._rear;
+  const idle=playing&&svg._idle?idleAt(seconds,pupil==='aki',svg._recovery):null;
+  const breath=playing?drawGesture(svg,t,seconds,idle):0;
   const fr=svg.dataset.v==='f',d=svg.dataset.d,key=svg.dataset.tempo;
   const kind=svg.dataset.salute;
   const still=kind==='bow'?1.2:4;
   const P=kind?salutePose(kind,RM.matches?still:seconds??0):poseAt(d,fr,t,key);
-  // Solo el retrato del descanso eleva los hombros. No tocar los apoyos de los ejercicios.
-  if(svg._recovery&&fr){
+  // El espejo y el descanso comparten respiración sin mover los apoyos de los ejercicios.
+  if((svg._recovery||idle)&&fr){
     P.h[1]-=.53*breath;P.n[1]-=.85*breath;
     P.sl[1]-=1.25*breath;P.sr[1]-=1.25*breath;
+  }
+  if(idle){
+    poseIdle(P,idle,svg._gesture.bun);
+    svg._fingers.setAttribute('transform',`scale(1 ${idle.fold**3*(1-.22*idle.tug)})`);
   }
   if(P.f)P.fb=[P.f[0]+3,P.f[1]];
   const projected=fr&&d.startsWith('push');
@@ -2084,7 +2135,11 @@ function drawFig(svg,t,seconds){
     let sx=kind==='gi'&&fr?1.48:1,sy=length/20;
     if(kind==='hand'||kind==='head'){
       sy=1;
-      if(fr||kind==='hand')angle=0;
+      if(idle&&kind==='hand'){
+        const elbow=P['e'+start[1]];
+        angle=Math.atan2(elbow[0]-a[0],a[1]-elbow[1])*180/Math.PI;
+      }else if(idle)angle=idle.tilt;
+      else if(fr||kind==='hand')angle=0;
       else if(d==='squat'||d==='squatHold'){
         // En el descenso el mentón debe quedar visible sobre el hombro.
         angle*=.42;
@@ -2110,7 +2165,8 @@ function drawFig(svg,t,seconds){
     el.setAttribute('transform',`translate(${a[0]} ${y}) rotate(${angle}) scale(${sx} ${sy})`);
   });
   const sh=svg._shadow;
-  if(sh){const xs=['p','f','w','fl','fr','wl','wr'].filter(k=>P[k]).map(k=>P[k][0]),lo=Math.min(...xs),hi=Math.max(...xs);set(sh,{cx:(lo+hi)/2,rx:Math.max(16,(hi-lo)/2+8)})}
+  if(sh&&idle)set(sh,{cx:80,rx:23});
+  else if(sh){const xs=['p','f','w','fl','fr','wl','wr'].filter(k=>P[k]).map(k=>P[k][0]),lo=Math.min(...xs),hi=Math.max(...xs);set(sh,{cx:(lo+hi)/2,rx:Math.max(16,(hi-lo)/2+8)})}
   svg._bands.forEach((b,i)=>{const a=Array.isArray(b[0])?b[0]:P[b[0]],c=P[b[1]];if(a&&c)set(svg._bd[i],{x1:a[0],y1:a[1],x2:c[0],y2:c[1]})});
 }
 const vis=new Set();
@@ -2157,6 +2213,7 @@ function hookFigs(root,start=motionClock){
       const run=ST.run,step=run.steps[run.i];
       if(s.classList.contains('recovery')){
         s._recovery=step.secs;
+        s._idle=ambientOn&&step.secs>=15;
         s._load=trainingLoad(run.log);
       }else if(step.k==='set')s._load=trainingLoad(run.log);
     }
@@ -2173,11 +2230,22 @@ function loop(ts){
   if(!vis.size||RM.matches||document.hidden){lastTick=0;return}
   const delta=lastTick&&ts-lastTick<500?(ts-lastTick)/1000:0;
   lastTick=ts;
-  if(!ST.run?.paused&&!document.querySelector('dialog[open]')){
+  const modal=document.querySelector('dialog[open]');
+  if(modal?._mirror){
+    // Un solo reloj de animación. Mientras se prueba ropa el dojo sigue en pausa.
+    const mirror=modal._mirror;
+    mirror._elapsed+=delta;
+    const frame=Math.floor(mirror._elapsed*30);
+    if(frame!==mirror._frame){
+      mirror._frame=frame;
+      drawFig(mirror,0,mirror._elapsed);
+    }
+  }else if(!ST.run?.paused&&!modal){
     motionClock+=delta;
     const cardFrame=Math.floor(motionClock*30);
     vis.forEach(s=>{
-      if(!s.isConnected){io.unobserve(s);vis.delete(s);return}
+      // close() quita el atributo open antes de despachar el evento de cierre.
+      if(!s.isConnected||(s._idle&&!s._training)){io.unobserve(s);vis.delete(s);return}
       if(s._card){
         if(s._frame===cardFrame)return;
         s._frame=cardFrame;
@@ -4083,6 +4151,7 @@ function openWardrobe(previewId){
   <div class="fitting"><div class="mirror${ambientOn?' animate':''}">${fig('fitting','','f')}
     <div class="look-caption">${beltLabel(dojoRank(count).rank)}
     <button data-portrait aria-pressed="false">Ver rostro</button>
+    <button data-idle hidden>Ver gestos</button>
     <label class="expression-picker" hidden>Vista previa
       <select data-expression aria-label="Gesto de entrenamiento">
         <option value="">Mi expresión</option>
@@ -4120,6 +4189,9 @@ function openWardrobe(previewId){
   const model=preview.querySelector('svg.fig');
   const views=preview.querySelectorAll('[data-facing]');
   const portrait=dialog.querySelector('[data-portrait]');
+  const idleButton=dialog.querySelector('[data-idle]');
+  let moving=ambientOn;
+  idleButton.onclick=()=>{moving=!moving;redraw()};
   const expression=preview.querySelector('[data-expression]');
   const belt=preview.querySelector('.belt-label');
   expression.onchange=()=>redraw();
@@ -4169,6 +4241,17 @@ function openWardrobe(previewId){
   };
   function redraw(zoom=portrait.getAttribute('aria-pressed')==='true'){
     const mini=model.dataset.facing==='chibi';
+    idleButton.hidden=RM.matches||zoom||mini||model.dataset.facing==='back'||model.dataset.v!=='f';
+    idleButton.textContent=moving?'Detener gestos':'Ver gestos';
+    model._idle=moving&&!idleButton.hidden;
+    dialog._mirror=model._idle?model:null;
+    vis.delete(model);
+    if(model._idle){
+      model._elapsed=0;
+      model._frame=0;
+      vis.add(model);
+      scheduleMotion();
+    }
     portrait.hidden=mini;
     line.hidden=reaction.hidden=!mini;
     model.style.display=mini?'none':'';
@@ -4237,7 +4320,16 @@ function openWardrobe(previewId){
   };
   function dismiss(){dialog.close()}
   addEventListener('hashchange',dismiss);
-  dialog.onclose=()=>{removeEventListener('hashchange',dismiss);dialog.remove()};
+  function motionChanged(){redraw()}
+  if(RM.addEventListener)RM.addEventListener('change',motionChanged);
+  else if(RM.addListener)RM.addListener(motionChanged);
+  dialog.onclose=()=>{
+    vis.delete(model);
+    if(RM.removeEventListener)RM.removeEventListener('change',motionChanged);
+    else if(RM.removeListener)RM.removeListener(motionChanged);
+    removeEventListener('hashchange',dismiss);
+    dialog.remove();
+  };
   document.body.append(dialog);
   update();
   redraw();

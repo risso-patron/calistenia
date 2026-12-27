@@ -468,6 +468,23 @@ with sync_playwright() as pw:
     p.click('nav a[href="#ejercicios"]')
     previous=ev('JSON.stringify(records())')
     click('wardrobe')
+    hand=p.locator('.mirror .hand').first
+    p.wait_for_function("""() => {
+        const fingers=document.querySelector('.mirror .fingers')
+        const hand=document.querySelector('.mirror .hand')
+        return fingers && fingers.transform.baseVal.getItem(0).matrix.d>.85 && hand.transform.baseVal.getItem(0).matrix.f<22
+    }""")
+    p.click('[data-idle]')
+    assert p.inner_text('[data-idle]')=='Ver gestos'
+    assert p.locator('.mirror .fingers').count()==0
+    assert hand.evaluate("e=>e.transform.baseVal.getItem(0).matrix.f===57")
+    p.click('[data-idle]')
+    assert p.locator('.mirror .fingers').count()==1
+    p.emulate_media(reduced_motion='reduce')
+    p.wait_for_selector('[data-idle]',state='hidden')
+    assert p.locator('.mirror .fingers').count()==0
+    p.emulate_media(reduced_motion='no-preference')
+    p.wait_for_selector('[data-idle]')
     for width in (320,375,1280):
         p.set_viewport_size({'width':width,'height':800})
         assert ev("document.querySelector('.wardrobe').scrollWidth<=document.querySelector('.wardrobe').clientWidth")
@@ -478,6 +495,8 @@ with sync_playwright() as pw:
     p.click('[data-item=bamboo]')
     p.click('[data-item=ice]')
     p.click('[data-equip]')
+    p.wait_for_selector('.wardrobe',state='detached')
+    assert p.locator('.fingers').count()==0
     p.reload()
     def shirt():
         return p.locator('.library .gi path').first.evaluate('el=>getComputedStyle(el).fill')
@@ -615,6 +634,8 @@ with sync_playwright() as pw:
     recovery=p.locator('#run .rest .recovery .sweat')
     assert float(recovery.get_attribute('opacity'))>0
     face=p.locator('#run .rest .recovery[data-v=f]')
+    assert face.locator('.fingers').count()==1
+    assert p.locator('#run .nxt .fingers').count()==0
     assert face.locator('.eye-open').count()==2
     assert float(face.locator('.under-eye').get_attribute('opacity'))>0
     assert float(face.locator('.warmth').get_attribute('opacity'))>0
