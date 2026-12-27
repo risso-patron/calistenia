@@ -214,6 +214,8 @@ with sync_playwright() as pw:
             start_tension=float(triceps.get_attribute('opacity'))
             start=head.get_attribute('transform')
             lips=head.locator('.lips').get_attribute('d')
+            assert head.locator('.effort-mouth').get_attribute('opacity')=='0'
+            start_gaze=head.locator('.gaze').first.get_attribute('transform')
             cheeks=head.locator('.warmth')
             assert float(cheeks.get_attribute('opacity'))==0
             chest_pose=p.locator('dialog .chest').get_attribute('transform')
@@ -223,6 +225,13 @@ with sync_playwright() as pw:
             assert float(triceps.get_attribute('opacity'))>start_tension
             assert float(p.locator('dialog .pecs').get_attribute('opacity'))==1
             assert lips!=head.locator('.lips').get_attribute('d')
+            assert head.locator('.gaze').first.get_attribute('transform')!=start_gaze
+            assert head.locator('.effort-mouth').get_attribute('opacity')=='1'
+            p.click('dialog [data-angle=side]')
+            assert head.locator('.gaze').count()==1
+            assert head.locator('.effort-mouth').get_attribute('opacity')=='1'
+            p.click('dialog [data-angle=front]')
+            assert head.locator('.effort-mouth').get_attribute('opacity')=='1'
             assert float(cheeks.get_attribute('opacity'))>0
             assert p.locator('dialog .chest').get_attribute('transform')!=chest_pose
             tails=p.locator('dialog .belt-end')
@@ -501,7 +510,19 @@ with sync_playwright() as pw:
     p.check('[data-color=eyes][value=jade]')
     assert p.get_attribute('button[data-facing=front]','aria-pressed')=='true'
     assert p.locator('.mirror .iris').first.get_attribute('fill')=='#157957'
+    p.emulate_media(reduced_motion="reduce")
+    p.select_option('[data-expression]','proud')
+    assert p.get_attribute('.mirror .proud-mouth','opacity')=='1'
+    assert p.locator('.mirror .eye-closed').first.get_attribute('opacity')=='1'
+    for width in (320,375,1280):
+        p.set_viewport_size({'width':width,'height':800})
+        assert p.locator('.wardrobe').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        assert p.locator('[data-expression]').bounding_box()['height']>=44
+    p.set_viewport_size({'width':375,'height':800})
+    p.emulate_media(reduced_motion="no-preference")
     p.click('button[data-facing=chibi]')
+    assert p.locator('.mirror .chibi .training-face').count()==0
+    assert not p.is_visible('[data-expression]')
     mini=p.locator('.mirror .chibi')
     assert mini.get_attribute('data-who')=='aki'
     assert p.inner_text('.chibi-line')=='A tu ritmo.'
@@ -595,6 +616,7 @@ with sync_playwright() as pw:
     assert float(recovery.get_attribute('opacity'))>0
     face=p.locator('#run .rest .recovery[data-v=f]')
     assert face.locator('.eye-open').count()==2
+    assert float(face.locator('.under-eye').get_attribute('opacity'))>0
     assert float(face.locator('.warmth').get_attribute('opacity'))>0
     p.wait_for_function("""() => {
         const s=document.querySelector('.recovery .shoulders')

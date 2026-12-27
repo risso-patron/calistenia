@@ -67,6 +67,30 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     continue
                 if view=='ejercicios':
                     page.click('[data-a=wardrobe]')
+                    assert not page.is_visible('[data-expression]')
+                    page.click('[data-portrait]')
+                    assert page.is_visible('[data-expression]')
+                    base=page.inner_html('.mirror .head')
+                    portraits=set()
+                    for gesture in ('focus','effort','tired','proud'):
+                        page.select_option('[data-expression]',gesture)
+                        portraits.add(page.inner_html('.mirror .head'))
+                        assert page.locator('.mirror .training-face').count()==1
+                        assert page.locator('.mirror .sweat').count()==int(gesture=='tired')
+                        assert page.locator('.mirror').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+                    assert len(portraits)==4
+                    assert page.get_attribute('.mirror .proud-mouth','opacity')=='1'
+                    page.click('button[data-facing=side]')
+                    assert page.input_value('[data-expression]')=='proud'
+                    assert page.locator('.mirror .eye-open').count()==1
+                    assert page.get_attribute('.mirror .proud-mouth','opacity')=='1'
+                    page.click('button[data-facing=front]')
+                    page.select_option('[data-expression]','')
+                    assert page.inner_html('.mirror .head')==base
+                    page.select_option('[data-expression]','tired')
+                    page.click('[data-portrait]')
+                    assert not page.is_visible('[data-expression]')
+                    assert page.inner_html('.mirror .head')==base
                     page.click('.look summary')
                     assert page.locator('.wardrobe').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), page.locator('.wardrobe').evaluate('''el=>[el.clientWidth,el.scrollWidth,...Array.from(el.querySelectorAll('*')).filter(x=>x.getBoundingClientRect().right>el.getBoundingClientRect().right).map(x=>[x.tagName,x.className,x.clientWidth]).slice(0,12)]''')
                     page.select_option('[data-look=style]','swept')
@@ -79,6 +103,7 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     assert page.get_attribute('[data-portrait]','aria-pressed')=='false'
                     page.click('[data-portrait]')
                     page.click('button[data-facing=back]')
+                    assert not page.is_visible('[data-expression]')
                     assert page.locator('.mirror .nape[data-style=swept]').count()==1
                     assert page.locator('.mirror .iris,.mirror .lips,.mirror [data-beard]').count()==0
                     assert page.locator('.mirror .dojo-crest').count()==1
@@ -103,6 +128,7 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     page.check('[data-color=eyes][value=blue]')
                     assert page.get_attribute('.mirror .iris','fill')=='#1958ab'
                     page.click('button[data-facing=chibi]')
+                    assert not page.is_visible('[data-expression]')
                     mini=page.locator('.mirror .chibi')
                     assert mini.is_visible() and not page.is_visible('.mirror .fig')
                     assert not page.is_visible('[data-portrait]')
@@ -128,6 +154,7 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     assert not page.is_visible('.chibi-line')
                     assert mini.count()==0 and page.is_visible('.mirror .fig')
                     assert page.get_attribute('.mirror svg.fig','viewBox')=='62 -1 36 35'
+                    page.select_option('[data-expression]','effort')
                     page.click('[data-equip]')
                     page.reload()
                     page.wait_for_selector('#group-push .cur')
@@ -148,6 +175,7 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     page.click('.look summary')
                     assert page.input_value('[data-look=style]')=='swept'
                     assert page.input_value('[data-look=mood]')=='smile'
+                    assert page.input_value('[data-expression]')==''
                     assert page.input_value('[data-look=build]')=='broad'
                     assert page.input_value('[data-look=tone]')=='defined'
                     assert page.input_value('[data-look=beard]')=='goatee'
