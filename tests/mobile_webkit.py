@@ -68,7 +68,15 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                 if view=='ejercicios':
                     page.click('[data-a=wardrobe]')
                     assert not page.is_visible('[data-expression]')
+                    assert page.is_visible('[data-idle]')
+                    page.wait_for_function("""() => {
+                        const hand=document.querySelector('.mirror .hand')
+                        return hand && hand.transform.baseVal.getItem(0).matrix.f<23
+                    }""")
+                    assert page.locator('.mirror').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
                     page.click('[data-portrait]')
+                    assert not page.is_visible('[data-idle]')
+                    assert page.locator('.mirror .fingers').count()==0
                     assert page.is_visible('[data-expression]')
                     base=page.inner_html('.mirror .head')
                     portraits=set()
@@ -90,7 +98,15 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     page.select_option('[data-expression]','tired')
                     page.click('[data-portrait]')
                     assert not page.is_visible('[data-expression]')
+                    page.click('[data-idle]')
+                    assert page.inner_text('[data-idle]')=='Ver gestos'
                     assert page.inner_html('.mirror .head')==base
+                    page.click('[data-idle]')
+                    page.click('button[data-facing=side]')
+                    assert not page.is_visible('[data-idle]')
+                    assert page.locator('.mirror .fingers').count()==0
+                    page.click('button[data-facing=front]')
+                    assert page.is_visible('[data-idle]')
                     page.click('.look summary')
                     assert page.locator('.wardrobe').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), page.locator('.wardrobe').evaluate('''el=>[el.clientWidth,el.scrollWidth,...Array.from(el.querySelectorAll('*')).filter(x=>x.getBoundingClientRect().right>el.getBoundingClientRect().right).map(x=>[x.tagName,x.className,x.clientWidth]).slice(0,12)]''')
                     page.select_option('[data-look=style]','swept')

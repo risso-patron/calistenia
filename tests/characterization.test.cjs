@@ -191,8 +191,50 @@ function movement(){
   return vm.runInContext(html.slice(html.indexOf('const S={h:'),html.indexOf('let pupil='))+
     html.slice(html.indexOf('const tempos='),html.indexOf('function drawFig('))+
     html.slice(html.indexOf('function movementBox('),html.indexOf('function leaveArena('))+
-    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt,expressionAt,mouthAt,trainingLoad,salutePose,closingMood,clothAt})',ctx);
+    '\n;({poseAt,motionAt,POSE,FRONT,movementBox,gestureAt,expressionAt,mouthAt,trainingLoad,salutePose,closingMood,clothAt,idleAt,poseIdle})',ctx);
 }
+
+test('los gestos conservan los apoyos, el largo de los brazos y el encuadre del espejo',()=>{
+  const {poseAt,poseIdle,idleAt}=movement();
+  const base=poseAt('fitting',true,0);
+  const length=([x,y],[a,b])=>Math.hypot(x-a,y-b);
+  for(const [aki,bun] of [[false,false],[true,false],[true,true]]){
+    let previous=base;
+    for(let i=0;i<=15*60;i++){
+      const p=poseAt('fitting',true,0);
+      poseIdle(p,idleAt(i/60,aki,0),bun);
+      for(const k of ['p','hl','hr','kl','kr','fl','fr'])assert.deepEqual(p[k],base[k]);
+      for(const [a,b] of [['n','h'],['sl','el'],['el','wl'],['sr','er'],['er','wr']]){
+        assert.ok(Math.abs(length(p[a],p[b])-length(base[a],base[b]))<1e-8);
+        assert.ok(length(p[b],previous[b])<1.5);
+      }
+      assert.ok(p.wl[0]>50&&p.wr[0]<110&&p.wl[1]>8);
+      previous=p;
+    }
+  }
+  assert.deepEqual(poseAt('fitting',true,0),base);
+});
+
+test('Kai y Aki alternan el estiramiento y el ajuste, que solo se repite en el espejo',()=>{
+  const {idleAt,poseIdle,poseAt}=movement();
+  const kai=idleAt(2.3,false,20),aki=idleAt(2.3,true,20);
+  assert.equal(kai.tug,1);
+  assert.equal(aki.stretch,1);
+  assert.equal(aki.reach,0);
+  const wrist=bun=>{
+    const p=poseAt('fitting',true,0);
+    poseIdle(p,idleAt(6.65,true,20),bun);
+    return p.wl;
+  };
+  assert.ok(wrist(true)[1]+4<wrist(false)[1]);
+  for(const who of [false,true]){
+    for(let i=9;i<=60;i+=.25){
+      const {tilt,reach,fold,stretch,tug}=idleAt(i,who,45);
+      assert.deepEqual([tilt,reach,fold,stretch,tug],[0,0,0,0,0]);
+    }
+    assert.equal(idleAt(who?21.65:15.3,who,0).tug,1);
+  }
+});
 
 test('all projections stay finite and planted supports remain fixed',()=>{
   const {poseAt,POSE,FRONT}=movement();
