@@ -260,6 +260,7 @@ function createDojoCover(name){
 #run{padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
 #run .rbody{overscroll-behavior:contain}
 #run .ract button{min-height:48px;flex:1 1 auto;max-width:320px}
+#run button,button[data-a=start],button[data-a=restore]{touch-action:manipulation}
 #run .rtop button{flex-shrink:0}
 #run .rtop .ph{overflow-wrap:anywhere}
 #run .rtop time{display:none}
@@ -2755,7 +2756,7 @@ function recordPractice(record,onBadge){
   return rewards;
 }
 function daySet(){const m={};ST.recs.forEach(r=>{if(r.kind==='train'||r.kind==='med'){m[r.date]=m[r.date]||{};m[r.date][r.kind]=1}});return m}
-function streak(){const m=daySet(),d=new Date();if(!m[dstr(d)])d.setDate(d.getDate()-1);let n=0;while(m[dstr(d)]){n++;d.setDate(d.getDate()-1)}return n}
+function streak(m=daySet()){const d=new Date();if(!m[dstr(d)])d.setDate(d.getDate()-1);let n=0;while(m[dstr(d)]){n++;d.setDate(d.getDate()-1)}return n}
 function lastDays(n){const out=[],d=new Date();d.setDate(d.getDate()-n+1);for(let i=0;i<n;i++){out.push(dstr(d));d.setDate(d.getDate()+1)}return out}
 
 // Los rangos se calculan desde el historial y no cambian los niveles de ejercicio.
@@ -3410,12 +3411,13 @@ function trainingCues(s){
   if(keyOf(s)==='hinge:2')tips[2]='Mantén la posición 3 segundos arriba.';
   return tips;
 }
-function trainingGuide(s,run){
-  if(run.paused)return renCard('Tómate tu tiempo. Cuando quieras continuar, pulsa Seguir.','calm');
-  if(s.k==='rest')return renCard(s.lab==='Cambia de lado'?'Prepara el otro lado con calma.':'Suelta los hombros y recupera el aliento.','calm');
-  if(s.k==='t')return renCard(MOB[s.m].c,s.ph==='Calentamiento'?'focus':'calm');
-  return renCard(trainingCues(s)[s.r-1],'focus');
+function trainingAdvice(s,run){
+  if(run.paused)return ['Tómate tu tiempo. Cuando quieras continuar, pulsa Seguir.','calm'];
+  if(s.k==='rest')return [s.lab==='Cambia de lado'?'Prepara el otro lado con calma.':'Suelta los hombros y recupera el aliento.','calm'];
+  if(s.k==='t')return [MOB[s.m].c,s.ph==='Calentamiento'?'focus':'calm'];
+  return [trainingCues(s)[s.r-1],'focus'];
 }
+function trainingGuide(s,run){return renCard(...trainingAdvice(s,run))}
 function closingScene(done){
   const kind=done.salute;
   const {rank}=dojoRank(done.count);
@@ -3476,7 +3478,7 @@ function renderRun(){
     }
   }
   const timedStep=s.k==='t'||s.k==='rest'||run.stage==='hold';
-  if(timedStep)tickT=setInterval(tick,200);
+  if(timedStep&&!run.paused)tickT=setInterval(tick,200);
   el.innerHTML=`<div class="rtop"><span class="ph">${ph}</span>${timedStep&&s.k!=='rest'?`<time aria-label="Tiempo restante">${fmt(run.rem/1000)}</time>`:''}${s.k==='end'?'':`<button data-a="focusMode" aria-label="Modo concentración" aria-pressed="${focusMode}" title="Modo concentración">Foco</button><button data-a="immerse"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="expand-icon" d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/><path class="shrink-icon" d="M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3"/></svg></button>`}<button data-a="snd" aria-pressed="${ST.sound}">${ST.sound?'Sonido sí':'Sonido no'}</button><button data-a="exit">Salir</button></div><div><div class="bar"><i style="width:${Math.round(run.i/(n-1)*100)}%"></i></div><div class="rbody"><div class="rin">${body}${s.k==='end'?'':soundControl(place.id)}</div></div></div><div class="ract">${act}</div>`;
   el.style.gridTemplateRows='auto minmax(0,1fr) auto';
   el.children[1].style.cssText='display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0';
@@ -3490,6 +3492,41 @@ function renderRun(){
 // El modo ampliado también funciona si el navegador no ofrece pantalla completa.
 let immersive=false,ownsScreen=false,toolsTimer,originalView='both';
 const arena=$('#run');
+// La pausa conserva la escena, el desplazamiento, el foco y el reloj del paso.
+function togglePause(run,button){
+  if(run.paused){
+    resumeRun(run);
+    tickT=setInterval(tick,200);
+    scheduleMotion();
+  }else{
+    pauseRun(run);
+    clearInterval(tickT);tickT=null;
+    lastTick=0;
+    // La cámara oculta no recibió los últimos fotogramas. Igualar ambas
+    // poses para poder cambiar de ángulo con el movimiento detenido.
+    for(const svg of arena.querySelectorAll('.tatami svg.fig')){
+      if(!vis.has(svg)&&!RM.matches){
+        const elapsed=motionClock-svg._start;
+        drawFig(svg,motionAt(svg.dataset.d,svg.dataset.tempo,elapsed),elapsed);
+      }
+    }
+  }
+  const stage=arena.querySelector('.tatami');
+  if(stage){
+    stage.toggleAttribute('data-paused',run.paused);
+    stage.querySelector('.stage-tools strong').textContent=(pupil==='aki'?'Aki':'Kai')+(run.paused?' · Pausa':'');
+  }
+  arena.querySelector('.rest-buddy')?.classList.toggle('animate',ambientOn&&!run.paused);
+  const [message,mood]=trainingAdvice(step(),run);
+  arena.querySelector('.ren p').textContent=message;
+  arena.querySelector('.ren .portrait').dataset.mood=mood;
+  button.textContent=run.paused?'Seguir':'Pausa';
+  paintClock(run);
+  syncLandscape();
+  showStageTools();
+  checkpoint();
+  button.focus({preventScroll:true});
+}
 function showStageTools(){
   clearTimeout(toolsTimer);
   arena.classList.remove('quiet');
@@ -4000,7 +4037,25 @@ function sessionSummary(plan,steps){
     preparation.minutes&&!plan.mob?'La duración depende de tu ritmo.':'';
   return `≈ ${length} min · ${structure}${note?`<br><small>${note}</small>`:''}`;
 }
+function todayStats(){
+  const ds=daySet(),wk=lastDays(7),week7=wk.filter(d=>ds[d]&&ds[d].train).length;
+  const mins=ST.recs.filter(r=>r.kind==='train'||r.kind==='med').reduce((a,r)=>a+(Number(r.mins)||0),0);
+  return `<div class="stats">
+<div class="st"><div class="n hot">${streak(ds)}</div>días seguidos</div>
+<div class="st"><div class="n">${week7}<span class="mut" style="font-size:.5em">/7</span></div>entrenos en 7 días<div class="week">${wk.map(d=>`<i class="${ds[d]&&ds[d].train?'on':ds[d]&&ds[d].med?'med':''}" title="${d}"></i>`).join('')}</div></div>
+<div class="st"><div class="n">${mins}</div>minutos en total</div>
+</div>`;
+}
+// En móvil estos paneles empiezan cerrados. Conservar su contenido al volver,
+// incluidas las explicaciones de los retos que se hayan desplegado.
+function prepareTodayPanel(key){
+  if(key!=='missions'&&key!=='stats')return;
+  const panel=key==='missions'?$('#todayMissions'):$('#todayStats');
+  if(!panel||panel.firstElementChild)return;
+  panel.innerHTML=key==='missions'?dailyMissions()+weeklyPanel():todayStats();
+}
 function showTodayPanel(key){
+  prepareTodayPanel(key);
   for(const button of document.querySelectorAll('button[data-today]')){
     button.setAttribute('aria-pressed',String(button.dataset.today===key));
   }
@@ -4013,8 +4068,6 @@ function vHoy(){
   const plan=sessionPlan(nextDay(),preparation),day=plan.day,lv=levels(),D=DAYS[day],st=buildSteps(day,lv,preparation);
   const items=D.tr?D.tr.map(tr=>{const L=TR[tr].lv[lv[tr]-1];return `<div class="ex">${demo(L.d,tr+':'+lv[tr])}<div><b>${L.n}</b><span>${plan.rounds} ${plan.rounds===1?'serie':'series'} · ${tgt(L)}</span><br><span class="lvb">${TR[tr].n} · nivel ${lv[tr]}</span></div></div>`}).join('')
    :plan.mob.map(([m,s])=>`<div class="ex">${demo(MOB[m].d,'m:'+m)}<div><b>${MOB[m].n}</b><span>${s} s${MOB[m].s?' por lado':''}</span></div></div>`).join('');
-  const ds=daySet(),wk=lastDays(7),week7=wk.filter(d=>ds[d]&&ds[d].train).length;
-  const mins=ST.recs.filter(r=>r.kind==='train'||r.kind==='med').reduce((a,r)=>a+(Number(r.mins)||0),0);
   return `<section class="hero"><div class="wrap hg"><div class="training">
 ${pending?`<aside class="pending-session" aria-label="Sesión pendiente">
 <strong>Sesión pendiente · Día ${pending.day}</strong>
@@ -4038,18 +4091,11 @@ ${preparationPanel()}
 </div></div></div></section>
 <div class="today-content">
 <div class="wrap welcome">${renWelcome(day)}${reminderPanel()}</div>
-<div id="todayMissions" data-today-panel="missions">
-${dailyMissions()}
-${weeklyPanel()}
-</div>
+<div id="todayMissions" data-today-panel="missions"></div>
 <section class="blk wrap current-today" id="todayPlan" data-today-panel="routine"><h2>La sesión de hoy</h2>${plan.blocks>1?`<p>Repite estos movimientos en orden durante ${plan.blocks} bloques.</p>`:''}<p>${beltLabel(dojoRank().rank)}</p>
 <button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button>
 ${soundControl(activePlace().id)}<div class="grid3">${items}</div></section>
-<section class="blk wrap" id="todayStats" data-today-panel="stats" aria-label="Estadísticas"><div class="stats">
-<div class="st"><div class="n hot">${streak()}</div>días seguidos</div>
-<div class="st"><div class="n">${week7}<span class="mut" style="font-size:.5em">/7</span></div>entrenos en 7 días<div class="week">${wk.map(d=>`<i class="${ds[d]&&ds[d].train?'on':ds[d]&&ds[d].med?'med':''}" title="${d}"></i>`).join('')}</div></div>
-<div class="st"><div class="n">${mins}</div>minutos en total</div>
-</div></section>
+<section class="blk wrap" id="todayStats" data-today-panel="stats" aria-label="Estadísticas"></section>
 <section class="blk wrap"><div class="medcard"><div><h2 style="margin:0 0 6px">Cierra el día respirando</h2><p style="margin:0">Elige una meditación guiada, música o una práctica breve.</p></div><button data-go="meditar">Ir a meditar</button></div></section>
 ${offlinePanel()}
 <section class="blk wrap" id="care"><p class="note small"><b>Muñecas.</b> El programa evita apoyar la palma con la muñeca doblada: las flexiones van sobre puños y el resto se hace con bandas, pierna y core. No sustituye la valoración de un fisioterapeuta; confirma con tu profesional qué apoyos tienes permitidos y para si algo duele.</p>
@@ -4926,8 +4972,8 @@ const figureCache=new Map();
 // Se resuelve el destino al elegirlo porque algunos paneles se renuevan solos.
 function mobileLinks(v){
   if(v==='hoy')return [
-    ['.welcome','Sensei Ren'],['#reminder','Recordatorio'],['.missions','Misiones de hoy'],
-    ['.weekly','Retos semanales'],['#todayPlan','Rutina y movimientos'],['.stats','Estadísticas'],
+    ['.welcome','Sensei Ren'],['#reminder','Recordatorio'],['.missions','Misiones de hoy','missions'],
+    ['.weekly','Retos semanales','missions'],['#todayPlan','Rutina y movimientos'],['.stats','Estadísticas','stats'],
     ['.medcard','Meditación'],['#offline','Sin conexión'],['#care','Cuidados y niveles']
   ];
   if(v==='ejercicios')return [['.pupils','Personajes y vestuario'],
@@ -4942,13 +4988,17 @@ function mobileLinks(v){
 }
 function setupShortcuts(v){
   const select=$('#sectionJump');
-  const links=mobileLinks(v).filter(([selector])=>$(selector));
+  const links=mobileLinks(v).filter(([selector,,panel])=>panel||$(selector));
   select.parentElement.hidden=!links.length;
   select.options.length=0;
   if(!links.length)return;
   select.add(new Option('Ir a…',''));
   select.add(new Option('Volver arriba','#main'));
-  for(const [selector,label] of links)select.add(new Option(label,selector));
+  for(const [selector,label,panel] of links){
+    const option=new Option(label,selector);
+    if(panel)option.dataset.panel=panel;
+    select.add(option);
+  }
 }
 function jumpToPanel(panel){
   if(!panel)return;
@@ -4965,6 +5015,7 @@ function jumpToPanel(panel){
 $('#sectionJump').addEventListener('change',event=>{
   const select=event.target;
   if(!select.value)return;
+  prepareTodayPanel(select.selectedOptions[0].dataset.panel);
   const target=$(select.value);
   select.value='';
   jumpToPanel(target);
@@ -4975,7 +5026,11 @@ function syncTodayLayout(){
   if(!settings)return;
   const form=$('.training .adapt');
   if(mobileLayout.matches)settings.prepend(form);
-  else $('.training .meta').before(form);
+  else{
+    $('.training .meta').before(form);
+    prepareTodayPanel('missions');
+    prepareTodayPanel('stats');
+  }
 }
 if(mobileLayout.addEventListener)mobileLayout.addEventListener('change',syncTodayLayout);
 else if(mobileLayout.addListener)mobileLayout.addListener(syncTodayLayout);
@@ -5201,9 +5256,7 @@ document.addEventListener('click',e=>{
       if(run.paused)paintClock(run);else tick();
       checkpoint();
       break;
-    case 'pause':
-      if(run.paused)resumeRun(run);else pauseRun(run);
-      renderRun();$('#run [data-a=pause]').focus({preventScroll:true});break;
+    case 'pause':togglePause(run,b);break;
     case 'done':run.stage='log';renderRun();setTimeout(()=>{const i=$('#reps');if(i)i.select()},50);break;
     case 'inc':case 'dec':{const i=$('#reps');i.value=Math.max(0,(Number(i.value)||0)+(a==='inc'?1:-1));checkpoint();break}
     case 'save':{const v=Math.max(0,Math.min(200,Math.round(Number($('#reps').value)||0)));logVal(step(),v);next();break}

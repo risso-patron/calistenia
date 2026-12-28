@@ -21,7 +21,9 @@ def check_mobile_controls(browser, url):
         page.route('https://fonts.googleapis.com/**', lambda route: route.abort())
         page.goto(url)
         page.wait_for_selector('[data-a=start]')
-        print('Elementos en paneles ocultos de Hoy', page.locator('#todayMissions *, #todayStats *').count())
+        hidden = page.locator('#todayMissions *, #todayStats *').count()
+        print('Elementos en paneles ocultos de Hoy', hidden)
+        assert hidden == 0
         page.tap('[data-a=start]')
         page.wait_for_selector('#run .tatami .head', state='attached')
         # Medir solo el trabajo síncrono del clic. Los tiempos se informan sin fijar
@@ -50,6 +52,10 @@ def check_mobile_controls(browser, url):
         print('Pausa y reanudación en móvil', {
             'mediana_ms': round(median(s['ms'] for s in samples), 2),
             'elementos_retirados': sum(s['removed'] for s in samples)})
+        assert all(s['removed'] == 0 for s in samples), samples
+        assert page.evaluate("document.activeElement.matches('[data-a=pause]')")
+        page.wait_for_function("""previous => document.querySelector('#run .chest')
+            .getAttribute('transform') !== previous""", arg=page.get_attribute('#run .chest','transform'))
     finally:
         page.close()
 
@@ -91,6 +97,7 @@ def check_cover_fallback(browser, url):
             return img?.currentSrc.endsWith('/assets/aki.webp') && img.naturalWidth===1248;
         }""")
         assert page.is_visible('[data-a=start]')
+        assert page.is_visible('#todayStats .stats') and page.is_visible('#todayMissions .weekly')
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     finally:
         page.close()
