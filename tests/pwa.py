@@ -364,7 +364,21 @@ def check_pwa(browser):
                         break
             p.click('[data-pain=no]')
             p.wait_for_function("loops.size===0")
+            # Fail only history writes; the fictitious user's draft must stay recoverable.
+            p.evaluate('''() => {
+              const write=Storage.prototype.setItem;
+              Storage.prototype.setItem=function(key,value){
+                if(key==='f15-recs')throw new DOMException('Test quota','QuotaExceededError');
+                return write.call(this,key,value);
+              };
+            }''')
             click('finish')
+            assert 'Retomar sesión' in p.inner_text('#run')
+            assert 'XP' not in p.inner_text('#run')
+            p.reload()
+            click('restore')
+            click('finish')
+            assert '¡Sesión guardada!' in p.inner_text('#run')
             p.reload()
             assert p.locator('[data-a=restore]').count() == 0
             assert p.evaluate("JSON.parse(localStorage.getItem('f15-recs'))[0].ex.every(e=>e.sets.length===1)")

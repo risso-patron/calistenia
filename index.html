@@ -2546,13 +2546,23 @@ try{ST.sound=localStorage.getItem('f15-sound')!=='0'}catch(e){}
 function sendRemote(r){
   if(DB)Promise.resolve().then(()=>DB.db.doc(DB.col+'/'+r.id).set(r)).catch(()=>sync('Sin conexión: guardado en este dispositivo'));
 }
-function addRec(r){
-  if(!validRecord(r)){toast('No se pudo registrar la sesión: datos no válidos.');return false}
+function sameRecord(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object')return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(k=>own(b,k)&&sameRecord(a[k],b[k]));
+}
+function uniqueRecord(r){
   // Millisecond IDs can collide during a rapid sequence of local actions.
   if(ST.recs.some(x=>x.id===r.id)){
     const prefix=r.id[0];let n=BigInt(r.id.slice(1));
     do{n++;r={...r,id:prefix+n.toString()}}while(ST.recs.some(x=>x.id===r.id));
   }
+  return r;
+}
+function addRec(r){
+  if(!validRecord(r)){toast('No se pudo registrar la sesión: datos no válidos.');return false}
+  r=uniqueRecord(r);
   ST.recs.push(r);const saved=saveLocal();
   if(saved)sendRemote(r);
   return saved;
@@ -3208,7 +3218,7 @@ function checkpoint(){
   const elapsed=Math.max(0,(run.paused?run.pauseStart:now)-run.t0-(run.pausedMs||0));
   const reps=$('#reps')?.value??'';
   try{
-    const raw=JSON.stringify({day,lv,options:run.options,i,stage,log,pain,elapsed,reps,rem:remainingMs(run,now)});
+    const raw=JSON.stringify({day,lv,options:run.options,i,stage,log,pain,elapsed:run.pendingRecord?Math.min(elapsed,86400000):elapsed,reps,rem:remainingMs(run,now),pendingRecord:run.pendingRecord});
     localStorage.setItem(draftKey,raw);
     return raw;
   }catch{
@@ -3234,6 +3244,11 @@ function readDraft(expected){
     for(const [tr,sets] of Object.entries(d.log)){
       if(!DAYS[d.day].tr?.includes(tr)||!Array.isArray(sets)||sets.length>plan.rounds||
         !sets.every(n=>Number.isInteger(n)&&n>=0&&n<=200))return;
+    }
+    if(d.pendingRecord!==undefined){
+      if(s.k!=='end'||!validRecord(d.pendingRecord)||d.pendingRecord.kind!=='train'||d.pendingRecord.day!==d.day)return;
+      // Only the persisted history proves completion; an in-memory record may still be unsaved.
+      if(!storageIssue&&JSON.parse(lastRaw||'[]').some(r=>sameRecord(r,d.pendingRecord)))return;
     }
     return {...d,steps};
   }catch{return}
@@ -3301,7 +3316,7 @@ function restoreRun(){
   if(!d){render();return}
   const {day,lv,i,stage,log,pain,steps,rem}=d;
   const now=Date.now(),paused=['t','rest'].includes(steps[i].k)||stage==='hold';
-  ST.run={day,lv,options:d.options,i,stage,log,pain,steps,rem,paused,t0:now-d.elapsed,pauseStart:paused?now:null,endAt:0,done:null};
+  ST.run={day,lv,options:d.options,pendingRecord:d.pendingRecord,i,stage,log,pain,steps,rem,paused,t0:now-d.elapsed,pauseStart:paused?now:null,endAt:0,done:null};
   stageView='both';focusView='side';lastBeep=-1;
   $('#run').classList.add('on');document.body.style.overflow='hidden';
   renderRun();
@@ -3466,7 +3481,10 @@ function renderRun(){
     else{body+=`<div class="clock" id="clk">${fmt(run.rem/1000)}</div>`;act=`<button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button class="prim" data-a="stopHold">Paré aquí</button>`}
     body+=`<p class="wn"><b>Muñecas:</b> ${T.wr}</p>`;
   }else{
-    if(run.done){
+    if(run.saveFailed){
+      body=`<h2>Sesión sin guardar en el dispositivo</h2><p role="alert">${esc(storageMessages[storageIssue]||'El guardado sigue pendiente.')}</p><p>La copia de recuperación está conservada. Tras recargar, elige «Retomar sesión» y vuelve a guardar. No cierres sin copiar tus datos si el dispositivo sigue fallando.</p>`;
+      act=`${storageIssue==='write'?'<button class="prim" data-a="retryStorage">Reintentar guardado</button>':''}<button data-a="showMemory">Ver copia de la sesión actual</button>${recoveryRaw!==null?'<button data-a="showOriginal">Ver copia original</button>':''}`;
+    }else if(run.done){
       body=`<h2>${storageIssue?'Sesión completada; sin guardar en el dispositivo':'¡Sesión guardada!'}</h2>${closingScene(run.done)}<p class="tgt">${run.done.mins} min · Día ${run.day}</p>${renCard(renFinish(run.done.count,run.pain),renResult(run.done.count,run.pain))}${run.done.msgs.map(m=>`<p class="msg">${esc(m)}</p>`).join('')}${rewardList(run.done.rewards)}`;
       act=`<button class="prim" data-a="close">Cerrar</button>`;
     }else{
@@ -3649,13 +3667,39 @@ function finishRun(){
   });
   if(run.pain==='dolor')msgs.push('Has marcado dolor en las muñecas. Si sigue mañana o aparece en reposo, para los ejercicios que usan las manos y consulta a un fisioterapeuta.');
   if(run.pain==='leve')msgs.push('Molestia leve: mantenemos los niveles de los ejercicios que usan las manos hasta que entrenes sin molestias.');
-  const mins=activeMinutes(run);
-  let badge=false;
-  const rewards=recordPractice({id:'s'+Date.now(),kind:'train',ts:Date.now(),date:todayS(),day:run.day,mins,ex,pain:run.pain,levels:lv},()=>{badge=true});
-  const count=trains().length,award=earnedPromotion(old.length,count,run.pain,storageIssue);
+  if(!run.pendingRecord){
+    const ts=Date.now();
+    run.pendingRecord=uniqueRecord({id:'s'+ts,kind:'train',ts,date:todayS(),day:run.day,mins:activeMinutes(run),ex,pain:run.pain,levels:lv});
+  }
+  const conflict=ST.recs.find(r=>r.id===run.pendingRecord.id);
+  if(conflict&&!sameRecord(conflict,run.pendingRecord))run.pendingRecord=uniqueRecord(run.pendingRecord);
+  // Confirm the recovery copy before attempting the final history write.
+  if(!saveForLater()){
+    if(!run.saveFailed)delete run.pendingRecord;
+    toast('No se pudo confirmar la copia de recuperación. La sesión sigue abierta; copia tus datos antes de cerrar.');
+    return;
+  }
+  const mins=run.pendingRecord.mins;
+  let badge=false,rewards=[];
+  if(ST.recs.some(r=>sameRecord(r,run.pendingRecord)))saveLocal();
+  else{
+    rewards=recordPractice(run.pendingRecord,()=>{badge=true});
+    run.pendingOutcome={badge,rewards,oldCount:old.length};
+  }
+  if(storageIssue){run.saveFailed=true;renderRun();return false}
+  if(run.pendingOutcome)({badge,rewards}=run.pendingOutcome);
+  run.saveFailed=false;
+  const count=trains().length,award=earnedPromotion(run.pendingOutcome?.oldCount??old.length,count,run.pain,storageIssue);
   const salute=award?'rank':badge&&run.pain==='no'&&!storageIssue?'badge':'bow';
-  clearDraft();preparation={minutes:0,feeling:'normal'};ST.over=null;run.done={mins,msgs,rewards,count,salute};renderRun();
+  if(!storageIssue)clearDraft();
+  preparation={minutes:0,feeling:'normal'};ST.over=null;run.done={mins,msgs,rewards,count,salute};renderRun();
   showPromotion(award);
+  return true;
+}
+function retryHistory(){
+  if(R()?.saveFailed)return finishRun();
+  if(saveLocal()){toast('Historial guardado en este dispositivo');render();return true}
+  return false;
 }
 
 /* ---------- Vistas ---------- */
@@ -5261,7 +5305,7 @@ document.addEventListener('click',e=>{
     case 'showMemory':case 'showOriginal':{
       const t=$('#storageCopy');t.value=a==='showOriginal'?recoveryRaw:exportData();t.hidden=false;t.focus();t.select();break;
     }
-    case 'retryStorage':if(saveLocal()){toast('Historial guardado en este dispositivo');render()}break;
+    case 'retryStorage':retryHistory();break;
   }
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='reps'){e.preventDefault();const b=document.querySelector('[data-a=save]');if(b)b.click()}});
