@@ -55,7 +55,13 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
 
                 above_nav('[data-a=start]')
                 above_nav('[data-today=stats]')
+                assert page.locator('#todayMissions *, #todayStats *').count()==0
+                jump('.weekly')
+                assert page.locator('#todayStats *').count()==0
+                page.click('.weekly summary')
+                jump('.stats')
                 page.click('[data-today=missions]')
+                assert page.is_visible('.weekly details[open]')
                 assert page.is_visible('.missions') and not page.is_visible('#todayPlan')
                 jump('.stats')
                 assert page.is_visible('#todayStats') and not page.is_visible('.weekly')
@@ -281,6 +287,13 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
                     above_nav('[data-a=medGo]')
             page.click('[data-a=start]')
             page.wait_for_selector('#run .tatami')
+            scene=page.query_selector('#run .tatami')
+            page.tap('[data-a=pause]')
+            assert scene.evaluate("el=>el.isConnected && el.hasAttribute('data-paused')")
+            assert page.inner_text('[data-a=pause]')=='Seguir'
+            page.tap('[data-a=pause]')
+            assert scene.evaluate("el=>el.isConnected && !el.hasAttribute('data-paused')")
+            assert page.inner_text('[data-a=pause]')=='Pausa'
             assert not errors, errors
             page.close()
 

@@ -343,6 +343,7 @@ with sync_playwright() as pw:
     check_mood('#run','proud',1,0)
     assert 'Primer entrenamiento' in p.locator('#run .ren').inner_text()
     click('close')
+    p.click('[data-today=missions]')
     assert p.locator('.missions .won').count()==2
     assert p.locator('.weekly .complete').count()==2
     assert p.locator('.weekly [aria-current=date].marked').count()==2
