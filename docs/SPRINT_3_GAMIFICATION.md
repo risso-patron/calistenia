@@ -3,7 +3,7 @@
 **Fecha:** 2026-12-29  
 **Decisiones aprobadas:** Generoso en ganancias + Desafiante en precios  
 **Narrativa:** Monedas como respeto de Sensei Ren; tienda del dojo curada por Ren  
-**Estado:** Especificación de economía pura (sin UI aún)
+**Estado:** Modelo puro aislado implementado y probado; sin integración, persistencia ni UI
 
 ---
 
@@ -50,8 +50,8 @@ No es una tienda mercantilista. Es un espacio donde **tu respeto se convierte en
 |---|---:|---|
 | Movimiento **O** Movilidad | **15** | Primera sesión guardada ese día (no se acumulan ambas) |
 | Meditación | **8** | Al alcanzar 3 minutos acumulados ese día |
-| Misión semanal | **25** | Una vez por semana calendario (domingo-sábado) |
-| Bonificador especial | **75** | Hito excepcional (ej: 7 días seguidos, primer logro) |
+| Misión semanal | **25** | Tarifa aprobada; disparador exacto pendiente de decisión de integración |
+| Bonificador especial | **75** | Tarifa aprobada; disparador exacto pendiente, sin rachas implementadas |
 
 **Ritmo esperado:**
 - Día promedio: 15 (movimiento/movilidad) = 15 monedas
@@ -78,49 +78,46 @@ No es una tienda mercantilista. Es un espacio donde **tu respeto se convierte en
 
 ---
 
-## 2. Reglas de persistencia de monedas
+## 2. Estado explícito del modelo puro (T1)
 
-```json
-{
-  "f15-coins-v1": {
-    "version": 1,
-    "total": 0,
-    "gains": [
-      {
-        "recordId": "actividad-de-entrenamiento-id",
-        "activity": "movimiento|calma|mision_semanal|bonificador",
-        "date": "2026-12-29",
-        "amount": 15,
-        "timestamp": 1735437600000
-      }
-    ],
-    "spent": [
-      {
-        "itemId": "cinta-asanoha",
-        "date": "2026-12-29",
-        "amount": 35,
-        "timestamp": 1735437601000
-      }
-    ]
-  }
-}
+`src/coins-economy.js` recibe y devuelve estado sin leer ni escribir almacenamiento.
+Su `version: 1` es la forma del modelo, **no una migración ni una clave persistida**:
+
+```javascript
+const state = {
+  version: 1,
+  activationDate: '2026-12-29',
+  ledger: []
+};
 ```
 
-**Garantías:**
-- **Sin duplicados:** `recordId` evita contar la misma sesión dos veces
-- **Trazabilidad:** cada ganancia y gasto vinculado a su origen
-- **Respaldo:** exportación incluye historial completo de monedas
-- **Incompatibilidad nula:** versión v1 permite futuros cambios sin destruir datos
+El ledger conserva eventos `activity` y `purchase` en orden de aceptación. No guarda
+`total` ni cantidades aportadas por quien llama: el saldo se deriva al reproducir
+las reglas de recompensas y precios del catálogo. Cada lectura y transición valida
+el ledger completo; rechaza duplicados, cargos imposibles y eventos mal formados.
+La propiedad de objetos se deriva de las compras, sin tocar el Vestuario existente.
 
-**Reglas de cálculo:**
-- `total = sum(gains[].amount) - sum(spent[].amount)`
-- Una sesión = máximo una moneda de movimiento/calma ese día (verificar por `date` + `activity`)
-- Misión semanal = máximo 25 el domingo (semana de domingo-sábado)
-- Importar respaldo: solo si `version: 1`, luego deduplicar por `recordId`
+- Una fuente `id` solo se acepta una vez, incluso si se cambia su fecha o actividad.
+- Las sesiones aceptadas después del pago diario se registran con premio cero para
+  conservar la deduplicación. Los segundos de meditación se acumulan por fecha local.
+- No hay límite total de ganancias; sí límites diarios independientes (15 + 8).
+- Sin estado de monedas (`undefined` o `null`), el saldo inicial es cero. No se leen
+  sesiones antiguas ni se calculan pagos retrospectivos.
+- La activación es una fecha local inclusiva: entradas anteriores se rechazan sin
+  registrar ni acumular. El timestamp no determina el día ni se convierte a UTC.
+
+**Límite de confianza:** la futura integración debe entregar únicamente sesiones
+realmente guardadas y confirmadas, su ID estable, segundos confirmados y fecha local
+correcta. El modelo valida la forma, no autentica datos ni comprueba el guardado.
+Tampoco consulta el reloj: admite fechas explícitas posteriores a la activación,
+incluso entregadas fuera de orden. La integración deberá evitar entradas futuras.
+
+Persistencia versionada, respaldos, importación, reconciliación y coordinación entre
+pestañas están pendientes; los respaldos y helpers actuales siguen sin cambios.
 
 ---
 
-## 3. Sistema de misiones básico
+## 3. Propuesta de misiones (pendiente, no implementada)
 
 ### Misión diaria: Fuerza (movimiento+movilidad)
 ```
@@ -138,7 +135,13 @@ Recompensa: 0 monedas (ya ganadas al alcanzar)
 Reseteo: 00:00 cada día
 ```
 
-### Misión semanal: Disciplina
+### Misión semanal: Disciplina (borrador, no es disparador aprobado)
+
+La propuesta siguiente y las referencias narrativas a cuatro días o siete días
+seguidos no autorizan pagos automáticos. Antes de integrar hay que decidir el
+criterio exacto semanal/especial y la convención de semana. T1 no expone funciones
+para pagar estas tarifas ni implementa rachas.
+
 ```
 Objetivo: Completá 4 entrenamientos en la semana
 Progreso: 0/4
@@ -151,7 +154,7 @@ Pista: "Cuatro días de práctica. Los días de descanso también cuentan en tu 
 
 ---
 
-## 4. Integración sin obligar
+## 4. Integración sin obligar (futura; T1 no modifica la aplicación)
 
 **En Hoy:**
 - Mostrar saldo de monedas: pequeño número en la esquina
@@ -166,35 +169,55 @@ Pista: "Cuatro días de práctica. Los días de descanso también cuentan en tu 
 
 ---
 
-## 5. Funciones puras requeridas
+## 5. API pública implementada y comprobación
+
+Carga como script clásico mediante `globalThis.CoinsEconomy`, o en Node con
+`require('../src/coins-economy.js')`. No está incluido en `index.html` todavía.
+
+| Exportación | Contrato |
+|---|---|
+| `CATALOG` | Lista inmutable de `{id, name, price, rarity}` con los cuatro objetos aprobados |
+| `createState(activationDate, coinsState?)` | Crea saldo cero si falta estado; si existe, valida y copia; la activación debe coincidir |
+| `getBalance(state)` | Valida el estado y devuelve `{ok: true, balance}` |
+| `confirmActivity(state, record)` | Acepta fuente única confirmada; devuelve `{ok: true, state, balance, awarded}` |
+| `buyItem(state, purchase)` | Valida catálogo, propiedad y saldo; devuelve `{ok: true, state, balance, spent}` |
 
 ```javascript
-// Generador de IDs único y determinista
-function coinRecordId(recordId, activity, date) → string
-
-// Sumar monedas desde un registro guardado
-function addCoins(storage, recordId, activity, date, amount) → { success, newBalance }
-
-// Leer saldo actual
-function playerBalance(storage) → number
-
-// Verificar si ya se pagó hoy
-function coinsPaidToday(storage, activity, date) → boolean
-
-// Precio de un objeto
-function itemPrice(itemId) → number
-
-// Rareza de un objeto
-function itemRarity(itemId) → "común"|"poco-común"|"raro"|"épico"
-
-// Deducir compra (sin pagar dos veces el mismo objeto)
-function buyItem(storage, itemId) → { success, reason, newBalance }
+const {state} = CoinsEconomy.createState('2026-12-29');
+const result = CoinsEconomy.confirmActivity(state, {
+  id: 'sesion-ficticia-1', activity: 'meditation',
+  date: '2026-12-29', timestamp: 1798545600000,
+  confirmed: true, seconds: 180
+}); // result.awarded === 8; state original intacto
 ```
 
-**Propiedades:**
-- Deterministas: mismo input siempre da mismo output
-- Sin efectos secundarios: retornan valores, no modifican directamente
-- Testeable: usando datos ficticios de prueba
+`record` admite exactamente `id`, `activity`, `date`, `timestamp`, `confirmed` y,
+solo en meditación, `seconds`. Actividades: `movement`, `mobility`, `meditation`.
+`seconds` debe ser entero positivo seguro; el umbral es 180 segundos acumulados.
+`purchase` admite exactamente `{itemId, date, timestamp}`. No se acepta `amount`.
+IDs de catálogo: `cinta-asanoha`, `peinado-viento-del-patio`, `gi-de-la-garza`,
+`aura-de-tinta`. Las fechas son cadenas locales gregorianas `AAAA-MM-DD` válidas
+(años 0001–9999); timestamps enteros no negativos en ms hasta 8640000000000000.
+
+Las transiciones rechazadas devuelven `{ok: false, error, state}` con **la misma
+referencia de estado** y sin modificar ledger, saldo ni acumuladores. Creación y
+consulta rechazadas devuelven `{ok: false, error}`. Códigos estables:
+`INVALID_DATE`, `INVALID_STATE`, `INVALID_RECORD`, `INVALID_PURCHASE`,
+`BEFORE_ACTIVATION`, `DUPLICATE_SOURCE`, `UNKNOWN_ITEM`, `ALREADY_OWNED`,
+`INSUFFICIENT_FUNDS`. Se valida primero estado, luego forma de entrada, activación
+y duplicados/compra. El saldo insuficiente nunca genera un cargo.
+
+Comprobación con datos ficticios, sin navegador ni almacenamiento:
+
+```bash
+node --test tests/coins-economy.test.cjs
+node --test tests/*.test.cjs
+```
+
+S1 cubre tarifas diarias y catálogo; S3–S4 se limitan aquí al modelo puro y la
+activación sin retrospectiva. `addRec`, `recordPractice`, `finishRun`, XP,
+recuperación, registros y Vestuario no se modifican. No hay integración compartida
+ni cambios a `index.html`, service worker o CI.
 
 ---
 
@@ -204,7 +227,7 @@ function buyItem(storage, itemId) → { success, reason, newBalance }
 - [ ] Inventario de objetos comprados
 - [ ] Equipar/cambiar cosmética
 - [ ] Extender catálogo (10+ items)
-- [ ] Bonificadores por racha (7, 30, 100 días)
+- [ ] Resolver disparadores semanal/especial antes de integrar pagos (sin asumir rachas)
 - [ ] Leaderboard local (mi progreso semanal/mensual)
 
 ---
@@ -227,6 +250,9 @@ function buyItem(storage, itemId) → { success, reason, newBalance }
 
 ---
 
-## Especificación funcional cerrada
+## Alcance verificado y siguiente paso
 
-Ready for implementation: functions, tests, persistence schema approved.
+T1 entrega solo el modelo puro y sus pruebas. Las tarifas diarias y precios siguen
+aprobados; las tarifas semanal 25/especial 75 quedan sin mecanismo de pago.
+Siguiente slice: decidir disparadores y política de integración/importación antes
+de conectar guardados confirmados, persistencia, tienda, inventario o misiones.
