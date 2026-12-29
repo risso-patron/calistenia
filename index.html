@@ -139,6 +139,11 @@ section.blk{padding-block:28px}
   <p><button data-a="showMemory">Ver copia de la sesión actual</button> <button id="showOriginal" data-a="showOriginal" hidden>Ver copia original</button> <button id="retryStorage" data-a="retryStorage" hidden>Reintentar guardado</button></p>
   <textarea id="storageCopy" hidden readonly aria-label="Copia de recuperación; selecciona y copia el texto" rows="5" style="width:100%"></textarea>
 </aside>
+<aside id="coinNotice" class="wrap" hidden aria-label="Estado de las monedas">
+  <p id="coinMessage" role="alert"></p>
+  <button data-a="retryCoins">Reintentar monedas</button>
+  <textarea id="coinRecovery" hidden readonly rows="5" aria-label="Copia de monedas no importada; conserva este texto" style="width:100%"></textarea>
+</aside>
 <main id="main">
   <section id="boot" class="wrap" style="margin-top:32px">
     <h1>Abriendo Mi Dojo…</h1>
@@ -1055,6 +1060,8 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
 }
 </style>
 
+<script src="src/coins-economy.js"></script>
+<script src="src/coins-persistence.js"></script>
 <script>
 (function(){
 function $(selector){return document.querySelector(selector)}
@@ -2464,6 +2471,51 @@ const tgt=L=>`${L.t[0]}–${L.t[1]} ${L.u==='s'?'s':'repeticiones'}${L.s?' por l
 
 /* ---------- Estado y guardado ---------- */
 const ST={recs:[],run:null,over:null,track:'push',sound:true,med:null,tts:null,voice:false};
+let coinStore=null,coinIssue='',coinBalance=0,coinRecovery='';
+const coinUnjournaled=new Map();
+function coinStatus(result){
+  if(result.ok){coinBalance=result.balance??coinBalance;if(!coinUnjournaled.size&&!coinRecovery)coinIssue=''}
+  else coinIssue=result.error==='BACKUP_CONFLICT'?'Monedas: se conserva tu saldo local. La copia importada no se ha mezclado ni reemplazado. Conserva el archivo original.':
+    'Las monedas no se pudieron guardar o recuperar. El historial se guarda por separado. Reintenta o conserva una copia antes de cerrar; la recuperación podría requerir intervención.';
+  const notice=typeof document!=='undefined'&&document.getElementById('coinNotice');
+  if(notice){notice.hidden=!coinIssue;document.getElementById('coinMessage').textContent=coinIssue;
+    const recovery=document.getElementById('coinRecovery');recovery.hidden=!coinRecovery;recovery.value=coinRecovery;
+    const balance=document.getElementById('coinBalance');if(balance)balance.textContent=coinBalance+' Dojo Coins';}
+  return result;
+}
+function coinReconcile(){if(coinStore)coinStore.reconcile().then(coinStatus)}
+function coinBeforeUnload(event){if(coinUnjournaled.size){event.preventDefault();event.returnValue=''}}
+function coinQueue(record,details){
+  if(!details||!coinStore)return;
+  const pending={record:JSON.parse(JSON.stringify(record)),...details};
+  coinUnjournaled.set(record.id,pending);
+  if(typeof window!=='undefined')window.addEventListener('beforeunload',coinBeforeUnload);
+  coinStore.enqueue(pending.record,pending.seconds,pending.startedAt).then(result=>{
+    if(result.ok)coinUnjournaled.delete(record.id);
+    if(!coinUnjournaled.size&&typeof window!=='undefined')window.removeEventListener('beforeunload',coinBeforeUnload);
+    coinStatus(result);
+  });
+}
+function retryCoins(){
+  for(const pending of coinUnjournaled.values())coinQueue(pending.record,pending);
+  coinReconcile();
+}
+function coinRestore(value,original){
+  if(!coinStore){coinRecovery=original;coinStatus({ok:false,error:'COINS_UNAVAILABLE'});return}
+  coinStore.restore(value).then(result=>{
+    if(!result.ok)coinRecovery=original;
+    else coinRecovery='';
+    coinStatus(result);
+  });
+}
+function startCoins(){
+  if(typeof CoinsPersistence==='undefined'||typeof CoinsEconomy==='undefined'){coinStatus({ok:false,error:'MODULE_UNAVAILABLE'});return}
+  try{
+    coinStore=CoinsPersistence.create({storage:localStorage,locks:typeof navigator!=='undefined'?navigator.locks:null,
+      model:CoinsEconomy,now:()=>Date.now(),date:ts=>dstr(new Date(ts)),validRecord,hasUnjournaled:()=>coinUnjournaled.size>0});
+    coinStore.initialize().then(coinStatus);
+  }catch{coinStatus({ok:false,error:'COINS_UNAVAILABLE'})}
+}
 let DB=null;
 const HISTORY_KEY='f15-recs';
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -2539,10 +2591,11 @@ function saveLocal(){
   try{
     const raw=JSON.stringify(ST.recs);
     localStorage.setItem(HISTORY_KEY,raw);lastRaw=raw;
-    recoveryRaw=null;setStorageIssue('');sync('Guardado en este dispositivo');return true;
+    recoveryRaw=null;setStorageIssue('');sync('Guardado en este dispositivo');coinReconcile();return true;
   }catch(e){setStorageIssue('write');sync('');return false}
 }
 loadLocal();
+startCoins();
 try{ST.sound=localStorage.getItem('f15-sound')!=='0'}catch(e){}
 function sendRemote(r){
   if(DB)Promise.resolve().then(()=>DB.db.doc(DB.col+'/'+r.id).set(r)).catch(()=>sync('Sin conexión: guardado en este dispositivo'));
@@ -2561,9 +2614,10 @@ function uniqueRecord(r){
   }
   return r;
 }
-function addRec(r){
+function addRec(r,coinSource){
   if(!validRecord(r)){toast('No se pudo registrar la sesión: datos no válidos.');return false}
   r=uniqueRecord(r);
+  coinQueue(r,coinSource);
   ST.recs.push(r);const saved=saveLocal();
   if(saved)sendRemote(r);
   return saved;
@@ -2735,11 +2789,11 @@ function gearName(item){
 function gearAvailable(item,count,xp){
   return item.xp!==undefined?xp>=item.xp:count>=RANKS[item.level].min;
 }
-function recordPractice(record,onBadge){
+function recordPractice(record,onBadge,coinSource){
   const base=experience(ST.recs);
   const priorWeek=weeklyChallenges(ST.recs,record.date);
   const before=dojoMilestones(ST.recs,record.date);
-  addRec(record);
+  addRec(record,coinSource);
   const after=dojoMilestones(ST.recs,record.date);
   const rewards=[];
   if(after.trained&&!before.trained)rewards.push('Misión cumplida · Entrenamiento');
@@ -3111,7 +3165,13 @@ function toast(t){let el=document.getElementById('toast');if(!el){el=document.cr
 
 /* ---------- Copia de seguridad ---------- */
 // Mantener el identificador de las copias v1 anteriores al cambio de nombre.
-function exportData(){return JSON.stringify({app:'fuerza15',v:1,recs:ST.recs})}
+function exportData(){
+  const data={app:'fuerza15',v:1,recs:ST.recs},coins=coinStore?.exportState();
+  if(coins?.ok&&coins.value)data.coins=coins.value;
+  else if(coins&&!coins.ok){try{data.coinsRecoveryRaw=localStorage.getItem('f15-coins-v1')}catch{}}
+  if(coinUnjournaled.size)data.coinsUnjournaled=[...coinUnjournaled.values()];
+  return JSON.stringify(data);
+}
 function previewBackup(txt){
   let d;try{d=JSON.parse(txt)}catch(e){return 'El texto no es una copia válida.'}
   if(!Array.isArray(d)&&(!isObject(d)||(own(d,'app')&&d.app!=='fuerza15')||(own(d,'v')&&d.v!==1)))return 'La copia no corresponde a una versión compatible de Mi Dojo.';
@@ -3122,7 +3182,7 @@ function previewBackup(txt){
     if(have.has(r.id)){duplicates++;continue}
     have.add(r.id);added.push(r);
   }
-  return {added,invalid,duplicates};
+  return {...(isObject(d)&&own(d,'coins')?{coins:d.coins}:{}),added,invalid,duplicates};
 }
 function importData(txt){
   const result=previewBackup(txt);
@@ -3132,6 +3192,7 @@ function importData(txt){
   if(added.length)ST.recs.sort((a,b)=>a.ts-b.ts);
   const saved=added.length||storageIssue==='write'?saveLocal():!storageIssue;
   if(saved)added.forEach(sendRemote);
+  if(own(result,'coins'))coinRestore(result.coins,txt);
   render();
   let msg=saved&&added.length===1?"Se importó 1 registro.":saved?`Importadas ${added.length} sesiones nuevas.`:`Añadidas ${added.length} sesiones en memoria; no guardadas en el dispositivo.`;
   if(invalid)msg+=` ${invalid} registros no válidos omitidos.`;
@@ -3141,7 +3202,7 @@ function importData(txt){
 
 function backupPanel(){
   return `<section class="blk wrap backup"><h2>Copia de seguridad</h2>
-    <p>Guarda tu historial de entrenos, meditaciones y ajustes de nivel. La sesión pendiente y las preferencias se quedan en este dispositivo.</p>
+    <p>Guarda tu historial de entrenos, meditaciones, ajustes de nivel y monedas disponibles, incluidas sus recompensas pendientes. La sesión pendiente y las preferencias se quedan en este dispositivo. Las monedas de otra copia solo se restauran si no hay movimientos de monedas locales; nunca se suman saldos.</p>
     <p class="mut small">El archivo incluye tus registros de molestias. Guárdalo en un lugar privado.</p>
     <div class="seg"><button data-a="downloadBackup">Descargar archivo JSON</button><button data-a="copyData">Copiar mis datos</button></div>
     <details id="importPanel"><summary>Importar una copia</summary>
@@ -3158,7 +3219,7 @@ function reviewBackup(){
   const ok=typeof result!=='string';
   $('#impMsg').textContent=ok?
     `Nuevos registros · ${result.added.length}. Duplicados · ${result.duplicates}. No válidos · ${result.invalid}. Se conservará tu historial actual.`:result;
-  $('[data-a=impData]').hidden=!ok||!result.added.length;
+  $('[data-a=impData]').hidden=!ok||(!result.added.length&&!own(result,'coins'));
 }
 async function readBackupFile(input){
   const file=input.files[0];
@@ -3720,7 +3781,7 @@ function finishRun(){
   let badge=false,rewards=[];
   if(ST.recs.some(r=>sameRecord(r,run.pendingRecord)))saveLocal();
   else{
-    rewards=recordPractice(run.pendingRecord,()=>{badge=true});
+    rewards=recordPractice(run.pendingRecord,()=>{badge=true},{startedAt:run.t0});
     run.pendingOutcome={badge,rewards,oldCount:old.length};
   }
   if(storageIssue){run.saveFailed=true;renderRun();return false}
@@ -4946,7 +5007,7 @@ let medT=null;
 function startTrack(type){
   // The approved mix already includes the slower narration.
   const audio=new Audio();
-  const m=ST.med={type,min:15,audio,done:false};
+  const m=ST.med={type,min:15,audio,done:false,t0:Date.now()};
   render();
   const active=()=>ST.med===m&&!m.done;
   function update(){
@@ -4972,7 +5033,7 @@ function startTrack(type){
     if(!active())return;
     m.done=true;
     keepAwake(false);
-    m.rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type,mins:15});
+    m.rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type,mins:15},null,{startedAt:m.t0,seconds:Math.floor(audio.currentTime)});
     render();
   };
   m.play=()=>audio.play().catch(e=>{if(e.name!=='AbortError')failed()});
@@ -4993,7 +5054,7 @@ function medTick(){
   const ps=$('#phs');if(ps)ps.textContent=m.lab+' '+Math.max(1,Math.ceil((m.phEnd-Date.now())/1000));
   const pi=Math.min(T.pr.length-1,Math.floor(el/m.total*T.pr.length));
   if(pi!==m.pi){m.pi=pi;const p=$('#pr');if(p)p.textContent=T.pr[pi];if(ST.voice&&ST.tts)ST.tts.speak(T.pr[pi],{language:'es',rate:.9}).catch(()=>{})}
-  if(el>=m.total){clearInterval(medT);chime();keepAwake(false);m.done=true;m.rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins:m.min});render()}
+  if(el>=m.total){clearInterval(medT);chime();keepAwake(false);m.done=true;m.rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins:m.min},null,{startedAt:m.t0,seconds:Math.floor(Math.min(el,m.total)/1000)});render()}
 }
 function medStop(){
   const m=ST.med;clearInterval(medT);keepAwake(false);if(ST.tts)try{ST.tts.stop()}catch(e){}
@@ -5002,7 +5063,7 @@ function medStop(){
   if(m&&!m.done){
     const mins=m.audio?Math.floor(m.seconds/60):Math.round((Date.now()-m.t0)/60000);
     if(mins>=1){
-      const rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins});
+      const rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins},null,{startedAt:m.t0,seconds:Math.floor(m.audio?m.seconds:(Date.now()-m.t0)/1000)});
       if(rewards.length&&!storageIssue)toast(rewards.join(' · '));
     }
   }
@@ -5359,6 +5420,7 @@ document.addEventListener('click',e=>{
       const t=$('#storageCopy');t.value=a==='showOriginal'?recoveryRaw:exportData();t.hidden=false;t.focus();t.select();break;
     }
     case 'retryStorage':retryHistory();break;
+    case 'retryCoins':retryCoins();break;
   }
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='reps'){e.preventDefault();const b=document.querySelector('[data-a=save]');if(b)b.click()}});

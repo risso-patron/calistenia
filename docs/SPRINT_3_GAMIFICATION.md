@@ -3,7 +3,7 @@
 **Fecha:** 2026-12-29  
 **Decisiones aprobadas:** Generoso en ganancias + Desafiante en precios  
 **Narrativa:** Monedas como respeto de Sensei Ren; tienda del dojo curada por Ren  
-**Estado:** Modelo puro aislado implementado y probado; sin integración, persistencia ni UI
+**Estado:** Modelo puro verificado; integración de guardado, recuperación y respaldo implementada en rama local, pendiente de verificación independiente/revisión. Tienda y equipamiento pendientes.
 
 ---
 
@@ -112,8 +112,7 @@ correcta. El modelo valida la forma, no autentica datos ni comprueba el guardado
 Tampoco consulta el reloj: admite fechas explícitas posteriores a la activación,
 incluso entregadas fuera de orden. La integración deberá evitar entradas futuras.
 
-Persistencia versionada, respaldos, importación, reconciliación y coordinación entre
-pestañas están pendientes; los respaldos y helpers actuales siguen sin cambios.
+La integración local usa `src/coins-persistence.js`, descrita en la sección 7. Los helpers de historial mantienen su contrato: las monedas fallidas no bloquean una sesión. Los pagos semanal/especial y la tienda siguen pendientes.
 
 ---
 
@@ -172,7 +171,7 @@ Pista: "Cuatro días de práctica. Los días de descanso también cuentan en tu 
 ## 5. API pública implementada y comprobación
 
 Carga como script clásico mediante `globalThis.CoinsEconomy`, o en Node con
-`require('../src/coins-economy.js')`. No está incluido en `index.html` todavía.
+`require('../src/coins-economy.js')`. `index.html` carga el modelo y el adaptador como scripts clásicos; el service worker v4 incluye ambos para uso offline.
 
 | Exportación | Contrato |
 |---|---|
@@ -256,3 +255,65 @@ T1 entrega solo el modelo puro y sus pruebas. Las tarifas diarias y precios sigu
 aprobados; las tarifas semanal 25/especial 75 quedan sin mecanismo de pago.
 Siguiente slice: decidir disparadores y política de integración/importación antes
 de conectar guardados confirmados, persistencia, tienda, inventario o misiones.
+
+
+## 7. Persistencia e integración local (T2)
+
+Decisiones confirmadas por formulario: historial primero ante fallos de monedas;
+no sumar ni reemplazar economías locales al importar; meditación registrada con
+segundos reales, conservando los criterios actuales de descarte.
+
+La clave `f15-coins-v1` guarda un envoltorio `{v:1, activatedAt, state, pending}`.
+`state` es el modelo puro; `pending` conserva la instantánea exacta del registro,
+segundos reales y momento de inicio. Un Web Lock de origen serializa las mutaciones
+de monedas y relee el estado dentro del lock. Sin Web Locks no se escriben monedas;
+el historial sigue funcionando y se muestra el aviso separado. Las pestañas viejas
+que no usan este protocolo no forman parte de esa garantía.
+
+Solo `recordPractice` desde finalizaciones locales recibe datos de recompensa.
+Los imports, la sincronización remota y la lectura inicial nunca crean premios.
+El ID se toma después de resolver colisiones con `uniqueRecord`. Una práctica
+iniciada antes del corte de activación no gana monedas, aunque termine después.
+
+El adaptador guarda primero una intención sin saldo. Solo acredita cuando la
+instantánea coincide con un registro en `f15-recs`; el ledger y la eliminación de
+la intención se escriben juntos. Si falla esa última escritura, la intención
+persistida permite reconciliar en el siguiente guardado/reintento/arranque.
+Si falla incluso la intención, la sesión puede guardarse: se avisa y se conserva
+en memoria para reintentar. Cerrar antes de copiar/reintentar puede perder esa
+recompensa; el historial no se pierde. No se prometen monedas exactamente una vez
+cuando no se pudo guardar ninguna copia de su intención.
+
+Las meditaciones usan segundos transcurridos o posición de audio, nunca los minutos
+redondeados del historial. Se conservan los criterios de registro existentes; no
+se agrega historial de intentos que antes se descartaban. XP y misiones anteriores
+conservan su interpretación de minutos.
+
+`exportData()` mantiene `{app:'fuerza15',v:1,recs}` y agrega `coins` cuando existe
+una economía validada; incluye pendientes. Si no hay economía, el sobre anterior
+queda intacto. Una economía corrupta no se reinicia ni sobrescribe: se ofrece su
+texto original en `coinsRecoveryRaw`. Intenciones no journalizadas en memoria se
+exportan como `coinsUnjournaled` para recuperación manual; no se importan ni pagan
+automáticamente.
+
+Importar historiales antiguos no genera monedas. La extensión `coins` se valida
+por separado y solo restaura si no hay ledger/intenciones locales, incluidas las recompensas pendientes en memoria de la pestaña. La comprobación se realiza dentro del Web Lock, después de esperar su turno; una economía
+idéntica es un no-op. Ante conflicto o copia inválida no se cambia el saldo local.
+El aviso conserva el texto recibido en un campo de copia de recuperación y el
+archivo/textarea original permanece disponible. Se admite restauración de solo
+monedas aunque no haya registros nuevos. Nunca se unen ledgers ni se suman saldos.
+
+Comprobación:
+
+```bash
+node --test tests/coins-persistence.test.cjs tests/coins-app.test.cjs
+node --test tests/*.test.cjs
+python tests/coins_browser.py  # requiere Playwright y Chrome ya disponibles
+```
+
+Chrome usa contextos temporales y datos ficticios: comprobó el umbral real de
+meditación, el fallo/reintento de monedas sin bloquear historial, deduplicación
+tras recarga y carga offline de ambos módulos. La primera prueba offline reveló
+que la comparación de navegación no quitaba `#meditar`; se corrigió para quitar
+consulta y fragmento. La repetición pasó. No equivale a una prueba en teléfono
+físico ni valida todavía la tienda, que no está implementada.

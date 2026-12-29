@@ -1,10 +1,10 @@
 const base=self.registration.scope;
 const prefix='dojo-shell:'+base;
-const shell=prefix+'v3';
+const shell=prefix+'v4';
 const audioCache='dojo-audio:'+base;
 const home=new URL('index.html',base).href;
 const assets=[
-  'index.html','manifest.webmanifest',
+  'index.html','manifest.webmanifest','src/coins-economy.js','src/coins-persistence.js',
   'assets/aki.webp',
   'assets/cascada.webp',
   'assets/discipulos.webp',
@@ -81,7 +81,7 @@ async function playAudio(request){
 self.addEventListener('fetch',event=>{
   const request=event.request;
   if(request.method!=='GET'||!request.url.startsWith(base))return;
-  const url=request.url.split('?')[0];
+  const url=request.url.split(/[?#]/)[0];
   if(request.mode==='navigate'&&(url===base||url===home)){
     event.respondWith(openPage(request));
   }else if(url.startsWith(base+'audio/')){
