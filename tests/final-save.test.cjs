@@ -29,6 +29,16 @@ function app(state={data:new Map(),failHistory:false,failDraft:false,writes:0}){
     draft:()=>run('readDraft()')};
 }
 require('./final-save-extra.test.cjs')(app);
+test('completion resets visit choices without discarding configured rest times',()=>{
+  const c=app();
+  const rest={prep:20,sideTrans:10,between:50,rounds:40};
+  c.run('preparation='+JSON.stringify({minutes:5,feeling:'low',restTimes:rest}));
+  c.start();c.run('finishRun()');
+  assert.equal(c.run('!!ST.run.done'),true);
+  assert.equal(c.records().length,1);
+  assert.deepEqual(JSON.parse(c.run('JSON.stringify(preparation)')),{minutes:0,feeling:'normal',restTimes:rest});
+  assert.equal(c.run("buildSteps('A',DEF,preparation).find(s=>s.k==='rest').secs"),20);
+});
 test('final save retains recoverable workout after quota failure and reload, without duplicates',()=>{
   const c=app();c.start();const previous=c.state.data.get('f15-recs');
   c.state.failHistory=true;c.run('finishRun()');
