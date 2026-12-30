@@ -10,6 +10,157 @@ from threading import Thread
 from playwright.sync_api import sync_playwright
 
 
+def check_storage(browser, url):
+    """Native IndexedDB, fictional state, public storage API; no app startup."""
+    cases = ['empty', 'copy', 'equal', 'advanced', 'conflict', 'invalid',
+             'abort', 'verify', 'changed', 'cleanup', 'client', 'denied',
+             'blocked', 'quota', 'mismatch', 'invalid_idb']
+    failures = []
+    for case in cases:
+        context = browser.new_context(service_workers='block')
+        try:
+            page = context.new_page()
+            page.goto(url + 'tests/')
+            page.add_script_tag(url=url + 'src/coins-economy.js')
+            if (Path(__file__).resolve().parent.parent / 'src/coins-storage.js').exists():
+                page.add_script_tag(url=url + 'src/coins-storage.js')
+            else:
+                # Behavioral RED, rather than a missing-script loader failure.
+                page.add_script_tag(content="""window.CoinsStorage={create:()=>({
+                  read:async()=>undefined,
+                  write:async()=>{throw Error('NOT_IMPLEMENTED')},
+                  migrate:async()=>{throw Error('NOT_IMPLEMENTED')}
+                })};""")
+            page.evaluate("""async mode=>{
+              const check=(ok,message)=>{if(!ok)throw Error(mode+': '+message)};
+              const expect=async(fn,code)=>{
+                let error;try{await fn()}catch(e){error=e.message}
+                check(error===code,'expected '+code+', got '+error);
+              };
+              const key='f15-coins-v1',history='[{"id":"fictional-history"}]';
+              localStorage.setItem('f15-recs',history);
+              localStorage.setItem('unrelated','preserve me');
+              const activation=1800000000000,date='2026-12-29';
+              let state=CoinsEconomy.createState(date).state;
+              state=CoinsEconomy.confirmActivity(state,{id:'s-storage',activity:'movement',
+                date,timestamp:activation+10,confirmed:true}).state;
+              const envelope={v:1,activatedAt:activation,state,pending:[{
+                record:{id:'m-storage',kind:'med',ts:activation+20,date,type:'calm',mins:3},
+                seconds:181,startedAt:activation+1
+              }]};
+              const raw=' \\n'+JSON.stringify(envelope,null,2)+'\\t ';
+              const validate=v=>v&&v.v===1&&Number.isSafeInteger(v.activatedAt)&&
+                Array.isArray(v.pending)&&CoinsEconomy.getBalance(v.state).ok;
+              const options={storage:localStorage,validate};
+              const vault=CoinsStorage.create({indexedDB,locks:navigator.locks});
+              if(mode!=='empty')localStorage.setItem(key,raw);
+              if(['equal','advanced','conflict','invalid_idb'].includes(mode)){
+                const saved=JSON.parse(JSON.stringify(envelope));
+                if(mode==='advanced'){
+                  saved.state=CoinsEconomy.confirmActivity(saved.state,{id:'s-next',activity:'movement',
+                    date,timestamp:activation+30,confirmed:true}).state;
+                  saved.pending=[];
+                }
+                if(mode==='conflict')saved.activatedAt--;
+                await vault.write({v:1,raw:mode==='invalid_idb'?'{broken':JSON.stringify(saved),
+                  legacyRaw:mode==='advanced'?raw:null});
+              }
+              const before=await vault.read();
+              if(mode==='empty'){
+                check(await vault.migrate(options)===undefined,'cold migration must not activate');
+                check(await vault.read()===undefined,'cold migration wrote an economy');
+              }else if(['copy','equal','advanced'].includes(mode)){
+                const result=await vault.migrate(options),stored=await vault.read();
+                check(JSON.stringify(stored)===JSON.stringify(result),'returned state not durable');
+                check(stored.legacyRaw===raw,'lost exact migration provenance');
+                check(localStorage.getItem(key)===null,'verified legacy not removed');
+                if(mode==='copy')check(stored.raw===raw,'copy changed envelope bytes');
+                if(mode==='equal')check(stored.raw===before.raw,'equal state replaced');
+                if(mode==='advanced')check(stored.raw===before.raw,'replayed old economy');
+                const parsed=JSON.parse(stored.raw);
+                check(parsed.activatedAt===activation,'activation changed');
+                check(CoinsEconomy.getBalance(parsed.state).balance===15,'earned balance changed');
+                if(mode!=='advanced')check(parsed.pending[0].seconds===181,'pending seconds lost');
+                const again=await vault.migrate(options);
+                check(JSON.stringify(again)===JSON.stringify(stored),'migration not idempotent');
+              }else if(mode==='conflict'||mode==='invalid_idb'){
+                await expect(()=>vault.migrate(options),mode==='conflict'?'MIGRATION_CONFLICT':'INVALID_STATE');
+                check(JSON.stringify(await vault.read())===JSON.stringify(before),'existing IDB changed');
+                check(localStorage.getItem(key)===raw,'conflicting legacy changed');
+              }else if(mode==='invalid'){
+                localStorage.setItem(key,'{broken');
+                await expect(()=>vault.migrate(options),'INVALID_STATE');
+                check(await vault.read()===undefined,'invalid legacy copied');
+                check(localStorage.getItem(key)==='{broken','invalid source changed');
+              }else if(mode==='client'){
+                let release;
+                const held=new Promise(resolve=>navigator.locks.request('mi-dojo-coins-clients-v1',
+                  {mode:'shared'},()=>{resolve();return new Promise(done=>{release=done})}));
+                await held;
+                try{await expect(()=>vault.migrate(options),'MIGRATION_BUSY')}
+                finally{release()}
+                check(await vault.read()===undefined,'migration ignored live client');
+                check(localStorage.getItem(key)===raw,'busy migration deleted source');
+              }else if(mode==='denied'||mode==='blocked'){
+                const factory={open:()=>{
+                  if(mode==='denied')throw new DOMException('fictional denial','SecurityError');
+                  const request={};queueMicrotask(()=>request.onblocked());return request;
+                }};
+                const unavailable=CoinsStorage.create({indexedDB:factory,locks:navigator.locks});
+                await expect(()=>unavailable.migrate(options),mode==='denied'?'OPEN_FAILED':'OPEN_BLOCKED');
+                check(localStorage.getItem(key)===raw,'unavailable IDB deleted source');
+                check(await vault.read()===undefined,'unavailable IDB wrote state');
+              }else if(mode==='cleanup'){
+                const storage={getItem:k=>localStorage.getItem(k),removeItem:()=>{
+                  throw new DOMException('fictional cleanup denial','SecurityError');
+                }};
+                await expect(()=>vault.migrate({storage,validate}),'CLEANUP_FAILED');
+                check((await vault.read()).raw===raw,'cleanup failure lost committed copy');
+                check(localStorage.getItem(key)===raw,'cleanup failure lost source');
+              }else{
+                // Inject at native API boundaries; successful request != committed transaction.
+                const put=IDBObjectStore.prototype.put,get=IDBObjectStore.prototype.get;
+                let committed=false;
+                IDBObjectStore.prototype.put=function(value,k){
+                  if(mode==='quota')throw new DOMException('fictional quota','QuotaExceededError');
+                  const tx=this.transaction;
+                  tx.addEventListener('complete',()=>{
+                    committed=true;
+                    if(mode==='changed')localStorage.setItem(key,'{changed');
+                  });
+                  const request=put.call(this,mode==='mismatch'?{...value,raw:value.raw+' '}:value,k);
+                  if(mode==='abort')request.addEventListener('success',()=>tx.abort());
+                  return request;
+                };
+                IDBObjectStore.prototype.get=function(k){
+                  if(mode==='verify'&&committed)throw Error('fictional verification read denial');
+                  return get.call(this,k);
+                };
+                try{
+                  await expect(()=>vault.migrate(options),{
+                    abort:'WRITE_FAILED',verify:'VERIFY_FAILED',changed:'MIGRATION_CONFLICT',
+                    quota:'WRITE_FAILED',mismatch:'VERIFY_FAILED'
+                  }[mode]);
+                }finally{IDBObjectStore.prototype.put=put;IDBObjectStore.prototype.get=get}
+                const stored=await vault.read();
+                if(mode==='abort'||mode==='quota')check(stored===undefined,'failed transaction persisted');
+                else check(stored.legacyRaw===raw,'committed provenance lost');
+                check(localStorage.getItem(key)===(mode==='changed'?'{changed':raw),'failure deleted source');
+              }
+              check(localStorage.getItem('f15-recs')===history,'history bytes changed');
+              check(localStorage.getItem('unrelated')==='preserve me','unrelated state changed');
+              check(localStorage.length===(mode==='empty'||['copy','equal','advanced'].includes(mode)?2:3),
+                'unexpected localStorage keys');
+            }""", case)
+            print('PASS: native coin storage ' + case)
+        except Exception as error:
+            failures.append(case + ': ' + str(error))
+            print('FAIL: native coin storage ' + case)
+        finally:
+            context.close()
+    assert not failures, '\n'.join(failures)
+
+
 def check(browser, url):
     context = browser.new_context(viewport={"width": 375, "height": 800})
     page = context.new_page()
@@ -135,6 +286,7 @@ if __name__ == '__main__':
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(channel='chrome', headless=True, args=['--mute-audio'])
                 try:
+                    check_storage(browser, f'http://127.0.0.1:{server.server_port}/')
                     check(browser, f'http://127.0.0.1:{server.server_port}/')
                     check_restore(browser, f'http://127.0.0.1:{server.server_port}/')
                 finally:
