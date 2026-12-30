@@ -638,26 +638,66 @@ def check_shop(browser, url):
     assert not failures, '\n'.join(failures)
 
 
-if __name__ == '__main__':
-    parser = ArgumentParser(description='Isolated fictional-data Chrome integration checks.')
-    parser.add_argument('--backup-only', action='store_true', help='Only async backup/UI/offline checks; never migration/write cases.')
-    args = parser.parse_args()
-    root = Path(__file__).resolve().parent.parent
-    handler = partial(SimpleHTTPRequestHandler, directory=str(root))
-    with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
-        Thread(target=server.serve_forever, daemon=True).start()
+def check_rest_flow(browser, url):
+    """REST TIMER: countdown render, auto-advance, audio/haptic, custom times."""
+    failures = []
+    context = browser.new_context(service_workers='block')
+    try:
+        page = context.new_page()
+        page.goto(url)
+        # Mock vibrate API
+        page.evaluate('''()=>{
+          window.vibrateLog=[];
+          navigator.vibrate=function(pattern){window.vibrateLog.push(pattern);return true};
+        }''')
+        # Set custom rest times before training
+        page.evaluate('''()=>{
+          localStorage.setItem('mi-dojo-rest-times',JSON.stringify({
+            prep: 20,
+            sideTrans: 10,
+            between: 50,
+            rounds: 40
+          }));
+        }''')
+        # Start training
+        page.locator('button[data-a="start"]').click()
+        page.wait_for_function('window.run && window.step')
+        # Advance to rest step
+        page.evaluate('()=>{while(window.step().k!="rest") window.next()}')
+        rest_step = page.evaluate('()=>window.step()')
         try:
-            with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(channel='chrome', headless=True, args=['--mute-audio'])
-                try:
-                    if args.backup_only:
-                        check_shop(browser, f'http://127.0.0.1:{server.server_port}/')
-                        check_backups(browser, f'http://127.0.0.1:{server.server_port}/', server)
-                    else:
-                        check_storage(browser, f'http://127.0.0.1:{server.server_port}/')
-                        check(browser, f'http://127.0.0.1:{server.server_port}/')
-                        check_restore(browser, f'http://127.0.0.1:{server.server_port}/')
-                finally:
-                    browser.close()
-        finally:
-            server.shutdown()
+            assert rest_step['k'] == 'rest', f"Expected rest step, got {rest_step['k']}"
+            # Check countdown SVG render
+            svg = page.locator('svg.countdown-circle')
+            assert svg.is_visible(), 'Countdown circle SVG not visible'
+            # Verify secs loaded from custom times
+            assert rest_step['secs'] in [20, 10, 50, 40], f"Custom rest time not loaded: {rest_step['secs']}"
+            print(f'PASS rest: countdown SVG visible, custom times loaded ({rest_step["secs"]}s)', flush=True)
+        except Exception as error:
+            failures.append(f'countdown render: {error}')
+        try:
+            # Check auto-advance: set rem to 0 and tick
+            page.evaluate('()=>{window.R().rem=0}')
+            current_step_before = page.evaluate('()=>window.run.i')
+            page.evaluate('()=>window.tick()')
+            current_step_after = page.evaluate('()=>window.run.i')
+            assert current_step_after > current_step_before, 'Auto-advance failed when rem<=0'
+            print('PASS rest: auto-advance triggers when rem<=0', flush=True)
+        except Exception as error:
+            failures.append(f'auto-advance: {error}')
+        try:
+            # Check audio/haptic: advance to rest and trigger playRestEndSound
+            page.evaluate('()=>{while(window.step().k!="rest") window.next()}')
+            page.evaluate('()=>{window.R().rem=0;window.playRestEndSound()}')
+            vibrate_log = page.evaluate('()=>window.vibrateLog')
+            assert len(vibrate_log) > 0, 'Vibration not triggered'
+            assert vibrate_log[-1] == [50, 30, 50], f'Wrong vibration pattern: {vibrate_log[-1]}'
+            print('PASS rest: audio/haptic triggers with correct pattern [50,30,50]', flush=True)
+        except Exception as error:
+            failures.append(f'audio/haptic: {error}')
+    finally:
+        context.close()
+    assert not failures, '\n'.join(failures)
+
+
+

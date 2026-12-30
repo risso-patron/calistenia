@@ -1070,6 +1070,11 @@ const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const pad=n=>String(n).padStart(2,'0');
 const dstr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const todayS=()=>dstr(new Date());
+function renderCountdownCircle(seconds,remaining){
+  const r=45,cx=50,cy=50,percent=Math.max(0,remaining/seconds),angle=percent*360,rad=angle*Math.PI/180,x1=cx+r*Math.sin(rad),y1=cy-r*Math.cos(rad),largeArc=angle>180?1:0;
+  const path=`M ${cx} ${cy-r} A ${r} ${r} 0 ${largeArc} 1 ${x1} ${y1}`;
+  return `<svg class="countdown-circle" viewBox="0 0 100 100" aria-label="Descanso ${Math.ceil(remaining)} segundos"><circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" stroke-width="2" opacity="0.2"/><path d="${path}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><text x="50" y="55" text-anchor="middle" font-size="28" font-weight="bold" fill="currentColor">${Math.ceil(remaining)}</text></svg>`;
+}
 const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+pad(s%60)};
 
 /* ---------- Figuras animadas ---------- */
@@ -3097,6 +3102,10 @@ addEventListener('pagehide',fadeOutBed);
 addEventListener('pageshow',syncLandscape);
 
 function beep(f=880,d=.12,v=.25){if(!ST.sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume().catch(()=>toast('No se pudo activar el sonido'));const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+function playRestEndSound(){
+  if(ST.sound)beep(990,.35);
+  if(navigator.vibrate)navigator.vibrate([50,30,50]);
+}
 const chime=()=>{beep(660,.6,.2);setTimeout(()=>beep(880,.6,.18),250);setTimeout(()=>beep(990,.9,.15),500)};
 let wake=null,wakeWanted=false,wakePending=false;
 async function keepAwake(on){
@@ -3122,10 +3131,45 @@ document.addEventListener('visibilitychange',()=>{
 /* ---------- Construcción del entreno ---------- */
 function timed(list,ph){const out=[];list.forEach(([m,s])=>{if(MOB[m].s){out.push({k:'t',m,secs:s,side:'Lado izquierdo',ph});out.push({k:'t',m,secs:s,side:'Lado derecho',ph})}else out.push({k:'t',m,secs:s,ph})});return out}
 // Preferencias de esta visita. El borrador conserva la elección de la sesión iniciada.
-let preparation={minutes:0,feeling:'normal'};
+let preparation={minutes:0,feeling:'normal',restTimes:{prep:15,sideTrans:8,between:60,rounds:45}};
 function validPreparation(p){
-  return isObject(p)&&[0,5,10,15].includes(p.minutes)&&['normal','low','wrists'].includes(p.feeling);
+  return isObject(p)&&[0,5,10,15].includes(p.minutes)&&['normal','low','wrists'].includes(p.feeling)&&(!p.restTimes||(isObject(p.restTimes)&&p.restTimes.prep>=5&&p.restTimes.between>=5));
 }
+function loadRestTimes(){
+  try{
+    const raw=localStorage.getItem('mi-dojo-rest-times');
+    if(raw){
+      const times=JSON.parse(raw);
+      preparation.restTimes={...preparation.restTimes,...times};
+    }
+  }catch{}
+}
+function saveRestTimes(){
+  try{localStorage.setItem('mi-dojo-rest-times',JSON.stringify(preparation.restTimes))}catch{}
+}
+function renderRestTimesModal(){
+  const rt=preparation.restTimes;
+  const dialog=document.createElement('dialog');
+  dialog.className='rest-settings';
+  dialog.innerHTML=`<header><h2>Tiempos de descanso</h2><form method="dialog"><button>Cerrar</button></form></header>
+  <div class="settings-grid">
+    <label>Preparación inicial<input type="number" min="5" max="120" step="5" value="${rt.prep}" data-field="prep" class="rest-input"> s</label>
+    <label>Cambio de lado<input type="number" min="5" max="120" step="5" value="${rt.sideTrans}" data-field="sideTrans" class="rest-input"> s</label>
+    <label>Entre ejercicios<input type="number" min="5" max="120" step="5" value="${rt.between}" data-field="between" class="rest-input"> s</label>
+    <label>Entre rondas<input type="number" min="5" max="120" step="5" value="${rt.rounds}" data-field="rounds" class="rest-input"> s</label>
+  </div>
+  <footer><button class="prim" data-a="saveRestTimes">Guardar</button></footer>`;
+  for(const input of dialog.querySelectorAll('.rest-input')){
+    input.onchange=()=>{
+      const val=Number(input.value);
+      if(val>=5)preparation.restTimes[input.dataset.field]=val;
+    };
+  }
+  dialog.querySelector('[data-a="saveRestTimes"]').onclick=()=>{saveRestTimes();dialog.close();toast('Tiempos de descanso guardados')};
+  return dialog;
+}
+loadRestTimes();
+
 function sessionPlan(day,{minutes=0,feeling='normal'}={}){
   const low=feeling==='low';
   if(feeling==='wrists')day='D';
@@ -3149,13 +3193,14 @@ function buildSteps(day,lv,options){
   if(plan.mob)st=Array.from({length:plan.blocks||1},(_,i)=>
     timed(plan.mob,plan.blocks>1?`Movilidad · ${i+1} de ${plan.blocks}`:'Movilidad')).flat();
   else{
-    st=timed(plan.warm,'Calentamiento');st.push({k:'rest',secs:15,lab:'Prepárate'});
+    const rt=preparation.restTimes;
+    st=timed(plan.warm,'Calentamiento');st.push({k:'rest',secs:rt.prep,lab:'Prepárate'});
     for(let r=1;r<=plan.rounds;r++)D.tr.forEach((tr,j)=>{
       const L=TR[tr].lv[lv[tr]-1];
-      if(L.u==='s'&&L.s){st.push({k:'set',tr,lv:lv[tr],r,side:'Lado izquierdo'});st.push({k:'rest',secs:8,lab:'Cambia de lado'});st.push({k:'set',tr,lv:lv[tr],r,side:'Lado derecho'})}
+      if(L.u==='s'&&L.s){st.push({k:'set',tr,lv:lv[tr],r,side:'Lado izquierdo'});st.push({k:'rest',secs:rt.sideTrans,lab:'Cambia de lado'});st.push({k:'set',tr,lv:lv[tr],r,side:'Lado derecho'})}
       else st.push({k:'set',tr,lv:lv[tr],r});
       const endR=j===D.tr.length-1;
-      if(!(r===plan.rounds&&endR))st.push({k:'rest',secs:endR?45:plan.rest,lab:endR?'Descanso entre rondas':'Descanso'});
+      if(!(r===plan.rounds&&endR))st.push({k:'rest',secs:endR?rt.rounds:rt.between,lab:endR?'Descanso entre rondas':'Descanso'});
     });
     st.push(...timed(plan.cool,'Vuelta a la calma'));
   }
@@ -3551,7 +3596,7 @@ function renderRun(){
     act=`<button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button data-a="skip">Saltar</button>`;
   }else if(s.k==='rest'){
     const nx=peek();
-    body=`<div class="rest">${restCompanion(run)}<div><p class="tgt">${s.lab}</p><div class="clock" id="clk">${fmt(run.rem/1000)}</div></div></div>${trainingGuide(s,run)}${nx?`<div class="nxt">${fig(demoOf(nx),'','',keyOf(nx))}<div><span class="small mut">Siguiente</span><b style="display:block">${nameOf(nx)}</b>${nx.k==='set'?`<span class="small">${tgt(Lof(nx))}</span>`:''}</div></div>`:''}`;
+    body=`<div class="rest">${restCompanion(run)}<div><p class="tgt">${s.lab}</p><div class="countdown-wrapper" id="clk">${renderCountdownCircle(s.secs, run.rem/1000)}</div></div></div>${trainingGuide(s,run)}${nx?`<div class="nxt">${fig(demoOf(nx),'','',keyOf(nx))}<div><span class="small mut">Siguiente</span><b style="display:block">${nameOf(nx)}</b>${nx.k==='set'?`<span class="small">${tgt(Lof(nx))}</span>`:''}</div></div>`:''}`;
     act=`<button data-a="add">+15 s</button><button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button class="prim" data-a="skip">Empezar ya</button>`;
   }else if(s.k==='set'){
     const T=TR[s.tr],L=Lof(s);
@@ -3724,7 +3769,11 @@ function tick(){
   run.rem=run.endAt-Date.now();const sec=Math.ceil(run.rem/1000);
   paintClock(run);
   if(sec<=3&&sec>0&&sec!==lastBeep){lastBeep=sec;beep(660)}
-  if(run.rem<=0){beep(990,.35);if(s.k==='set')logVal(s,Lof(s).t[1]);next()}
+  if(run.rem<=0){
+    if(s.k==='rest')playRestEndSound();
+    else{beep(990,.35);if(s.k==='set')logVal(s,Lof(s).t[1])}
+    next();
+  }
 }
 function showPromotion(award,replay=false){
   if(!award||$('dialog.promotion'))return;
@@ -4321,6 +4370,7 @@ ${pupil==='kai'?'<button class="arcade-open" data-a="arcade" aria-label="Ver a K
 ${preparationPanel()}
 <p class="meta" role="status">${sessionSummary(plan,st)}</p>
 <button class="${pending?'':'big'}" data-a="start">${pending?'Empezar otra sesión':'Empezar entreno'}</button>
+<button class="settings-rest" data-a="restSettings" aria-label="Ajustar tiempos de descanso">⚙ Descanso</button>
 <div class="today-switch" role="group" aria-label="Consultar en Hoy">
   <button data-today="routine" aria-pressed="true" aria-controls="todaySettings todayPlan">Rutina</button>
   <button data-today="missions" aria-pressed="false" aria-controls="todayMissions">Misiones</button>
@@ -5497,6 +5547,7 @@ document.addEventListener('click',e=>{
       if(readDraft())restoreRun();else startRun();
       break;
     case 'restore':restoreRun();break;
+    case 'restSettings':{const modal=renderRestTimesModal();document.body.append(modal);modal.showModal();break;}
     case 'install':installPrompt?.prompt();installPrompt=null;refreshOffline();break;
     case 'download':downloadTracks();break;
     case 'start':startRun();break;
