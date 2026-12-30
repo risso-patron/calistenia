@@ -2833,6 +2833,12 @@ function recordPractice(record,onBadge,coinSource){
   for(const item of xpGear){
     if(base.total<item.xp&&item.xp<=xp.total)rewards.push('Vestuario desbloqueado · '+gearName(item));
   }
+  if(record.kind==='train'){
+    localStorage.setItem('mi-dojo-last-train',new Date().toISOString());
+    postTrainNudge();
+    recoveryDayNudge();
+    overtrainingAlert();
+  }
   return rewards;
 }
 function daySet(){const m={};ST.recs.forEach(r=>{if(r.kind==='train'||r.kind==='med'){m[r.date]=m[r.date]||{};m[r.date][r.kind]=1}});return m}
@@ -3208,6 +3214,7 @@ function renderQuestionnaireP2(){
     <div class="questions">
       <label>¿Tienes más de 60 años? <input type="checkbox" data-q="7"></label>
       <label>¿Tienes sobrepeso que limita tu movimiento, o te molestan las articulaciones? <input type="checkbox" data-q="8"></label>
+      <label>Tu peso corporal (kg): <input type="number" data-q="weight" min="30" max="200" placeholder="70" value="${userProfile.weight||70}"></label>
     </div>
     <button class="prim" data-a="classifyProgram" style="margin-top:16px">Ver tu programa</button>
   </div>`;
@@ -3215,14 +3222,120 @@ function renderQuestionnaireP2(){
 function classifyProgram(){
   const q7=document.querySelector('[data-q="7"]')?.checked;
   const q8=document.querySelector('[data-q="8"]')?.checked;
+  const weight=Number(document.querySelector('[data-q="weight"]')?.value||70);
+  userProfile.weight=weight;
   const programNames={D:'D: Activo 60+',E:'E: Bajo impacto'};
   if(q7){userProfile.program='D';saveUserProfile();}
   else if(q8){userProfile.program='E';saveUserProfile();}
-  else{return false;}
+  else{saveUserProfile();return false;}
   const panel=$('#todayProfile');
   panel.innerHTML=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa asignado:</strong> ${programNames[userProfile.program]}</p><p class="small">Este programa está diseñado específicamente para ti.</p><button class="prim" data-a="continueProfile">Continuar</button></div>`;
   return true;
 }
+
+function getProteinRecommendation(){
+  if(!userProfile.weight)return 70*1.6;
+  const age=userProfile.age||30;
+  if(age>60)return userProfile.weight*1.1;  // 1-1,2 promedio 1,1
+  return userProfile.weight*1.6;  // 1,4-2 promedio 1,6
+}
+
+function renderNutritionPanel(){
+  if(!userProfile.nutritionGoal)return '';
+  const pauta=getPautaNutricion(userProfile.nutritionGoal);
+  const proteinRec=Math.round(getProteinRecommendation());
+  return `<div class="nutrition-panel" style="background:#f9f5ed;padding:16px;border-radius:8px;margin:12px 0;border-left:4px solid #d4a574">
+    <h3 style="margin:0 0 12px">Tu pauta nutricional</h3>
+    <p style="margin:0 0 8px;font-weight:bold">${pauta.title}</p>
+    <p style="margin:0 0 12px;font-size:13px">${pauta.desc}</p>
+    
+    <div style="background:white;padding:8px;border-radius:6px;margin:12px 0;font-size:12px">
+      <p style="margin:0 0 6px"><strong>Plato base:</strong> 1/2 vegetales, 1/4 proteína, 1/4 carbohidrato</p>
+      <p style="margin:0 0 6px"><strong>Proteína orientativa:</strong> ${proteinRec}g/día (${userProfile.weight}kg × ${userProfile.age>60?'1-1,2':'1,4-2'} g/kg)</p>
+      <p style="margin:0"><strong>Tips:</strong> ${pauta.tips.join(' • ')}</p>
+    </div>
+    
+    <button data-a="changeNutrition" style="font-size:12px">Cambiar objetivo nutricional</button>
+  </div>`;
+}
+
+let mealData={};
+function loadMeals(){
+  try{const raw=localStorage.getItem('mi-dojo-meals-v1');if(raw)mealData=JSON.parse(raw)}catch{}
+}
+function saveMeals(){
+  try{localStorage.setItem('mi-dojo-meals-v1',JSON.stringify(mealData))}catch{}
+}
+function getMealEntry(date){
+  return mealData[date]||{breakfast:{protein:0},lunch:{protein:0},dinner:{protein:0}};
+}
+function renderMealTracker(){
+  const today=todayS();
+  const meals=getMealEntry(today);
+  const proteinRec=Math.round(getProteinRecommendation());
+  const totalProtein=(meals.breakfast?.protein||0)+(meals.lunch?.protein||0)+(meals.dinner?.protein||0);
+  const percent=Math.round((totalProtein/proteinRec)*100);
+  const status=percent>=80?'✅':'⚠';
+  
+  return `<div class="meal-tracker" style="background:#f0f8ff;padding:16px;border-radius:8px;margin:12px 0;border-left:4px solid #4a90e2">
+    <h3 style="margin:0 0 12px">Tu seguimiento de nutrición hoy</h3>
+    <p style="margin:0 0 12px;font-size:12px">${status} ${totalProtein}g / ${proteinRec}g proteína (${percent}%)</p>
+    
+    <div style="margin:12px 0">
+      <label style="display:block;margin:0 0 6px">Desayuno (proteína en g): <input type="number" data-meal="breakfast" min="0" value="${meals.breakfast?.protein||0}" placeholder="25" style="width:60px"></label>
+      <label style="display:block;margin:0 0 6px">Almuerzo (proteína en g): <input type="number" data-meal="lunch" min="0" value="${meals.lunch?.protein||0}" placeholder="35" style="width:60px"></label>
+      <label style="display:block;margin:0 0 6px">Cena (proteína en g): <input type="number" data-meal="dinner" min="0" value="${meals.dinner?.protein||0}" placeholder="40" style="width:60px"></label>
+    </div>
+    
+    <button class="prim" data-a="saveMealEntry" style="font-size:12px">Guardar</button>
+  </div>`;
+}
+function checkProteinIntake(){
+  const today=todayS();
+  const meals=getMealEntry(today);
+  const totalProtein=(meals.breakfast?.protein||0)+(meals.lunch?.protein||0)+(meals.dinner?.protein||0);
+  const proteinRec=Math.round(getProteinRecommendation());
+  if(totalProtein<proteinRec*0.8){
+    toast(`⚠ Proteína baja hoy: ${totalProtein}g de ${proteinRec}g recomendados. Come más`);
+    return false;
+  }
+  return true;
+}
+loadMeals();
+
+function postTrainNudge(){
+  if(userProfile.nutritionGoal==='deficit'){
+    setTimeout(()=>{
+      toast('🍴 Post-entreno: dentro de 2h, proteína + carbos para recuperar');
+    },2000);
+  }
+}
+
+function recoveryDayNudge(){
+  const lastTrain=new Date(localStorage.getItem('mi-dojo-last-train')||Date.now());
+  const today=new Date();
+  const daysSinceTrain=Math.floor((today-lastTrain)/(1000*60*60*24));
+  if(daysSinceTrain>=1){
+    setTimeout(()=>{
+      toast('🚩 Día de recuperación. Hidratate + come bien + duerme');
+    },3000);
+  }
+}
+
+function overtrainingAlert(){
+  const trainCount=trains().length;
+  if(trainCount>=3&&userProfile.nutritionGoal==='deficit'){
+    const meals=getMealEntry(todayS());
+    const totalProtein=(meals.breakfast?.protein||0)+(meals.lunch?.protein||0)+(meals.dinner?.protein||0);
+    const proteinRec=Math.round(getProteinRecommendation());
+    if(totalProtein<proteinRec*0.9){
+      setTimeout(()=>{
+        toast('⚠ Muchos entrenamientos + deficit. Come más proteína para recuperar');
+      },4000);
+    }
+  }
+}
+
 function renderQuestionnaireP3(){
   return `<div class="questionnaire-step3">
     <h2>Paso 3: Tu nivel</h2>
@@ -4547,7 +4660,9 @@ function prepareTodayPanel(key){
     if(!userProfile.program){
       panel.innerHTML=renderQuestionnaireP1P2();
     }else{
-      panel.innerHTML=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa asignado:</strong> ${userProfile.program}</p><p><strong>Objetivo nutricional:</strong> ${userProfile.nutritionGoal||'Pendiente'}</p><p><strong>Test inicial:</strong> ${userProfile.testDate||'No completado'}</p><button class="prim" data-a="startTest">Iniciar test completo</button><button data-a="changeProgram" style="margin-left:8px">Cambiar programa</button></div>`;
+      let content=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa asignado:</strong> ${userProfile.program}</p><p><strong>Objetivo nutricional:</strong> ${userProfile.nutritionGoal||'Pendiente'}</p><p><strong>Test inicial:</strong> ${userProfile.testDate||'No completado'}</p><button class="prim" data-a="startTest">Iniciar test completo</button><button data-a="changeProgram" style="margin-left:8px">Cambiar programa</button></div>`;
+      if(userProfile.nutritionGoal){content+=renderNutritionPanel();content+=renderMealTracker();}
+      panel.innerHTML=content;
     }
   }else if(key==='shop'){
     const coinsRaw=localStorage.getItem('f15-coins-v1');
@@ -5878,6 +5993,8 @@ document.addEventListener('click',e=>{
     case 'continueProfile':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP4();document.querySelector('[name="special-condition"]')?.parentElement.addEventListener('change',e=>{document.getElementById('nutrition-options').style.display=e.target.value==='no'?'block':'none'});break;}
     case 'saveNutrition':{const special=document.querySelector('[name="special-condition"]:checked')?.value;if(special==='yes'){toast('⚠ Acude a un nutricionista o médico. Este test no aplica a tu situación.');break}const goal=document.querySelector('[name="nutrition-goal"]:checked')?.value;if(!goal){toast('⚠ Selecciona un objetivo nutricional');break}userProfile.nutritionGoal=goal;saveUserProfile();const pauta=getPautaNutricion(goal);const panel=$('#todayProfile');panel.innerHTML=`<div class="profile-summary"><h2>Tu pauta nutricional</h2><p><strong>${pauta.title}</strong></p><p>${pauta.desc}</p><p class="small"><strong>Tips:</strong> ${pauta.tips.join(' • ')}</p><p class="small mut">Proteína orientativa: 1,4-2 g/kg al día si entrenas fuerza; mayores de 60 años sanos, al menos 1-1,2 g/kg.</p><button class="prim" data-a="finishTest">Finalizar test</button></div>`;break;}
     case 'finishTest':{userProfile.testDate=new Date().toISOString().split('T')[0];saveUserProfile();const panel=$('#todayProfile');panel.innerHTML=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa:</strong> ${userProfile.program}</p><p><strong>Objetivo nutricional:</strong> ${userProfile.nutritionGoal}</p><p><strong>Test inicial:</strong> ${userProfile.testDate}</p><button class="prim" data-a="changeProgram">Cambiar programa</button></div>`;if(checkRetestingPrompt()){panel.innerHTML+=`<div style="margin-top:16px"><button class="prim" data-a="retest">Repetir test</button></div>`}break;}
+    case 'changeNutrition':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP4();document.querySelector('[name="special-condition"]')?.parentElement.addEventListener('change',e=>{document.getElementById('nutrition-options').style.display=e.target.value==='no'?'block':'none'});break;}
+    case 'saveMealEntry':{const today=todayS();const meals=getMealEntry(today);for(const input of document.querySelectorAll('[data-meal]')){meals[input.dataset.meal]={protein:Number(input.value)||0};}mealData[today]=meals;saveMeals();checkProteinIntake();const panel=$('#todayProfile');panel.innerHTML='';prepareTodayPanel('perfil');toast('✓ Meals guardadas');break;}
     case 'retest':{const weeks=checkWeeksSinceTest();if(weeks<12){toast(`⚠ Falta ${12-weeks} semanas para retesting (fue diseñado para 12 semanas)`);break}if(userProfile.testResults.week1&&userProfile.testResults.week12){const comp=renderRetestComparison();const panel=$('#todayProfile');panel.innerHTML=comp+`<button class="prim" data-a="newTest" style="margin-top:16px">Iniciar nuevo test</button>`;break}toast('📊 Registra tus nuevas medidas');const panel=$('#todayProfile');panel.innerHTML=renderTestMeasurements();break;}
     case 'newTest':{userProfile.testDate=null;userProfile.testResults.week12=null;saveUserProfile();const panel=$('#todayProfile');panel.innerHTML='';prepareTodayPanel('perfil');break;}
     case 'startTest':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP1P2();break;}
