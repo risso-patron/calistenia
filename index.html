@@ -1060,6 +1060,7 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
 }
 </style>
 
+<script src="src/coins-storage.js"></script>
 <script src="src/coins-economy.js"></script>
 <script src="src/coins-persistence.js"></script>
 <script>
@@ -3171,12 +3172,23 @@ function toast(t){let el=document.getElementById('toast');if(!el){el=document.cr
 
 /* ---------- Copia de seguridad ---------- */
 // Mantener el identificador de las copias v1 anteriores al cambio de nombre.
-function exportData(){
-  const data={app:'fuerza15',v:1,recs:ST.recs},coins=coinStore?.exportState();
+async function exportData(){
+  const data={app:'fuerza15',v:1,recs:ST.recs.slice()},coins=coinStore?.exportState();
   if(coins?.ok&&coins.value)data.coins=coins.value;
-  else if(coins&&!coins.ok){try{data.coinsRecoveryRaw=localStorage.getItem('f15-coins-v1')}catch{}}
+  else if(!coins||!coins.ok){try{const raw=localStorage.getItem('f15-coins-v1');if(raw!==null)data.coinsRecoveryRaw=raw}catch{data.coinsBackupIncomplete=true}}
   if(coinUnjournaled.size)data.coinsUnjournaled=[...coinUnjournaled.values()];
+  try{
+    const raw=await CoinsStorage.create().read();
+    if(raw!==undefined)data.coinsRecoveryIDB=raw;
+  }catch{data.coinsBackupIncomplete=true}
   return JSON.stringify(data);
+}
+function backupNotice(text){
+  const incomplete=JSON.parse(text).coinsBackupIncomplete;
+  const message=incomplete?'Copia incompleta: no pudimos leer todas las monedas. Conservá esta copia; no reemplaces otra completa.':'Copia preparada.';
+  const status=$('#backupStatus');if(status)status.textContent=message;
+  if(incomplete)toast(message);
+  return incomplete?message:'';
 }
 function previewBackup(txt){
   let d;try{d=JSON.parse(txt)}catch(e){return 'El texto no es una copia válida.'}
@@ -3209,6 +3221,7 @@ function importData(txt){
 function backupPanel(){
   return `<section class="blk wrap backup"><h2>Copia de seguridad</h2>
     <p>Guarda tu historial de entrenos, meditaciones, ajustes de nivel y monedas disponibles, incluidas sus recompensas pendientes. La sesión pendiente y las preferencias se quedan en este dispositivo. Las monedas de otra copia solo se restauran si no hay movimientos de monedas locales y no hay otras pestañas de Mi Dojo abiertas; nunca se suman saldos.</p>
+    <p class="mut small">La lectura de monedas es asíncrona. Las fuentes crudas se conservan aparte para recuperación manual; no se importan como saldo. Una copia marcada como incompleta no debe reemplazar una copia completa.</p>
     <p class="mut small">El archivo incluye tus registros de molestias. Guárdalo en un lugar privado.</p>
     <div class="seg"><button data-a="downloadBackup">Descargar archivo JSON</button><button data-a="copyData">Copiar mis datos</button></div>
     <details id="importPanel"><summary>Importar una copia</summary>
@@ -5396,23 +5409,26 @@ document.addEventListener('click',e=>{
     case 'medStop':medStop();break;
     case 'medBack':ST.med=null;render();break;
     case 'downloadBackup':{
-      const a=document.createElement('a');
-      a.href=URL.createObjectURL(new Blob([exportData()],{type:'application/json'}));
-      a.download='Mi-Dojo-'+todayS()+'.json';
-      a.click();
-      setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      exportData().then(text=>{
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+        a.download='Mi-Dojo-'+todayS()+'.json';a.click();backupNotice(text);
+        setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      });
       break;
     }
     case 'copyData':{
-      const text=exportData();
-      const fallback=()=>{
-        const t=$('#imp');if(!t)return;
-        $('#importPanel').open=true;
-        t.value=text;t.dispatchEvent(new Event('input',{bubbles:true}));t.select();
-        $('#impMsg').textContent='Copia manualmente el texto seleccionado.';
-      };
-      if(!navigator.clipboard?.writeText)fallback();
-      else navigator.clipboard.writeText(text).then(()=>toast('Datos copiados.'),fallback);
+      exportData().then(text=>{
+        const warning=backupNotice(text);
+        const fallback=()=>{
+          const t=$('#imp');if(!t)return;
+          $('#importPanel').open=true;
+          t.value=text;t.dispatchEvent(new Event('input',{bubbles:true}));t.select();
+          $('#impMsg').textContent='Copia manualmente el texto seleccionado.'+(warning?' '+warning:'');
+        };
+        if(!navigator.clipboard?.writeText)fallback();
+        else navigator.clipboard.writeText(text).then(()=>{if(!warning)toast('Datos copiados.')},fallback);
+      });
       break;
     }
     case 'reviewBackup':reviewBackup();break;
@@ -5422,8 +5438,14 @@ document.addEventListener('click',e=>{
       $('#backupStatus').scrollIntoView({block:'center'});
       break;
     }
-    case 'showMemory':case 'showOriginal':{
-      const t=$('#storageCopy');t.value=a==='showOriginal'?recoveryRaw:exportData();t.hidden=false;t.focus();t.select();break;
+    case 'showMemory':{
+      exportData().then(text=>{
+        const t=$('#storageCopy');if(!t)return;
+        t.value=text;t.hidden=false;t.focus();t.select();backupNotice(text);
+      });break;
+    }
+    case 'showOriginal':{
+      const t=$('#storageCopy');t.value=recoveryRaw;t.hidden=false;t.focus();t.select();break;
     }
     case 'retryStorage':retryHistory();break;
     case 'retryCoins':retryCoins();break;

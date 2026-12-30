@@ -11,7 +11,7 @@ const adj=(id='a3',ts=3)=>({id,kind:'adj',ts,date,levels:{push:2}});
 function context(o={}){
   const start=html.indexOf('const ST=');
   const end=html.indexOf('/* ---------- Sonido ---------- */',start);
-  const a=html.indexOf('function exportData()');
+  const a=html.indexOf('async function exportData()');
   const b=html.indexOf('/* ---------- Pantalla de entreno ---------- */',a);
   assert.ok(start>=0&&end>start&&a>=0&&b>a);
   const state=o.state||{raw:o.raw??null,failRead:false,failWrite:false,writes:0};
@@ -19,7 +19,7 @@ function context(o={}){
     getItem:k=>{if(k==='f15-recs'&&state.failRead)throw Error('blocked');return k==='f15-recs'?state.raw:null},
     setItem:(k,v)=>{if(k==='f15-recs'){if(state.failWrite)throw Error('quota');state.raw=v;state.writes++}}
   };
-  const c=vm.createContext({localStorage,$:()=>null,render:()=>{},toast:()=>{},DEF:{push:1},TR:{push:{lv:[{},{}]}}});
+  const c=vm.createContext({CoinsStorage:{create:()=>({read:async()=>undefined})},localStorage,$:()=>null,render:()=>{},toast:()=>{},DEF:{push:1},TR:{push:{lv:[{},{}]}}});
   vm.runInContext(html.slice(start,end)+html.slice(a,b),c);
   const run=code=>vm.runInContext(code,c);
   return {run,state,imp:v=>run('importData('+JSON.stringify(JSON.stringify(v))+')'),records:()=>JSON.parse(run('JSON.stringify(ST.recs)'))};
@@ -42,8 +42,8 @@ test('sellos agrupan prácticas por fecha local sin cambiar el historial',()=>{
  assert.equal(c.stampDays([],new Date(2025,0,1))[26].key,'2024-12-31');
  assert.equal(JSON.stringify(records),before);
 });
-test('empty export preserves v1 envelope',()=>{
- const {run}=context();assert.deepEqual(JSON.parse(run('exportData()')),{app:'fuerza15',v:1,recs:[]});
+test('empty export preserves v1 envelope',async()=>{
+ const {run}=context();assert.deepEqual(JSON.parse(await run('exportData()')),{app:'fuerza15',v:1,recs:[]});
 });
 test('ABCD cycle counts training only',()=>{
  const {run,imp}=context();assert.equal(run('nextDay()'),'A');imp([med(),train()]);assert.equal(run('nextDay()'),'B');
@@ -63,11 +63,11 @@ test('mixed import preserves first record, history and distinct sessions',()=>{
  assert.deepEqual(c.records().map(r=>[r.id,r.ts]),[['s2',1],['m1',2],['a3',3]]);
  assert.match(c.imp(records),/^Importadas 0 sesiones nuevas/);assert.equal(c.records().length,3);
 });
-test('valid history survives reload and export/import round trip',()=>{
+test('valid history survives reload and export/import round trip',async()=>{
  const c=context();c.imp([train(),med(),adj()]);
  const next=context({raw:c.state.raw});
  assert.deepEqual(next.records(),c.records());
- const dest=context();dest.imp(JSON.parse(next.run('exportData()')));assert.deepEqual(dest.records(),c.records());
+ const dest=context();dest.imp(JSON.parse(await next.run('exportData()')));assert.deepEqual(dest.records(),c.records());
 });
 test('invalid envelopes cannot mutate history',()=>{
  const c=context();for(const v of [{app:'other',v:1,recs:[med()]},{app:'fuerza15',v:2,recs:[med()]},null,{}])c.imp(v);
@@ -109,12 +109,12 @@ test('rapid local records with colliding IDs remain distinct',()=>{
  assert.deepEqual(c.records().map(r=>r.id),['m1','m2']);
 });
 
-test('guided and instrumental sessions survive export and restore',()=>{
+test('guided and instrumental sessions survive export and restore',async()=>{
   const c=context();
   const sessions=[{...med('m11',11,15),type:'guided'},{...med('m12',12,2),type:'music'}];
   c.imp(sessions);
   const restored=context();
-  restored.imp(JSON.parse(c.run('exportData()')));
+  restored.imp(JSON.parse(await c.run('exportData()')));
   assert.deepEqual(restored.records(),sessions);
 });
 
@@ -131,14 +131,14 @@ test('Ren awards each rank exactly at its threshold and stops at Leyenda',()=>{
   assert.equal(run('dojoRank(250).remaining'),0);
   assert.equal(run('dojoRank(250).rank.name'),'Leyenda');
 });
-test('Ren uses existing workouts alone and does not change records or exercise levels',()=>{
+test('Ren uses existing workouts alone and does not change records or exercise levels',async()=>{
   const c=context();
   const workouts=Array.from({length:5},(_,i)=>train('s'+i,i+1));
   c.imp([...workouts,adj(),med()]);
-  const before=c.run('exportData()');
+  const before=await c.run('exportData()');
   assert.equal(c.run('dojoRank().rank.name'),'Discípulo');
   assert.equal(c.run('dojoRank().remaining'),10);
-  assert.equal(c.run('exportData()'),before);
+  assert.equal(await c.run('exportData()'),before);
   assert.match(c.run("renFinish(5,'dolor')"),/cuidarte/);
   assert.match(c.run("renGreeting(trains(),'2026-12-19','A')"),/Ya entrenaste/);
 });
@@ -326,15 +326,15 @@ test('only newly earned missions and achievements are announced',()=>{
   assert.equal(c.records().length,5);
 });
 
-test('all six achievements survive rest and duplicate imports without extra records',()=>{
+test('all six achievements survive rest and duplicate imports without extra records',async()=>{
   const c=context();
   const history=Array.from('ABCD',(day,i)=>({...train('s'+i,i),date:'2026-12-0'+(1+i),day}));
   for(let i=0;i<4;i++)history.push({...med('m'+i,10+i,15),date:'2026-12-0'+(4+i)});
   c.imp(history);
-  const before=c.run('exportData()');
+  const before=await c.run('exportData()');
   c.imp(JSON.parse(before));
   assert.equal(c.run("dojoMilestones(ST.recs,'2026-12-30').goals.every(g=>g.earned)"),true);
-  assert.equal(c.run('exportData()'),before);
+  assert.equal(await c.run('exportData()'),before);
   assert.equal(c.records().length,8);
   assert.equal(c.run('dojoRank().count'),4);
 });
@@ -569,29 +569,29 @@ test('los contornos se contraen y vuelven al reposo sin ensanchar el hombro ni e
   }
 });
 
-test('el álbum fecha cada insignia al cumplir su objetivo sin ordenar ni modificar la copia',()=>{
+test('el álbum fecha cada insignia al cumplir su objetivo sin ordenar ni modificar la copia',async()=>{
  const c=context();
  const history=Array.from('ABCD',(day,i)=>({...train('s'+i,i),date:'2026-12-0'+(1+i),day}));
  for(let i=0;i<4;i++)history.push({...med('m'+i,i+5,15),date:'2026-12-0'+(4+i)});
  c.imp(history.reverse());
- const before=c.run('exportData()');
+ const before=await c.run('exportData()');
  const dates=c.run("dojoMilestones([...ST.recs].reverse(),'2026-12-20',true).goals.map(g=>g.earnedOn)");
  assert.deepEqual(Array.from(dates),[1,4,4,4,7,7].map(n=>'2026-12-0'+n));
- assert.equal(c.run('exportData()'),before);
+ assert.equal(await c.run('exportData()'),before);
  assert.equal(c.run("dojoMilestones([], '2026-12-20',true).goals.every(g=>!g.earnedOn)"),true);
 });
 
-test('retos de lunes a domingo entre años, con reinicio sin perder logros',()=>{
+test('retos de lunes a domingo entre años, con reinicio sin perder logros',async()=>{
   const c=context();
   c.imp([{...train(),date:'2027-01-03'},{...med(),date:'2027-01-03'}]);
-  const before=c.run('exportData()');
+  const before=await c.run('exportData()');
   const sunday=c.run("weeklyChallenges(ST.recs,'2027-01-03')");
   assert.equal(sunday.monday,'2026-12-28');
   assert.equal(sunday.sunday,'2027-01-03');
   assert.ok(sunday.goals.every(g=>g.done&&g.current[6]));
   const monday=c.run("weeklyChallenges(ST.recs,'2027-01-04')");
   assert.ok(monday.goals.every(g=>g.target===2&&!g.done&&g.value===0));
-  assert.equal(c.run('exportData()'),before);
+  assert.equal(await c.run('exportData()'),before);
 });
 
 test('metas independientes, máximo tres y un solo sello por actividad y fecha',()=>{
@@ -608,10 +608,10 @@ test('metas independientes, máximo tres y un solo sello por actividad y fecha',
   assert.ok(c.run("weeklyChallenges(ST.recs,'2026-12-28').goals.every(g=>g.target===1)"));
 });
 
-test('XP por fecha y actividad, sin duplicar al importar y sin cambiar el cinturón',()=>{
+test('XP por fecha y actividad, sin duplicar al importar y sin cambiar el cinturón',async()=>{
   const c=context();
   c.imp([adj(),med('m1',1,1),med('m2',2,2),med('m3',3,15),train('s4'),train('s5')]);
-  const before=c.run('exportData()');
+  const before=await c.run('exportData()');
   c.imp(JSON.parse(before));
   const xp=c.run('experience(ST.recs)');
   assert.equal(xp.total,30);
@@ -619,7 +619,7 @@ test('XP por fecha y actividad, sin duplicar al importar y sin cambiar el cintur
   assert.equal(xp.movement,20);
   assert.equal(xp.level,1);
   assert.equal(c.run('dojoRank().count'),2);
-  assert.equal(c.run('exportData()'),before);
+  assert.equal(await c.run('exportData()'),before);
 });
 
 test('cada recompensa exige su umbral y solo se anuncia una vez',()=>{

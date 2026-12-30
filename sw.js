@@ -1,10 +1,10 @@
 const base=self.registration.scope;
 const prefix='dojo-shell:'+base;
-const shell=prefix+'v4';
+const shell=prefix+'v5';
 const audioCache='dojo-audio:'+base;
 const home=new URL('index.html',base).href;
 const assets=[
-  'index.html','manifest.webmanifest','src/coins-economy.js','src/coins-persistence.js',
+  'index.html','manifest.webmanifest','src/coins-storage.js','src/coins-economy.js','src/coins-persistence.js',
   'assets/aki.webp',
   'assets/cascada.webp',
   'assets/discipulos.webp',

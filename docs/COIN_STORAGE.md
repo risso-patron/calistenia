@@ -1,6 +1,6 @@
 # Isolate optional coins from history storage
 
-The new `CoinsStorage` backend uses native IndexedDB, not the localStorage quota used by history. This first unit is **not connected to app startup yet**: installing the source file alone does not migrate or delete anything. The existing persistence adapter and backups still need the integration tracked in `odd/tasks/03a-indexeddb-coins.md`.
+The `CoinsStorage` backend uses native IndexedDB. The app loads it **only for backup reads**; coin initialization and persistence still use the existing localStorage adapter. Loading/exporting does not call `migrate()` or `write()`, move balances or delete legacy data. The migration unit in `odd/tasks/03a-indexeddb-coins.md` remains incomplete because its independent correction-check evidence is unavailable; this backup-only unit does not close or retry it.
 
 ## Storage contract
 
@@ -22,6 +22,21 @@ The database is `mi-dojo-coins`, object store `economy`, singleton key `current`
 
 All participating clients must use the existing presence protocol. Older cached clients that do not participate must be closed/reloaded before migration. No cross-store atomic transaction exists; exact-source checks protect cooperative clients, not an old writer that ignores the locks. IndexedDB still has origin/disk limits and can be evicted; backups remain necessary.
 
+## Async backups and offline export
+
+`exportData()` returns a Promise of JSON text. It captures the current history list before awaiting IndexedDB, so a later session completion cannot mix its new record with the earlier legacy economy snapshot. Download, clipboard (including its manual fallback) and memory recovery wait for that text. Original-history recovery remains a separate, byte-preserving synchronous copy.
+
+The existing `{app:'fuerza15',v:1,recs}` history format and structured `coins` import semantics remain unchanged. Recovery-only fields are never automatically imported, merged or credited:
+
+- `coinsRecoveryRaw`: exact readable legacy text when structured economy export is unavailable, including absent optional economy/persistence modules.
+- `coinsRecoveryIDB`: the entire raw, unvalidated IndexedDB singleton, including exact `raw` and `legacyRaw` strings. It remains separate from legacy coins even on conflict.
+- `coinsUnjournaled`: exact volatile intentions, including record identity and measured seconds; manual recovery only.
+- `coinsBackupIncomplete:true`: at least one required coin source could not be read, including a missing raw-reader module. Readable history and other sources are retained, but the UI warns not to replace a complete backup with this copy.
+
+The raw reader is independent of optional model/adapter validation. Its data transaction is readonly; opening an absent database can create the empty schema, but not an economy record. A readable raw snapshot is not a validated balance or an automatic-restoration guarantee. These reads do not create a cross-store atomic snapshot or prove old-client migration compatibility.
+
+The scope-qualified shell cache v5 includes `src/coins-storage.js` along with the existing economy/persistence modules. Cached startup and export work offline without activating migration. This does not isolate the current legacy economy from history quota.
+
 ## Checks
 
 Use the already documented project commands:
@@ -29,8 +44,12 @@ Use the already documented project commands:
 ```bash
 node --test tests/*.test.cjs
 python tests/coins_browser.py
+# Backup-only work: exclude all migration/write cases.
+python tests/coins_browser.py --backup-only
 ```
 
 The browser suite requires the existing Playwright/Chrome environment. Its native-storage cases use isolated browser contexts and fictional balances/history, covering exact-envelope migration, pending seconds, idempotency, divergent/invalid data, request-success-then-abort, post-commit reread failure/mismatch, changed source, denied cleanup, participating-client exclusion, mutation-lock serialization, blocked/denied opening and quota failure. Existing UI/offline/restore checks remain in the same runner.
 
-History quota isolation in the actual app, async complete backups and offline rollout are **not proven by this backend-only unit**. Verify those after integration; do not advertise this unit as completed persistence.
+The backup-only route checks actual download, denied-clipboard/manual fallback, memory/original recovery, missing optional modules, missing/denied raw reading, unchanged legacy sources and zero IndexedDB writes after fictional fixture setup. It also checks the cached raw-reader dependency and an offline download. Node regressions cover incomplete reads, exact intentions and unchanged history import without crediting raw/manual fields.
+
+History quota isolation, migration activation and IndexedDB restore in the actual app remain **unverified/not implemented**. Do not advertise this backup-only unit as completed coin persistence.

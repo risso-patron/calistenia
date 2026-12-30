@@ -3,6 +3,7 @@ Run with existing Playwright: python tests/coins_browser.py.
 No installs, external music playback, persisted profiles or remote services.
 """
 import json
+from argparse import ArgumentParser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -330,7 +331,131 @@ def check_restore(browser, url):
     print('PASS: two-tab conflict with loaded or either missing module; manual export, local retry and single-tab restore')
 
 
+def check_backups(browser, url, server):
+    """Backup-only route: raw fictional fixtures, never storage.write/migrate."""
+    failures = []
+    for mode in ['model', 'persistence', 'reader', 'denied', 'loaded']:
+        context = browser.new_context(viewport={'width': 390, 'height': 844},
+                                      service_workers='allow' if mode == 'loaded' else 'block')
+        try:
+            page = context.new_page()
+            page.goto(url + 'tests/')
+            page.add_script_tag(url=url + 'src/coins-economy.js')
+            expected = page.evaluate("""async()=>{
+              const now=Date.now(),d=new Date(now),date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+              let state=CoinsEconomy.createState(date).state;
+              state=CoinsEconomy.confirmActivity(state,{id:'s-backup',activity:'movement',date,timestamp:now-500,confirmed:true}).state;
+              const coinsRaw=' \\n'+JSON.stringify({v:1,activatedAt:now-1000,state,pending:[]})+'\\t ';
+              const record={id:'m1',kind:'med',ts:1,date:'2026-12-19',mins:3,type:'calm'};
+              const history=JSON.stringify([record,null]);
+              const raw={v:1,raw:' \\n{"opaque":"fictional IndexedDB"}\\t',legacyRaw:' original source '};
+              localStorage.setItem('f15-recs',history);localStorage.setItem('f15-coins-v1',coinsRaw);
+              // Direct fixture setup, not the pending migration/backend write path.
+              await new Promise((resolve,reject)=>{
+                const req=indexedDB.open('mi-dojo-coins',1);
+                req.onupgradeneeded=()=>req.result.createObjectStore('economy');
+                req.onerror=()=>reject(req.error);
+                req.onsuccess=()=>{const db=req.result,tx=db.transaction('economy','readwrite');
+                  tx.objectStore('economy').put(raw,'current');
+                  tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>reject(tx.error)};
+              });
+              return {record,history,coinsRaw,raw};
+            }""")
+            module = {'model': 'coins-economy', 'persistence': 'coins-persistence', 'reader': 'coins-storage'}.get(mode)
+            if module:
+                context.route('**/src/' + module + '.js', lambda route: route.abort())
+            page.goto(url + '#progreso')
+            page.locator('[data-progress=historial]').click()
+            page.evaluate("""denied=>{
+              window.backupWrites=0;
+              const transaction=IDBDatabase.prototype.transaction;
+              IDBDatabase.prototype.transaction=function(stores,mode,...rest){
+                if(mode&&mode!=='readonly')window.backupWrites++;
+                return transaction.call(this,stores,mode,...rest);
+              };
+              if(denied)window.CoinsStorage={create:()=>({read:async()=>{throw Error('fictional read denial')}})};
+              Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{
+                window.backupClipboard=text;throw Error('fictional clipboard denial');
+              }}});
+            }""", mode == 'denied')
+            incomplete = mode in ['reader', 'denied']
+
+            def inspect(text):
+                value = json.loads(text)
+                assert value['recs'] == [expected['record']], 'readable history changed'
+                assert bool(value.get('coinsBackupIncomplete')) == incomplete, 'incomplete reads not disclosed'
+                if incomplete:
+                    assert 'coinsRecoveryIDB' not in value
+                    assert 'Copia incompleta' in page.locator('#backupStatus').inner_text()
+                else:
+                    assert value['coinsRecoveryIDB'] == expected['raw'], 'raw IDB bytes changed or omitted'
+                if mode in ['model', 'persistence']:
+                    assert value['coinsRecoveryRaw'] == expected['coinsRaw'], 'legacy recovery bytes changed'
+                else:
+                    assert value['coins'] == json.loads(expected['coinsRaw']), 'validated legacy coins changed'
+
+            for action in ['download', 'clipboard', 'memory']:
+                try:
+                    if action == 'download':
+                        with page.expect_download() as event:
+                            page.locator('[data-a=downloadBackup]').click()
+                        text = Path(event.value.path()).read_text()
+                    elif action == 'clipboard':
+                        page.locator('[data-a=copyData]').click()
+                        page.wait_for_function("document.querySelector('#imp').value!==''")
+                        text = page.locator('#imp').input_value()
+                        assert text == page.evaluate('window.backupClipboard'), 'fallback did not retain the same resolved text'
+                    else:
+                        page.locator('[data-a=showOriginal]').click()
+                        assert page.locator('#storageCopy').input_value() == expected['history']
+                        page.locator('[data-a=showMemory]').click()
+                        page.wait_for_function("original=>document.querySelector('#storageCopy').value!==original", arg=expected['history'])
+                        text = page.locator('#storageCopy').input_value()
+                    inspect(text)
+                    print('PASS backup:', mode, action, flush=True)
+                except Exception as error:
+                    failures.append(f'{mode}/{action}: {error}')
+            assert page.evaluate("localStorage.getItem('f15-recs')") == expected['history']
+            assert page.evaluate("localStorage.getItem('f15-coins-v1')") == expected['coinsRaw']
+            assert page.evaluate('window.backupWrites') == 0, 'export wrote IndexedDB'
+            if mode == 'loaded':
+                try:
+                    page.evaluate("""()=>{
+                      window.backupClipboard=null;
+                      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.backupClipboard=text}}});
+                    }""")
+                    page.locator('[data-a=copyData]').click()
+                    page.wait_for_function('window.backupClipboard!==null')
+                    inspect(page.evaluate('window.backupClipboard'))
+                    print('PASS backup: clipboard success receives resolved JSON', flush=True)
+                except Exception as error:
+                    failures.append(f'clipboard success: {error}')
+                try:
+                    page.evaluate('navigator.serviceWorker.ready')
+                    assert page.evaluate("async()=>!!(await caches.match(new URL('src/coins-storage.js',location.href)))"), 'raw reader absent from offline cache'
+                    # Close this suite's existing fixture server: cached export must not rely on a live network.
+                    server.shutdown()
+                    server.server_close()
+                    context.set_offline(True)
+                    page.reload()
+                    assert page.evaluate('navigator.onLine') is False
+                    assert page.evaluate("typeof CoinsStorage?.create==='function'"), 'offline raw-reader module missing'
+                    page.locator('[data-progress=historial]').click()
+                    with page.expect_download() as event:
+                        page.locator('[data-a=downloadBackup]').click()
+                    inspect(Path(event.value.path()).read_text())
+                    print('PASS backup: cached reader and offline download', flush=True)
+                except Exception as error:
+                    failures.append(f'offline: {error}')
+        finally:
+            context.close()
+    assert not failures, '\n'.join(failures)
+
+
 if __name__ == '__main__':
+    parser = ArgumentParser(description='Isolated fictional-data Chrome integration checks.')
+    parser.add_argument('--backup-only', action='store_true', help='Only async backup/UI/offline checks; never migration/write cases.')
+    args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     handler = partial(SimpleHTTPRequestHandler, directory=str(root))
     with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
@@ -339,9 +464,12 @@ if __name__ == '__main__':
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(channel='chrome', headless=True, args=['--mute-audio'])
                 try:
-                    check_storage(browser, f'http://127.0.0.1:{server.server_port}/')
-                    check(browser, f'http://127.0.0.1:{server.server_port}/')
-                    check_restore(browser, f'http://127.0.0.1:{server.server_port}/')
+                    if args.backup_only:
+                        check_backups(browser, f'http://127.0.0.1:{server.server_port}/', server)
+                    else:
+                        check_storage(browser, f'http://127.0.0.1:{server.server_port}/')
+                        check(browser, f'http://127.0.0.1:{server.server_port}/')
+                        check_restore(browser, f'http://127.0.0.1:{server.server_port}/')
                 finally:
                     browser.close()
         finally:
