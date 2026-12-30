@@ -2475,7 +2475,7 @@ let coinStore=null,coinIssue='',coinBalance=0,coinRecovery='';
 const coinUnjournaled=new Map();
 function coinStatus(result){
   if(result.ok){coinBalance=result.balance??coinBalance;if(!coinUnjournaled.size&&!coinRecovery)coinIssue=''}
-  else coinIssue=result.error==='BACKUP_CONFLICT'?'Monedas: se conserva tu saldo local. La copia importada no se ha mezclado ni reemplazado. Conserva el archivo original.':
+  else coinIssue=result.error==='BACKUP_CONFLICT'?'Monedas: se conserva tu saldo local. La copia importada no se ha mezclado ni reemplazado. Conserva el archivo original y cierra las otras pestañas de Mi Dojo antes de reintentar.':
     'Las monedas no se pudieron guardar o recuperar. El historial se guarda por separado. Reintenta o conserva una copia antes de cerrar; la recuperación podría requerir intervención.';
   const notice=typeof document!=='undefined'&&document.getElementById('coinNotice');
   if(notice){notice.hidden=!coinIssue;document.getElementById('coinMessage').textContent=coinIssue;
@@ -2486,10 +2486,11 @@ function coinStatus(result){
 function coinReconcile(){if(coinStore)coinStore.reconcile().then(coinStatus)}
 function coinBeforeUnload(event){if(coinUnjournaled.size){event.preventDefault();event.returnValue=''}}
 function coinQueue(record,details){
-  if(!details||!coinStore)return;
+  if(!details)return;
   const pending={record:JSON.parse(JSON.stringify(record)),...details};
   coinUnjournaled.set(record.id,pending);
   if(typeof window!=='undefined')window.addEventListener('beforeunload',coinBeforeUnload);
+  if(!coinStore){coinStatus({ok:false,error:'MODULE_UNAVAILABLE'});return}
   coinStore.enqueue(pending.record,pending.seconds,pending.startedAt).then(result=>{
     if(result.ok)coinUnjournaled.delete(record.id);
     if(!coinUnjournaled.size&&typeof window!=='undefined')window.removeEventListener('beforeunload',coinBeforeUnload);
@@ -3202,7 +3203,7 @@ function importData(txt){
 
 function backupPanel(){
   return `<section class="blk wrap backup"><h2>Copia de seguridad</h2>
-    <p>Guarda tu historial de entrenos, meditaciones, ajustes de nivel y monedas disponibles, incluidas sus recompensas pendientes. La sesión pendiente y las preferencias se quedan en este dispositivo. Las monedas de otra copia solo se restauran si no hay movimientos de monedas locales; nunca se suman saldos.</p>
+    <p>Guarda tu historial de entrenos, meditaciones, ajustes de nivel y monedas disponibles, incluidas sus recompensas pendientes. La sesión pendiente y las preferencias se quedan en este dispositivo. Las monedas de otra copia solo se restauran si no hay movimientos de monedas locales y no hay otras pestañas de Mi Dojo abiertas; nunca se suman saldos.</p>
     <p class="mut small">El archivo incluye tus registros de molestias. Guárdalo en un lugar privado.</p>
     <div class="seg"><button data-a="downloadBackup">Descargar archivo JSON</button><button data-a="copyData">Copiar mis datos</button></div>
     <details id="importPanel"><summary>Importar una copia</summary>

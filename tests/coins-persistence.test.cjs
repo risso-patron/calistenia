@@ -13,7 +13,15 @@ const meditation=(id='m1800000000010')=>({id,kind:'med',ts:epoch+10,date,type:'c
 function fixture(shared,options={}){
  const env=shared||{data:new Map(),fail:null,writes:0,tail:Promise.resolve()};
  const storage={getItem:k=>env.data.get(k)??null,setItem:(k,v)=>{if(k===key&&env.fail?.(v))throw Error('fictional quota');env.data.set(k,v);if(k===key)env.writes++}};
- const locks={request:(_name,fn)=>{const p=env.tail.then(fn);env.tail=p.catch(()=>{});return p}};
+ const locks={request:(name,options,fn)=>{
+  if(typeof options==='function'){const p=env.tail.then(options);env.tail=p.catch(()=>{});return p}
+  env.leases??=new Set();
+  if(options.mode==='shared'){
+   const lease={};env.leases.add(lease);
+   return Promise.resolve().then(()=>fn({name,mode:'shared'})).finally(()=>env.leases.delete(lease));
+  }
+  return Promise.resolve().then(()=>fn(env.leases.size?null:{name,mode:'exclusive'}));
+ }};
  const api=persistence.create({storage,locks,model,now:()=>epoch,date:()=>date,validRecord:r=>r&&typeof r.id==='string'&&['train','med'].includes(r.kind),...options});
  const history=r=>env.data.set('f15-recs',JSON.stringify(r));
  return {api,env,storage,history,read:()=>JSON.parse(env.data.get(key))};

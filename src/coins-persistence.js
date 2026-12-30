@@ -10,7 +10,21 @@
  const shape=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
  const equal=(a,b)=>a===b||!!a&&!!b&&typeof a==='object'&&typeof b==='object'&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&equal(a[k],b[k]));
  function create({storage,locks,model,now,date,validRecord,hasUnjournaled=()=>false}){
-  const cutoff=now();
+  const cutoff=now(),PRESENCE='mi-dojo-coins-clients-v1';
+  let releasePresence,presenceEnd,queue=Promise.resolve();
+  function acquirePresence(){
+   return new Promise((resolve,reject)=>{
+    if(!locks||typeof locks.request!=='function'){reject(Error('LOCKS_UNAVAILABLE'));return}
+    try{
+     presenceEnd=locks.request(PRESENCE,{mode:'shared'},()=>new Promise(release=>{
+      releasePresence=release;resolve();
+     }));
+     presenceEnd.catch(reject);
+    }catch(e){reject(e)}
+   });
+  }
+  // A shared lifetime lease makes other live clients observable without timers.
+  let presence=acquirePresence();presence.catch(()=>{});
   function source(record,seconds){
    if(!validRecord(record)||!['train','med'].includes(record.kind))return null;
    const input={id:record.id,activity:record.kind==='med'?'meditation':record.day==='D'?'mobility':'movement',date:record.date,timestamp:record.ts,confirmed:true};
@@ -61,9 +75,12 @@
    if(changed)write(next);
    return {ok:true,balance:balance(next)};
   }
-  async function locked(fn){
-   if(!locks||typeof locks.request!=='function')return {ok:false,error:'LOCKS_UNAVAILABLE'};
-   try{return await locks.request(LOCK,()=>fn())}catch(e){return {ok:false,error:e.message||'COINS_UNAVAILABLE'}}
+  function locked(fn){
+   const task=queue.then(async()=>{
+    try{await presence;return await locks.request(LOCK,()=>fn())}
+    catch(e){return {ok:false,error:e.message||'COINS_UNAVAILABLE'}}
+   });
+   queue=task;return task;
   }
   const initialize=()=>locked(()=>settle(load()));
   const reconcile=()=>locked(()=>settle(load()));
@@ -73,7 +90,7 @@
    return locked(()=>{
     if(!source(pending.record,pending.seconds)||!Number.isSafeInteger(startedAt))return {ok:false,error:'INVALID_SOURCE'};
     const value=load();
-    if(startedAt<value.activatedAt||pending.record.ts<value.activatedAt)return {ok:true,balance:balance(value),ignored:true};
+    if(startedAt<value.activatedAt||pending.record.ts<value.activatedAt||pending.record.date<value.state.activationDate)return {ok:true,balance:balance(value),ignored:true};
     const prior=value.pending.find(p=>p.record.id===pending.record.id);
     const event=value.state.ledger.find(e=>e.type==='activity'&&e.id===pending.record.id);
     if(prior&&!equal(prior,pending)||event&&!equal(event,{type:'activity',...source(pending.record,pending.seconds)}))return {ok:false,error:'SOURCE_CONFLICT'};
@@ -86,15 +103,24 @@
   }
   function restore(incoming){
    let snapshot;try{snapshot=copy(incoming)}catch{return Promise.resolve({ok:false,error:'INVALID_BACKUP'})}
-   return locked(()=>{
+   return locked(async()=>{
     if(!valid(snapshot))return {ok:false,error:'INVALID_BACKUP'};
-    // Evaluate inside the origin lock: a new local reward may have appeared
-    // while restoration was queued. Volatile intentions are local economy too.
     if(hasUnjournaled())return {ok:false,error:'BACKUP_CONFLICT'};
-    const current=read();
-    if(current&&equal(current,snapshot))return {ok:true,balance:balance(current)};
-    if(current&&(current.state.ledger.length||current.pending.length))return {ok:false,error:'BACKUP_CONFLICT'};
-    write(snapshot);return {ok:true,balance:balance(snapshot)};
+    releasePresence();await presenceEnd;
+    try{
+     return await locks.request(PRESENCE,{mode:'exclusive',ifAvailable:true},lease=>{
+      // Another tab (even idle) can hold rewards invisible to this client.
+      if(!lease||hasUnjournaled())return {ok:false,error:'BACKUP_CONFLICT'};
+      const current=read();
+      if(current&&equal(current,snapshot))return {ok:true,balance:balance(current)};
+      if(current&&(current.state.ledger.length||current.pending.length))return {ok:false,error:'BACKUP_CONFLICT'};
+      write(snapshot);return {ok:true,balance:balance(snapshot)};
+     });
+    }finally{
+     // Do not await reacquisition while holding the mutation lock. The local
+     // operation queue waits for this lease before accepting another mutation.
+     presence=acquirePresence();presence.catch(()=>{});
+    }
    });
   }
   return Object.freeze({initialize,reconcile,enqueue,exportState,restore});

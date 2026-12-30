@@ -7,6 +7,8 @@
 
 ---
 
+**Restauración segura aprobada:** cierra las otras pestañas de Mi Dojo antes de importar monedas. Cada cliente mantiene un Web Lock compartido durante su vida; restaurar exige acceso exclusivo, además del bloqueo de mutaciones. No se usan tiempos de espera para inferir que otra pestaña no tiene recompensas en memoria. Las pestañas antiguas deben cerrarse o recargarse. Si falta un módulo, la intención se conserva para exportación manual; no se promete recuperación automática. Una fecha local anterior a la activación se ignora antes de escribir monedas, sin bloquear el historial.
+
 ## 0. Narrativa de Mi Dojo RPG
 
 ### El mundo

@@ -66,6 +66,53 @@ def check(browser, url):
         context.close()
 
 
+def check_restore(browser, url):
+    for volatile in [True, False]:
+        context = browser.new_context(service_workers='block', viewport={'width': 375, 'height': 800})
+        context.route('https://fonts.googleapis.com/**', lambda route: route.abort())
+        a = context.new_page()
+        a.add_init_script("""const realNow=Date.now;window.testTime=realNow();Date.now=()=>window.testTime;
+          const write=Storage.prototype.setItem;
+          Storage.prototype.setItem=function(k,v){if(window.failCoins&&k==='f15-coins-v1')throw Error('fictional quota');return write.call(this,k,v)};""")
+        try:
+            a.goto(url + '#meditar')
+            a.wait_for_function("localStorage.getItem('f15-coins-v1')!==null")
+            b = context.new_page()
+            b.goto(url + '#progreso')
+            b.wait_for_function("async()=> (await navigator.locks.query()).held.filter(l=>l.name==='mi-dojo-coins-clients-v1').length===2")
+            backup = b.evaluate("""()=>{const ts=Date.now()-86400000,date=new Date(ts).toISOString().slice(0,10),r={id:'s'+ts,kind:'train',ts,date,day:'A',mins:5,pain:'no',ex:[]};
+              const state=CoinsEconomy.confirmActivity(CoinsEconomy.createState(date).state,{id:r.id,activity:'movement',date,timestamp:ts,confirmed:true}).state;
+              return JSON.stringify({app:'fuerza15',v:1,recs:[r],coins:{v:1,activatedAt:ts,state,pending:[]}})}""")
+            def importing():
+                b.click('[data-progress="historial"]')
+                b.locator('#importPanel > summary').click()
+                b.fill('#imp', backup)
+                b.click('[data-a="reviewBackup"]')
+                b.click('[data-a="impData"]')
+            if volatile:
+                a.evaluate('window.failCoins=true')
+                a.click('[data-mt="calm"]');a.click('[data-a="medGo"]')
+                a.wait_for_selector('#orb');a.evaluate('window.testTime+=180000')
+                a.click('[data-a="medStop"]');a.wait_for_selector('#coinNotice', state='visible')
+                assert a.evaluate("JSON.parse(localStorage.getItem('f15-recs')).length") == 1
+            before = b.evaluate("localStorage.getItem('f15-coins-v1')")
+            importing()
+            b.wait_for_function('(txt)=>document.querySelector("#coinRecovery").value===txt', arg=backup)
+            assert b.evaluate("localStorage.getItem('f15-coins-v1')") == before
+            if volatile:
+                a.evaluate('window.failCoins=false');a.click('[data-a="retryCoins"]')
+                a.wait_for_function("CoinsEconomy.getBalance(JSON.parse(localStorage.getItem('f15-coins-v1')).state).balance===8")
+                assert a.evaluate("JSON.parse(localStorage.getItem('f15-coins-v1')).state.ledger.length") == 1
+            else:
+                a.close()
+                importing()
+                b.wait_for_function("document.querySelector('#coinRecovery').value==='' && CoinsEconomy.getBalance(JSON.parse(localStorage.getItem('f15-coins-v1')).state).balance===15")
+                assert b.evaluate("JSON.parse(localStorage.getItem('f15-coins-v1')).state.ledger.length") == 1
+        finally:
+            context.close()
+    print('PASS: real shared-origin two-tab conflict, local-only retry, clean-tab exclusion and single-tab empty restore')
+
+
 if __name__ == '__main__':
     root = Path(__file__).resolve().parent.parent
     handler = partial(SimpleHTTPRequestHandler, directory=str(root))
@@ -76,6 +123,7 @@ if __name__ == '__main__':
                 browser = playwright.chromium.launch(channel='chrome', headless=True, args=['--mute-audio'])
                 try:
                     check(browser, f'http://127.0.0.1:{server.server_port}/')
+                    check_restore(browser, f'http://127.0.0.1:{server.server_port}/')
                 finally:
                     browser.close()
         finally:
