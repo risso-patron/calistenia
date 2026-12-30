@@ -1077,6 +1077,16 @@ function renderCountdownCircle(seconds,remaining){
 }
 const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+pad(s%60)};
 
+function renderProteinCircle(totalProtein,proteinRec){
+  const percent=Math.min(Math.round((totalProtein/proteinRec)*100),100);
+  const color=percent>=80?'#2ecc71':percent>=60?'#f39c12':'#e74c3c';
+  const angle=(percent/100)*360,rad=angle*Math.PI/180,r=45,cx=50,cy=50,x1=cx+r*Math.sin(rad),y1=cy-r*Math.cos(rad),largeArc=angle>180?1:0;
+  const path=`M ${cx} ${cy-r} A ${r} ${r} 0 ${largeArc} 1 ${x1} ${y1}`;
+  return `<svg viewBox="0 0 100 100" width="80" height="80" style="margin:12px auto;display:block"><circle cx="50" cy="50" r="45" fill="none" stroke="#eee" stroke-width="8"/><path d="${path}" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round"/><text x="50" y="50" text-anchor="middle" dy=".3em" font-size="20" font-weight="bold" fill="${color}">${totalProtein}g</text><text x="50" y="68" text-anchor="middle" font-size="12" fill="#666">${percent}%</text></svg>`;
+}
+
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+pad(s%60)};
+
 /* ---------- Figuras animadas ---------- */
 const S={h:[80,16],n:[80,26],p:[80,56],k:[80,78],f:[80,100],e:[80,41],w:[80,55]};
 const POSE={
@@ -3244,19 +3254,19 @@ function renderNutritionPanel(){
   if(!userProfile.nutritionGoal)return '';
   const pauta=getPautaNutricion(userProfile.nutritionGoal);
   const proteinRec=Math.round(getProteinRecommendation());
-  return `<div class="nutrition-panel" style="background:#f9f5ed;padding:16px;border-radius:8px;margin:12px 0;border-left:4px solid #d4a574">
-    <h3 style="margin:0 0 12px">Tu pauta nutricional</h3>
+  const state=getWeekProgressionState();
+  const badge=(t)=>`<span style="display:inline-block;background:#2ecc71;color:white;padding:2px 8px;border-radius:12px;font-size:11px;margin-right:6px">${t}</span>`;
+  return `<details style="background:#f9f5ed;padding:16px;border-radius:8px;margin:12px 0;border-left:4px solid #d4a574">
+    <summary style="cursor:pointer;font-weight:bold;margin:-16px -16px 12px;padding:16px">📋 Tu pauta nutricional ${badge(userProfile.nutritionGoal)}</summary>
     <p style="margin:0 0 8px;font-weight:bold">${pauta.title}</p>
     <p style="margin:0 0 12px;font-size:13px">${pauta.desc}</p>
-    
     <div style="background:white;padding:8px;border-radius:6px;margin:12px 0;font-size:12px">
       <p style="margin:0 0 6px"><strong>Plato base:</strong> 1/2 vegetales, 1/4 proteína, 1/4 carbohidrato</p>
-      <p style="margin:0 0 6px"><strong>Proteína orientativa:</strong> ${proteinRec}g/día (${userProfile.weight}kg × ${userProfile.age>60?'1-1,2':'1,4-2'} g/kg)</p>
+      <p style="margin:0 0 6px"><strong>Proteína:</strong> ${proteinRec}g/día</p>
       <p style="margin:0"><strong>Tips:</strong> ${pauta.tips.join(' • ')}</p>
     </div>
-    
-    <button data-a="changeNutrition" style="font-size:12px">Cambiar objetivo nutricional</button>
-  </div>`;
+    <button data-a="changeNutrition" style="font-size:12px">Cambiar objetivo</button>
+  </details>`;
 }
 
 let mealData={};
@@ -3275,20 +3285,20 @@ function renderMealTracker(){
   const proteinRec=Math.round(getProteinRecommendation());
   const totalProtein=(meals.breakfast?.protein||0)+(meals.lunch?.protein||0)+(meals.dinner?.protein||0);
   const percent=Math.round((totalProtein/proteinRec)*100);
-  const status=percent>=80?'✅':'⚠';
+  const status=percent>=80?'✅':percent>=60?'⚠':'❌';
+  const statusColor=percent>=80?'#2ecc71':percent>=60?'#f39c12':'#e74c3c';
+  const badge=(t)=>`<span style="display:inline-block;background:${statusColor};color:white;padding:2px 8px;border-radius:12px;font-size:11px;margin-right:6px">${t}</span>`;
   
-  return `<div class="meal-tracker" style="background:#f0f8ff;padding:16px;border-radius:8px;margin:12px 0;border-left:4px solid #4a90e2">
-    <h3 style="margin:0 0 12px">Tu seguimiento de nutrición hoy</h3>
-    <p style="margin:0 0 12px;font-size:12px">${status} ${totalProtein}g / ${proteinRec}g proteína (${percent}%)</p>
-    
+  return `<details style="background:#f0f8ff;padding:16px;border-radius:8px;margin:12px 0;border-left:4px solid #4a90e2">
+    <summary style="cursor:pointer;font-weight:bold;margin:-16px -16px 12px;padding:16px">🍽 Nutrición hoy ${badge(status+' '+percent+'%')}</summary>
+    <p style="margin:0 0 12px;font-size:12px">${totalProtein}g / ${proteinRec}g proteína</p>
     <div style="margin:12px 0">
-      <label style="display:block;margin:0 0 6px">Desayuno (proteína en g): <input type="number" data-meal="breakfast" min="0" value="${meals.breakfast?.protein||0}" placeholder="25" style="width:60px"></label>
-      <label style="display:block;margin:0 0 6px">Almuerzo (proteína en g): <input type="number" data-meal="lunch" min="0" value="${meals.lunch?.protein||0}" placeholder="35" style="width:60px"></label>
-      <label style="display:block;margin:0 0 6px">Cena (proteína en g): <input type="number" data-meal="dinner" min="0" value="${meals.dinner?.protein||0}" placeholder="40" style="width:60px"></label>
+      <label style="display:block;margin:0 0 6px">Desayuno (g): <input type="number" data-meal="breakfast" min="0" value="${meals.breakfast?.protein||0}" style="width:60px"></label>
+      <label style="display:block;margin:0 0 6px">Almuerzo (g): <input type="number" data-meal="lunch" min="0" value="${meals.lunch?.protein||0}" style="width:60px"></label>
+      <label style="display:block;margin:0 0 6px">Cena (g): <input type="number" data-meal="dinner" min="0" value="${meals.dinner?.protein||0}" style="width:60px"></label>
     </div>
-    
     <button class="prim" data-a="saveMealEntry" style="font-size:12px">Guardar</button>
-  </div>`;
+  </details>`;
 }
 function checkProteinIntake(){
   const today=todayS();
@@ -3641,7 +3651,7 @@ const demoOf=s=>s.k==='t'?MOB[s.m].d:Lof(s).d;
 const keyOf=s=>s.k==='t'?'m:'+s.m:s.tr+':'+s.lv;
 
 const demo=(d,key,cls)=>dual(d,cls,key);
-function toast(t){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');document.body.appendChild(el)}el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),3500)}
+function toast(t,icon='ℹ',color='#333'){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');el.style.cssText='position:fixed;bottom:20px;left:20px;background:white;padding:12px 16px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.2);border-left:4px solid #4a90e2;display:none;z-index:9999;max-width:300px;font-size:13px';document.body.appendChild(el)}el.innerHTML=`<strong style="color:${color}">${icon}</strong> ${t}`;el.style.display='block';el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',3500)}
 
 /* ---------- Copia de seguridad ---------- */
 // Mantener el identificador de las copias v1 anteriores al cambio de nombre.
