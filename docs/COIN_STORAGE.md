@@ -31,6 +31,6 @@ node --test tests/*.test.cjs
 python tests/coins_browser.py
 ```
 
-The browser suite requires the existing Playwright/Chrome environment. Its native-storage cases use isolated browser contexts and fictional balances/history, covering exact-envelope migration, pending seconds, idempotency, divergent/invalid data, request-success-then-abort, post-commit reread failure/mismatch, changed source, denied cleanup, participating-client exclusion, blocked/denied opening and quota failure. Existing UI/offline/restore checks remain in the same runner.
+The browser suite requires the existing Playwright/Chrome environment. Its native-storage cases use isolated browser contexts and fictional balances/history, covering exact-envelope migration, pending seconds, idempotency, divergent/invalid data, request-success-then-abort, post-commit reread failure/mismatch, changed source, denied cleanup, participating-client exclusion, mutation-lock serialization, blocked/denied opening and quota failure. Existing UI/offline/restore checks remain in the same runner.
 
 History quota isolation in the actual app, async complete backups and offline rollout are **not proven by this backend-only unit**. Verify those after integration; do not advertise this unit as completed persistence.

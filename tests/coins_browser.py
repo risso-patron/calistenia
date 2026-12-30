@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 
 def check_storage(browser, url):
     """Native IndexedDB, fictional state, public storage API; no app startup."""
-    cases = ['empty', 'copy', 'equal', 'advanced', 'conflict', 'invalid',
+    cases = ['empty', 'copy', 'equal', 'advanced', 'mutation', 'conflict', 'invalid',
              'abort', 'verify', 'changed', 'cleanup', 'client', 'denied',
              'blocked', 'quota', 'mismatch', 'invalid_idb']
     failures = []
@@ -66,7 +66,26 @@ def check_storage(browser, url):
                   legacyRaw:mode==='advanced'?raw:null});
               }
               const before=await vault.read();
-              if(mode==='empty'){
+              if(mode==='mutation'){
+                let release,ready;
+                const acquired=new Promise(resolve=>{ready=resolve});
+                const blocker=navigator.locks.request('mi-dojo-coins-v1',
+                  ()=>new Promise(done=>{release=done;ready()}));
+                await acquired;
+                let completed=false;
+                const migration=vault.migrate(options).then(value=>{completed=true;return value});
+                try{
+                  const status=await navigator.locks.query();
+                  check(status.pending.some(lock=>lock.name==='mi-dojo-coins-v1')&&!completed,
+                    'migration bypassed mutation lock');
+                  check(localStorage.getItem(key)===raw,'queued source changed');
+                  check(await vault.read()===undefined,'queued migration wrote');
+                }finally{release();await blocker}
+                const saved=await migration;
+                check(saved.raw===raw&&saved.legacyRaw===raw,'exact bytes lost');
+                check(JSON.stringify(await vault.read())===JSON.stringify(saved),'migration not durable');
+                check(localStorage.getItem(key)===null,'cleanup incomplete');
+              }else if(mode==='empty'){
                 check(await vault.migrate(options)===undefined,'cold migration must not activate');
                 check(await vault.read()===undefined,'cold migration wrote an economy');
               }else if(['copy','equal','advanced'].includes(mode)){
@@ -149,7 +168,7 @@ def check_storage(browser, url):
               }
               check(localStorage.getItem('f15-recs')===history,'history bytes changed');
               check(localStorage.getItem('unrelated')==='preserve me','unrelated state changed');
-              check(localStorage.length===(mode==='empty'||['copy','equal','advanced'].includes(mode)?2:3),
+              check(localStorage.length===(mode==='empty'||['copy','equal','advanced','mutation'].includes(mode)?2:3),
                 'unexpected localStorage keys');
             }""", case)
             print('PASS: native coin storage ' + case)
