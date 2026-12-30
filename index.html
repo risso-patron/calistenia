@@ -3169,6 +3169,153 @@ function renderRestTimesModal(){
   return dialog;
 }
 loadRestTimes();
+let userProfile=null;
+function loadUserProfile(){
+  try{const raw=localStorage.getItem('mi-dojo-user-profile');if(raw)userProfile=JSON.parse(raw)}catch{}
+  if(!userProfile)userProfile={program:null,nutritionGoal:null,testDate:null,testResults:{}};
+}
+function saveUserProfile(){
+  try{localStorage.setItem('mi-dojo-user-profile',JSON.stringify(userProfile))}catch{}
+}
+function renderQuestionnaireP1P2(){
+  return `<div class="questionnaire-step1">
+    <h2>Paso 1: Seguridad</h2>
+    <p class="small mut">Responde para asegurar que entrenar es seguro para ti.</p>
+    <div class="questions">
+      <label><input type="checkbox" data-q="1"> ¿Tienes enfermedad del corazón, hipertensión, diabetes o enfermedad renal?</label>
+      <label><input type="checkbox" data-q="2"> ¿Sientes dolor en el pecho, mareos, desmayos o falta de aire inusual?</label>
+      <label><input type="checkbox" data-q="3"> ¿Tienes una lesión, cirugía reciente o dolor articular persistente?</label>
+      <label><input type="checkbox" data-q="4"> ¿Estás embarazada o en posparto?</label>
+      <label><input type="checkbox" data-q="5"> ¿Tomas medicación que afecte el pulso o la presión?</label>
+      <label><input type="checkbox" data-q="6"> ¿Eres menor de 18 años?</label>
+    </div>
+    <button class="prim" data-a="continueP2" style="margin-top:16px">Continuar</button>
+  </div>`;
+}
+function checkQuestionnaire1(){
+  const checked=Array.from(document.querySelectorAll('.questionnaire-step1 input[type=checkbox]:checked')).map(el=>el.dataset.q);
+  if(checked.includes('6')){toast('⚠ Este test no es para menores de 18. Consulta con un profesional y un adulto responsable.');return false}
+  if(checked.some(q=>["1","2","3","4","5"].includes(q))){toast('⚠ Consulta a un médico antes de entrenar. Este test no sustituye una valoración profesional.');return false}
+  return true;
+}
+function renderQuestionnaireP2(){
+  return `<div class="questionnaire-step2">
+    <h2>Paso 2: Tu perfil</h2>
+    <div class="questions">
+      <label>¿Tienes más de 60 años? <input type="checkbox" data-q="7"></label>
+      <label>¿Tienes sobrepeso que limita tu movimiento, o te molestan las articulaciones? <input type="checkbox" data-q="8"></label>
+    </div>
+    <button class="prim" data-a="classifyProgram" style="margin-top:16px">Ver tu programa</button>
+  </div>`;
+}
+function classifyProgram(){
+  const q7=document.querySelector('[data-q="7"]')?.checked;
+  const q8=document.querySelector('[data-q="8"]')?.checked;
+  const programNames={D:'D: Activo 60+',E:'E: Bajo impacto'};
+  if(q7){userProfile.program='D';saveUserProfile();}
+  else if(q8){userProfile.program='E';saveUserProfile();}
+  else{return false;}
+  const panel=$('#todayProfile');
+  panel.innerHTML=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa asignado:</strong> ${programNames[userProfile.program]}</p><p class="small">Este programa está diseñado específicamente para ti.</p><button class="prim" data-a="continueProfile">Continuar</button></div>`;
+  return true;
+}
+function renderQuestionnaireP3(){
+  return `<div class="questionnaire-step3">
+    <h2>Paso 3: Tu nivel</h2>
+    <p class="small mut">Calienta primero. Haz las pruebas con buena técnica y sin dolor; si no estás seguro, marca No.</p>
+    <div class="questions">
+      <label><input type="checkbox" data-q="9"> ¿Has entrenado fuerza al menos 2 veces por semana en los últimos 3 meses?</label>
+      <label><input type="checkbox" data-q="10"> ¿Haces 10 sentadillas controladas?</label>
+      <label><input type="checkbox" data-q="11"> ¿Haces 8 flexiones inclinadas (manos en una superficie firme a la altura de la cadera)?</label>
+      <label><input type="checkbox" data-q="12"> ¿Haces 12 flexiones en el suelo y una plancha de 45 segundos?</label>
+      <label><input type="checkbox" data-q="13"> ¿Quieres aprender habilidades como el pike push-up o la sentadilla a una pierna?</label>
+    </div>
+    <button class="prim" data-a="mapProgram" style="margin-top:16px">Ver tu programa</button>
+  </div>`;
+}
+function mapProgram(){
+  const q9=document.querySelector('[data-q="9"]')?.checked;
+  const q10=document.querySelector('[data-q="10"]')?.checked;
+  const q11=document.querySelector('[data-q="11"]')?.checked;
+  const q12=document.querySelector('[data-q="12"]')?.checked;
+  const q13=document.querySelector('[data-q="13"]')?.checked;
+  let program='A';
+  if(!q10||!q11){program='A';}
+  else if(q10&&q11&&!(q9&&q12)){program='B';}
+  else if(q9&&q10&&q11&&q12&&q13){program='C';}
+  userProfile.program=program;
+  saveUserProfile();
+  const programNames={A:'A: Inicio',B:'B: Fuerza',C:'C: Habilidades'};
+  const panel=$('#todayProfile');
+  panel.innerHTML=`<div class="profile-summary"><h2>Tu programa</h2><p><strong>${programNames[program]}</strong></p><p class="small">Perfecto. Ahora registra tus medidas iniciales para medir progreso.</p></div>`;
+  setTimeout(()=>{panel.innerHTML+=renderTestMeasurements()},100);
+}
+function renderQuestionnaireP4(){
+  return `<div class="questionnaire-step4">
+    <h2>Paso 4: Tu alimentación</h2>
+    <p class="small mut">¿Tienes diabetes, enfermedad renal o hepática, estás embarazada o lactando, o has tenido un trastorno alimentario?</p>
+    <label><input type="radio" name="special-condition" value="yes"> Sí</label>
+    <label><input type="radio" name="special-condition" value="no"> No</label>
+    <div id="nutrition-options" style="display:none;margin-top:16px">
+      <p><strong>¿Cuál es tu objetivo principal?</strong></p>
+      <label><input type="radio" name="nutrition-goal" value="health"> Salud y energía</label>
+      <label><input type="radio" name="nutrition-goal" value="deficit"> Perder grasa</label>
+      <label><input type="radio" name="nutrition-goal" value="bulk"> Ganar músculo</label>
+    </div>
+    <button class="prim" data-a="saveNutrition" style="margin-top:16px">Guardar</button>
+  </div>`;
+}
+function getPautaNutricion(goal){
+  const pautas={
+    health:{title:'Salud y energía',desc:'Plato base (1/2 vegetales, 1/4 proteína, 1/4 carbohidrato) y horarios regulares',tips:['Mantén horarios consistentes','Come vegetales variados','Incluye proteína en cada comida']},
+    deficit:{title:'Perder grasa',desc:'Plato base; reduce un poco carbohidrato o grasa, sin saltar comidas ni dietas extremas',tips:['No saltes comidas','Reduce porciones gradualmente','Mantén proteína alta']},
+    bulk:{title:'Ganar músculo',desc:'Plato base y una merienda con proteína y carbohidrato',tips:['Come más frecuentemente','Prioriza proteína (1,4-2 g/kg)','Merienda post-entreno']}
+  };
+  return pautas[goal]||pautas.health;
+}
+function renderTestMeasurements(){
+  return `<div class="test-measurements">
+    <h2>Registra tus resultados</h2>
+    <p class="small mut">Estos valores te ayudarán a medir tu progreso en 12 semanas.</p>
+    <div class="questions">
+      <label>Levantadas de silla en 30s: <input type="number" data-measure="chair_lifts" min="0" placeholder="0"></label>
+      <label>Flexiones correctas (cantidad): <input type="number" data-measure="pushups" min="0" placeholder="0"></label>
+      <label>Plancha en segundos: <input type="number" data-measure="plancha_secs" min="0" placeholder="0"></label>
+    </div>
+    <button class="prim" data-a="saveMeasurements" style="margin-top:16px">Continuar</button>
+  </div>`;
+}
+function checkWeeksSinceTest(){
+  if(!userProfile.testDate)return 0;
+  const testDate=new Date(userProfile.testDate);
+  const today=new Date();
+  const diffDays=(today-testDate)/(1000*60*60*24);
+  return Math.floor(diffDays/7);
+}
+function checkRetestingPrompt(){
+  const weeks=checkWeeksSinceTest();
+  if(weeks>=12&&!userProfile.testResults.week12){
+    setTimeout(()=>{toast('📅 Ha llegado la hora de repetir el test y ver tu progreso en 12 semanas')},500);
+    return true;
+  }
+  return false;
+}
+function renderRetestComparison(){
+  if(!userProfile.testResults.week1||!userProfile.testResults.week12)return'';
+  const w1=userProfile.testResults.week1;
+  const w12=userProfile.testResults.week12;
+  const diff=(a,b)=>{const d=b-a;return d>0?`+${d}`:d<0?`${d}`:''};
+  return `<div class="test-comparison">
+    <h3>Tu progreso en 12 semanas</h3>
+    <table style="width:100%;border-collapse:collapse">
+      <tr><th>Métrica</th><th>Semana 1</th><th>Semana 12</th><th>Cambio</th></tr>
+      <tr><td>Levantadas (30s)</td><td>${w1.chair_lifts}</td><td>${w12.chair_lifts}</td><td style="color:${diff(w1.chair_lifts,w12.chair_lifts)>0?'green':'red'}">${diff(w1.chair_lifts,w12.chair_lifts)}</td></tr>
+      <tr><td>Flexiones</td><td>${w1.pushups}</td><td>${w12.pushups}</td><td style="color:${diff(w1.pushups,w12.pushups)>0?'green':'red'}">${diff(w1.pushups,w12.pushups)}</td></tr>
+      <tr><td>Plancha (s)</td><td>${w1.plancha_secs}</td><td>${w12.plancha_secs}</td><td style="color:${diff(w1.plancha_secs,w12.plancha_secs)>0?'green':'red'}">${diff(w1.plancha_secs,w12.plancha_secs)}</td></tr>
+    </table>
+  </div>`;
+}
+loadUserProfile();
 
 function sessionPlan(day,{minutes=0,feeling='normal'}={}){
   const low=feeling==='low';
@@ -4225,10 +4372,16 @@ function todayStats(){
 // En móvil estos paneles empiezan cerrados. Conservar su contenido al volver,
 // incluidas las explicaciones de los retos que se hayan desplegado.
 function prepareTodayPanel(key){
-  if(key!=='missions'&&key!=='stats'&&key!=='shop')return;
-  const panel=key==='missions'?$('#todayMissions'):key==='stats'?$('#todayStats'):$('#todayShop');
+  if(key!=='missions'&&key!=='stats'&&key!=='shop'&&key!=='perfil')return;
+  const panel=key==='missions'?$('#todayMissions'):key==='stats'?$('#todayStats'):key==='shop'?$('#todayShop'):$('#todayProfile');
   if(!panel||panel.firstElementChild)return;
-  if(key==='shop'){
+  if(key==='perfil'){
+    if(!userProfile.program){
+      panel.innerHTML=renderQuestionnaireP1P2();
+    }else{
+      panel.innerHTML=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa asignado:</strong> ${userProfile.program}</p><p><strong>Objetivo nutricional:</strong> ${userProfile.nutritionGoal||'Pendiente'}</p><p><strong>Test inicial:</strong> ${userProfile.testDate||'No completado'}</p><button class="prim" data-a="startTest">Iniciar test completo</button><button data-a="changeProgram" style="margin-left:8px">Cambiar programa</button></div>`;
+    }
+  }else if(key==='shop'){
     const coinsRaw=localStorage.getItem('f15-coins-v1');
     if(!coinsRaw)return panel.innerHTML='<p>Sin monedas guardadas</p>';
     try{
@@ -4376,6 +4529,7 @@ ${preparationPanel()}
   <button data-today="missions" aria-pressed="false" aria-controls="todayMissions">Misiones</button>
   <button data-today="stats" aria-pressed="false" aria-controls="todayStats">Estadísticas</button>
   <button data-today="shop" aria-pressed="false" aria-controls="todayShop">Tienda</button>
+  <button data-today="perfil" aria-pressed="false" aria-controls="todayProfile">Perfil</button>
 </div>
 <div id="todaySettings" data-today-panel="routine" class="current-today">
 <div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" ${preparation.feeling==='wrists'&&k!=='D'?'disabled':''} aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
@@ -4391,6 +4545,7 @@ ${preparationPanel()}
 ${soundControl(activePlace().id)}<div class="grid3">${items}</div></section>
 <section class="blk wrap" id="todayStats" data-today-panel="stats" aria-label="Estadísticas"></section>
 <div id="todayShop" data-today-panel="shop"></div>
+<div id="todayProfile" data-today-panel="perfil" class="blk wrap"></div>
 <section class="blk wrap"><div class="medcard"><div><h2 style="margin:0 0 6px">Cierra el día respirando</h2><p style="margin:0">Elige una meditación guiada, música o una práctica breve.</p></div><button data-go="meditar">Ir a meditar</button></div></section>
 ${offlinePanel()}
 <section class="blk wrap" id="care"><p class="note small"><b>Muñecas.</b> El programa evita apoyar la palma con la muñeca doblada: las flexiones van sobre puños y el resto se hace con bandas, pierna y core. No sustituye la valoración de un fisioterapeuta; confirma con tu profesional qué apoyos tienes permitidos y para si algo duele.</p>
@@ -5548,6 +5703,16 @@ document.addEventListener('click',e=>{
       break;
     case 'restore':restoreRun();break;
     case 'restSettings':{const modal=renderRestTimesModal();document.body.append(modal);modal.showModal();break;}
+    case 'continueP2':{if(checkQuestionnaire1()){const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP2()}break;}
+    case 'classifyProgram':{if(classifyProgram()===false){const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP3()}break;}
+    case 'mapProgram':{mapProgram();break;}
+    case 'saveMeasurements':{const measurements={};for(const input of document.querySelectorAll('[data-measure]')){measurements[input.dataset.measure]=Number(input.value)||0}const isWeek1=!userProfile.testResults.week1;if(isWeek1){userProfile.testResults.week1=measurements;}else{userProfile.testResults.week12=measurements;}saveUserProfile();const panel=$('#todayProfile');if(isWeek1){panel.innerHTML=renderQuestionnaireP4();document.querySelector('[name="special-condition"]')?.parentElement.addEventListener('change',e=>{document.getElementById('nutrition-options').style.display=e.target.value==='no'?'block':'none'});}else{const comp=renderRetestComparison();panel.innerHTML=comp+`<button class="prim" data-a="newTest" style="margin-top:16px">Continuar entrenando</button>`;}break;}
+    case 'continueProfile':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP4();document.querySelector('[name="special-condition"]')?.parentElement.addEventListener('change',e=>{document.getElementById('nutrition-options').style.display=e.target.value==='no'?'block':'none'});break;}
+    case 'saveNutrition':{const special=document.querySelector('[name="special-condition"]:checked')?.value;if(special==='yes'){toast('⚠ Acude a un nutricionista o médico. Este test no aplica a tu situación.');break}const goal=document.querySelector('[name="nutrition-goal"]:checked')?.value;if(!goal){toast('⚠ Selecciona un objetivo nutricional');break}userProfile.nutritionGoal=goal;saveUserProfile();const pauta=getPautaNutricion(goal);const panel=$('#todayProfile');panel.innerHTML=`<div class="profile-summary"><h2>Tu pauta nutricional</h2><p><strong>${pauta.title}</strong></p><p>${pauta.desc}</p><p class="small"><strong>Tips:</strong> ${pauta.tips.join(' • ')}</p><p class="small mut">Proteína orientativa: 1,4-2 g/kg al día si entrenas fuerza; mayores de 60 años sanos, al menos 1-1,2 g/kg.</p><button class="prim" data-a="finishTest">Finalizar test</button></div>`;break;}
+    case 'finishTest':{userProfile.testDate=new Date().toISOString().split('T')[0];saveUserProfile();const panel=$('#todayProfile');panel.innerHTML=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa:</strong> ${userProfile.program}</p><p><strong>Objetivo nutricional:</strong> ${userProfile.nutritionGoal}</p><p><strong>Test inicial:</strong> ${userProfile.testDate}</p><button class="prim" data-a="changeProgram">Cambiar programa</button></div>`;if(checkRetestingPrompt()){panel.innerHTML+=`<div style="margin-top:16px"><button class="prim" data-a="retest">Repetir test</button></div>`}break;}
+    case 'retest':{const weeks=checkWeeksSinceTest();if(weeks<12){toast(`⚠ Falta ${12-weeks} semanas para retesting (fue diseñado para 12 semanas)`);break}if(userProfile.testResults.week1&&userProfile.testResults.week12){const comp=renderRetestComparison();const panel=$('#todayProfile');panel.innerHTML=comp+`<button class="prim" data-a="newTest" style="margin-top:16px">Iniciar nuevo test</button>`;break}toast('📊 Registra tus nuevas medidas');const panel=$('#todayProfile');panel.innerHTML=renderTestMeasurements();break;}
+    case 'newTest':{userProfile.testDate=null;userProfile.testResults.week12=null;saveUserProfile();const panel=$('#todayProfile');panel.innerHTML='';prepareTodayPanel('perfil');break;}
+    case 'startTest':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP1P2();break;}
     case 'install':installPrompt?.prompt();installPrompt=null;refreshOffline();break;
     case 'download':downloadTracks();break;
     case 'start':startRun();break;
