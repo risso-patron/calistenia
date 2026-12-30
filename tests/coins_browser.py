@@ -419,6 +419,38 @@ def check_backups(browser, url, server):
             assert page.evaluate("localStorage.getItem('f15-coins-v1')") == expected['coinsRaw']
             assert page.evaluate('window.backupWrites') == 0, 'export wrote IndexedDB'
             if mode == 'loaded':
+                for selection in ['original', 'memory']:
+                    try:
+                        page.evaluate("""()=>{
+                          window.backupOriginalStorage=CoinsStorage;window.backupResolvers=[];
+                          window.CoinsStorage={create:()=>({read:()=>new Promise(resolve=>window.backupResolvers.push(resolve))})};
+                        }""")
+                        page.locator('[data-a=showMemory]').click()
+                        if selection == 'original':
+                            page.locator('[data-a=showOriginal]').click()
+                            selected = expected['history']
+                            assert page.locator('#storageCopy').input_value() == selected
+                        else:
+                            page.locator('[data-a=showMemory]').click()
+                            newest = dict(expected['raw'], legacyRaw=' newest selection ')
+                            page.evaluate("""async raw=>{
+                              window.backupResolvers.pop()(raw);await new Promise(requestAnimationFrame);
+                            }""", newest)
+                            selected = page.locator('#storageCopy').input_value()
+                            assert json.loads(selected)['coinsRecoveryIDB'] == newest
+                        page.evaluate("""async raw=>{
+                          window.backupResolvers.shift()(raw);await new Promise(requestAnimationFrame);
+                        }""", expected['raw'])
+                        assert page.locator('#storageCopy').input_value() == selected, 'older memory export overwrote newer ' + selection + ' selection'
+                        assert page.evaluate("""()=>{
+                          const t=document.querySelector('#storageCopy');
+                          return document.activeElement===t&&t.selectionStart===0&&t.selectionEnd===t.value.length;
+                        }"""), 'latest recovery text must remain selected for copying'
+                        print('PASS backup: pending memory preserves newer', selection, 'selection', flush=True)
+                    except Exception as error:
+                        failures.append(f'pending recovery/{selection}: {error}')
+                    finally:
+                        page.evaluate('window.CoinsStorage=window.backupOriginalStorage')
                 try:
                     page.evaluate("""()=>{
                       window.backupClipboard=null;

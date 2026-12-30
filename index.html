@@ -3172,6 +3172,7 @@ function toast(t){let el=document.getElementById('toast');if(!el){el=document.cr
 
 /* ---------- Copia de seguridad ---------- */
 // Mantener el identificador de las copias v1 anteriores al cambio de nombre.
+let storageCopySelection=0;
 async function exportData(){
   const data={app:'fuerza15',v:1,recs:ST.recs.slice()},coins=coinStore?.exportState();
   if(coins?.ok&&coins.value)data.coins=coins.value;
@@ -5439,12 +5440,15 @@ document.addEventListener('click',e=>{
       break;
     }
     case 'showMemory':{
+      const selection=++storageCopySelection;
       exportData().then(text=>{
+        if(selection!==storageCopySelection)return;
         const t=$('#storageCopy');if(!t)return;
         t.value=text;t.hidden=false;t.focus();t.select();backupNotice(text);
       });break;
     }
     case 'showOriginal':{
+      storageCopySelection++;
       const t=$('#storageCopy');t.value=recoveryRaw;t.hidden=false;t.focus();t.select();break;
     }
     case 'retryStorage':retryHistory();break;
