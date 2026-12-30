@@ -5206,6 +5206,7 @@ setInterval(refreshMissions,30000);
 addEventListener('hashchange',()=>{if(ST.med&&view()!=='meditar')medStop();render();scrollTo(0,0)});
 document.addEventListener('input',e=>{
   if(e.target.id!=='imp')return;
+  storageCopySelection++;
   $('#backupFile').value='';
   $('#impMsg').textContent='';
   $('[data-a=impData]').hidden=true;
@@ -5419,9 +5420,12 @@ document.addEventListener('click',e=>{
       break;
     }
     case 'copyData':{
+      const selection=++storageCopySelection;
       exportData().then(text=>{
+        if(selection!==storageCopySelection)return;
         const warning=backupNotice(text);
         const fallback=()=>{
+          if(selection!==storageCopySelection)return;
           const t=$('#imp');if(!t)return;
           $('#importPanel').open=true;
           t.value=text;t.dispatchEvent(new Event('input',{bubbles:true}));t.select();

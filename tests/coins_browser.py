@@ -457,6 +457,61 @@ def check_backups(browser, url, server):
                         failures.append(f'pending recovery/{selection}: {error}')
                     finally:
                         page.evaluate('window.CoinsStorage=window.backupOriginalStorage')
+                for selection in ['original', 'import', 'rejected-original']:
+                    try:
+                        page.evaluate("""late=>{
+                          window.backupOriginalStorage=CoinsStorage;window.backupResolvers=[];
+                          window.backupClipboardDescriptor=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+                          window.backupRejectClipboard=null;
+                          window.CoinsStorage={create:()=>({
+                            read:()=>new Promise(function(resolve){window.backupResolvers.push(resolve)})
+                          })};
+                          Object.defineProperty(navigator,'clipboard',{configurable:true,value:late?{
+                            writeText:()=>new Promise(function(resolve,reject){window.backupRejectClipboard=reject})
+                          }:undefined});
+                        }""", selection == 'rejected-original')
+                        if page.locator('#imp').is_visible() != (selection == 'import'):
+                            page.locator('#importPanel > summary').click()
+                        stored = page.evaluate('JSON.stringify(Object.entries(localStorage).sort())')
+                        page.locator('[data-a=copyData]').click()
+                        assert page.evaluate("window.backupResolvers.length===1&&typeof window.backupResolvers[0]==='function'"), 'copy must queue one callable reader resolver'
+                        if selection == 'rejected-original':
+                            page.evaluate("""async raw=>{
+                              window.backupResolvers.shift()(raw);await new Promise(requestAnimationFrame);
+                            }""", expected['raw'])
+                            assert page.evaluate("typeof window.backupRejectClipboard==='function'"), 'clipboard write must remain pending'
+                        if selection == 'import':
+                            selected = ' \n{"app":"fuerza15","v":1,"recs":[]}\t '
+                            page.locator('#imp').fill(selected)
+                            target = '#imp'
+                        else:
+                            page.locator('[data-a=showOriginal]').click()
+                            selected = expected['history']
+                            target = '#storageCopy'
+                        retained = page.locator(target).evaluate('(t)=>[t.value,document.activeElement===t,t.selectionStart,t.selectionEnd]')
+                        assert retained[0] == selected and retained[1], 'newer text must own focus before completion'
+                        if selection != 'import':
+                            assert retained[2:] == [0, len(selected)], 'original bytes must be fully selected'
+                        if selection == 'rejected-original':
+                            page.evaluate("""async()=>{
+                              window.backupRejectClipboard(Error('fictional delayed denial'));await new Promise(requestAnimationFrame);
+                            }""")
+                        else:
+                            page.evaluate("""async raw=>{
+                              window.backupResolvers.shift()(raw);await new Promise(requestAnimationFrame);
+                            }""", expected['raw'])
+                        assert page.locator(target).evaluate('(t)=>[t.value,document.activeElement===t,t.selectionStart,t.selectionEnd]') == retained, 'stale copy changed newer text, focus or selection'
+                        assert page.locator('#importPanel').evaluate('(t)=>t.open') == (selection == 'import'), 'stale copy changed import disclosure'
+                        assert page.evaluate('JSON.stringify(Object.entries(localStorage).sort())') == stored, 'copy race changed stored sources'
+                        print('PASS backup: pending manual copy preserves newer', selection, flush=True)
+                    except Exception as error:
+                        failures.append(f'pending manual copy/{selection}: {error}')
+                    finally:
+                        page.evaluate("""()=>{
+                          window.CoinsStorage=window.backupOriginalStorage;
+                          if(window.backupClipboardDescriptor)Object.defineProperty(navigator,'clipboard',window.backupClipboardDescriptor);
+                          else delete navigator.clipboard;
+                        }""")
                 try:
                     page.evaluate("""()=>{
                       window.backupClipboard=null;
