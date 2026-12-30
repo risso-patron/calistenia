@@ -76,8 +76,9 @@ test('unavailable coin modules retain exact meditation intention in recovery exp
  }
 });
 
-test('S5: a second tab cannot merge foreign coins with a volatile local reward',async()=>{
- const a=app();await a.idle();const b=app(a.env);await b.idle();a.env.failCoins=true;
+for(const missing of [undefined,'model','persistence'])
+test('S5: second-tab conflict with '+(missing||'loaded')+' coin modules',async()=>{
+ const a=app(undefined,missing);await a.idle();const b=app(a.env);await b.idle();a.env.failCoins=true;
  const local=workout();a.run('recordPractice('+JSON.stringify(local)+',null,{startedAt:'+epoch+'})');await a.idle();
  a.env.failCoins=false;const previous='2027-01-14',ts=epoch-86400000;
  const r={...workout('s1799913600010'),date:previous,ts:ts+10};
@@ -87,6 +88,7 @@ test('S5: a second tab cannot merge foreign coins with a volatile local reward',
  b.run('importData('+JSON.stringify(txt)+')');await b.idle();
  assert.equal(a.env.data.get('f15-coins-v1'),before);assert.equal(b.run('coinRecovery'),txt);
  assert.ok(JSON.parse(a.env.data.get('f15-recs')).some(r=>r.id===local.id));
+ if(missing){assert.equal(JSON.parse(a.run('exportData()')).coinsUnjournaled[0].record.id,local.id);return}
  a.run('retryCoins()');await a.idle();
  const balance=JSON.parse(a.env.data.get('f15-coins-v1'));
  assert.equal(model.getBalance(balance.state).balance,15);assert.deepEqual(balance.state.ledger.map(e=>e.id),[local.id]);

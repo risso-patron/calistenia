@@ -2,6 +2,7 @@
 Run with existing Playwright: python tests/coins_browser.py.
 No installs, external music playback, persisted profiles or remote services.
 """
+import json
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -67,19 +68,24 @@ def check(browser, url):
 
 
 def check_restore(browser, url):
-    for volatile in [True, False]:
+    for mode in ['volatile', 'idle', 'model', 'persistence']:
+        volatile = mode != 'idle'
         context = browser.new_context(service_workers='block', viewport={'width': 375, 'height': 800})
         context.route('https://fonts.googleapis.com/**', lambda route: route.abort())
         a = context.new_page()
+        if mode in ['model', 'persistence']:
+            module = 'economy' if mode == 'model' else 'persistence'
+            a.route('**/src/coins-' + module + '.js', lambda route: route.abort())
         a.add_init_script("""const realNow=Date.now;window.testTime=realNow();Date.now=()=>window.testTime;
           const write=Storage.prototype.setItem;
           Storage.prototype.setItem=function(k,v){if(window.failCoins&&k==='f15-coins-v1')throw Error('fictional quota');return write.call(this,k,v)};""")
         try:
             a.goto(url + '#meditar')
-            a.wait_for_function("localStorage.getItem('f15-coins-v1')!==null")
+            a.wait_for_selector('[data-a="medGo"]')
             b = context.new_page()
             b.goto(url + '#progreso')
             b.wait_for_function("async()=> (await navigator.locks.query()).held.filter(l=>l.name==='mi-dojo-coins-clients-v1').length===2")
+            b.wait_for_function("localStorage.getItem('f15-coins-v1')!==null")
             backup = b.evaluate("""()=>{const ts=Date.now()-86400000,date=new Date(ts).toISOString().slice(0,10),r={id:'s'+ts,kind:'train',ts,date,day:'A',mins:5,pain:'no',ex:[]};
               const state=CoinsEconomy.confirmActivity(CoinsEconomy.createState(date).state,{id:r.id,activity:'movement',date,timestamp:ts,confirmed:true}).state;
               return JSON.stringify({app:'fuerza15',v:1,recs:[r],coins:{v:1,activatedAt:ts,state,pending:[]}})}""")
@@ -99,18 +105,25 @@ def check_restore(browser, url):
             importing()
             b.wait_for_function('(txt)=>document.querySelector("#coinRecovery").value===txt', arg=backup)
             assert b.evaluate("localStorage.getItem('f15-coins-v1')") == before
-            if volatile:
+            if mode == 'volatile':
                 a.evaluate('window.failCoins=false');a.click('[data-a="retryCoins"]')
                 a.wait_for_function("CoinsEconomy.getBalance(JSON.parse(localStorage.getItem('f15-coins-v1')).state).balance===8")
                 assert a.evaluate("JSON.parse(localStorage.getItem('f15-coins-v1')).state.ledger.length") == 1
-            else:
+            elif mode == 'idle':
                 a.close()
                 importing()
                 b.wait_for_function("document.querySelector('#coinRecovery').value==='' && CoinsEconomy.getBalance(JSON.parse(localStorage.getItem('f15-coins-v1')).state).balance===15")
                 assert b.evaluate("JSON.parse(localStorage.getItem('f15-coins-v1')).state.ledger.length") == 1
+            else:
+                a.click('nav a[href="#progreso"]');a.click('[data-progress="historial"]')
+                with a.expect_download() as download:
+                    a.click('[data-a="downloadBackup"]')
+                recovered = json.loads(Path(download.value.path()).read_text())
+                assert recovered['coinsUnjournaled'][0]['seconds'] == 180
+                assert len(recovered['recs']) == 1
         finally:
             context.close()
-    print('PASS: real shared-origin two-tab conflict, local-only retry, clean-tab exclusion and single-tab empty restore')
+    print('PASS: two-tab conflict with loaded or either missing module; manual export, local retry and single-tab restore')
 
 
 if __name__ == '__main__':

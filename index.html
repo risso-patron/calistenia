@@ -2510,7 +2510,12 @@ function coinRestore(value,original){
   });
 }
 function startCoins(){
-  if(typeof CoinsPersistence==='undefined'||typeof CoinsEconomy==='undefined'){coinStatus({ok:false,error:'MODULE_UNAVAILABLE'});return}
+  if(typeof CoinsPersistence==='undefined'||typeof CoinsEconomy==='undefined'){
+    // This tab still retains reward intentions even without an economy store.
+    if(typeof navigator!=='undefined'&&typeof navigator.locks?.request==='function')
+      navigator.locks.request('mi-dojo-coins-clients-v1',{mode:'shared'},()=>new Promise(()=>{})).catch(()=>{});
+    coinStatus({ok:false,error:'MODULE_UNAVAILABLE'});return;
+  }
   try{
     coinStore=CoinsPersistence.create({storage:localStorage,locks:typeof navigator!=='undefined'?navigator.locks:null,
       model:CoinsEconomy,now:()=>Date.now(),date:ts=>dstr(new Date(ts)),validRecord,hasUnjournaled:()=>coinUnjournaled.size>0});
