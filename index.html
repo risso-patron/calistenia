@@ -139,6 +139,11 @@ section.blk{padding-block:28px}
   <p><button data-a="showMemory">Ver copia de la sesión actual</button> <button id="showOriginal" data-a="showOriginal" hidden>Ver copia original</button> <button id="retryStorage" data-a="retryStorage" hidden>Reintentar guardado</button></p>
   <textarea id="storageCopy" hidden readonly aria-label="Copia de recuperación; selecciona y copia el texto" rows="5" style="width:100%"></textarea>
 </aside>
+<aside id="coinNotice" class="wrap" hidden aria-label="Estado de las monedas">
+  <p id="coinMessage" role="alert"></p>
+  <button data-a="retryCoins">Reintentar monedas</button>
+  <textarea id="coinRecovery" hidden readonly rows="5" aria-label="Copia de monedas no importada; conserva este texto" style="width:100%"></textarea>
+</aside>
 <main id="main">
   <section id="boot" class="wrap" style="margin-top:32px">
     <h1>Abriendo Mi Dojo…</h1>
@@ -1055,6 +1060,9 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
 }
 </style>
 
+<script src="src/coins-storage.js"></script>
+<script src="src/coins-economy.js"></script>
+<script src="src/coins-persistence.js"></script>
 <script>
 (function(){
 function $(selector){return document.querySelector(selector)}
@@ -1062,6 +1070,21 @@ const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const pad=n=>String(n).padStart(2,'0');
 const dstr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const todayS=()=>dstr(new Date());
+function renderCountdownCircle(seconds,remaining){
+  const r=45,cx=50,cy=50,percent=Math.max(0,remaining/seconds),angle=percent*360,rad=angle*Math.PI/180,x1=cx+r*Math.sin(rad),y1=cy-r*Math.cos(rad),largeArc=angle>180?1:0;
+  const path=`M ${cx} ${cy-r} A ${r} ${r} 0 ${largeArc} 1 ${x1} ${y1}`;
+  return `<svg class="countdown-circle" viewBox="0 0 100 100" aria-label="Descanso ${Math.ceil(remaining)} segundos"><circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" stroke-width="2" opacity="0.2"/><path d="${path}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><text x="50" y="55" text-anchor="middle" font-size="28" font-weight="bold" fill="currentColor">${Math.ceil(remaining)}</text></svg>`;
+}
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+pad(s%60)};
+
+function renderProteinCircle(totalProtein,proteinRec){
+  const percent=Math.min(Math.round((totalProtein/proteinRec)*100),100);
+  const color=percent>=80?'#2ecc71':percent>=60?'#f39c12':'#e74c3c';
+  const angle=(percent/100)*360,rad=angle*Math.PI/180,r=45,cx=50,cy=50,x1=cx+r*Math.sin(rad),y1=cy-r*Math.cos(rad),largeArc=angle>180?1:0;
+  const path=`M ${cx} ${cy-r} A ${r} ${r} 0 ${largeArc} 1 ${x1} ${y1}`;
+  return `<svg viewBox="0 0 100 100" width="80" height="80" style="margin:12px auto;display:block"><circle cx="50" cy="50" r="45" fill="none" stroke="#eee" stroke-width="8"/><path d="${path}" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round"/><text x="50" y="50" text-anchor="middle" dy=".3em" font-size="20" font-weight="bold" fill="${color}">${totalProtein}g</text><text x="50" y="68" text-anchor="middle" font-size="12" fill="#666">${percent}%</text></svg>`;
+}
+
 const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+pad(s%60)};
 
 /* ---------- Figuras animadas ---------- */
@@ -2464,6 +2487,57 @@ const tgt=L=>`${L.t[0]}–${L.t[1]} ${L.u==='s'?'s':'repeticiones'}${L.s?' por l
 
 /* ---------- Estado y guardado ---------- */
 const ST={recs:[],run:null,over:null,track:'push',sound:true,med:null,tts:null,voice:false};
+let coinStore=null,coinIssue='',coinBalance=0,coinRecovery='';
+const coinUnjournaled=new Map();
+function coinStatus(result){
+  if(result.ok){coinBalance=result.balance??coinBalance;if(!coinUnjournaled.size&&!coinRecovery)coinIssue=''}
+  else coinIssue=result.error==='BACKUP_CONFLICT'?'Monedas: se conserva tu saldo local. La copia importada no se ha mezclado ni reemplazado. Conserva el archivo original y cierra las otras pestañas de Mi Dojo antes de reintentar.':
+    'Las monedas no se pudieron guardar o recuperar. El historial se guarda por separado. Reintenta o conserva una copia antes de cerrar; la recuperación podría requerir intervención.';
+  const notice=typeof document!=='undefined'&&document.getElementById('coinNotice');
+  if(notice){notice.hidden=!coinIssue;document.getElementById('coinMessage').textContent=coinIssue;
+    const recovery=document.getElementById('coinRecovery');recovery.hidden=!coinRecovery;recovery.value=coinRecovery;
+    const balance=document.getElementById('coinBalance');if(balance)balance.textContent=coinBalance+' Dojo Coins';}
+  return result;
+}
+function coinReconcile(){if(coinStore)coinStore.reconcile().then(coinStatus)}
+function coinBeforeUnload(event){if(coinUnjournaled.size){event.preventDefault();event.returnValue=''}}
+function coinQueue(record,details){
+  if(!details)return;
+  const pending={record:JSON.parse(JSON.stringify(record)),...details};
+  coinUnjournaled.set(record.id,pending);
+  if(typeof window!=='undefined')window.addEventListener('beforeunload',coinBeforeUnload);
+  if(!coinStore){coinStatus({ok:false,error:'MODULE_UNAVAILABLE'});return}
+  coinStore.enqueue(pending.record,pending.seconds,pending.startedAt).then(result=>{
+    if(result.ok)coinUnjournaled.delete(record.id);
+    if(!coinUnjournaled.size&&typeof window!=='undefined')window.removeEventListener('beforeunload',coinBeforeUnload);
+    coinStatus(result);
+  });
+}
+function retryCoins(){
+  for(const pending of coinUnjournaled.values())coinQueue(pending.record,pending);
+  coinReconcile();
+}
+function coinRestore(value,original){
+  if(!coinStore){coinRecovery=original;coinStatus({ok:false,error:'COINS_UNAVAILABLE'});return}
+  coinStore.restore(value).then(result=>{
+    if(!result.ok)coinRecovery=original;
+    else coinRecovery='';
+    coinStatus(result);
+  });
+}
+function startCoins(){
+  if(typeof CoinsPersistence==='undefined'||typeof CoinsEconomy==='undefined'){
+    // This tab still retains reward intentions even without an economy store.
+    if(typeof navigator!=='undefined'&&typeof navigator.locks?.request==='function')
+      navigator.locks.request('mi-dojo-coins-clients-v1',{mode:'shared'},()=>new Promise(()=>{})).catch(()=>{});
+    coinStatus({ok:false,error:'MODULE_UNAVAILABLE'});return;
+  }
+  try{
+    coinStore=CoinsPersistence.create({storage:localStorage,locks:typeof navigator!=='undefined'?navigator.locks:null,
+      model:CoinsEconomy,now:()=>Date.now(),date:ts=>dstr(new Date(ts)),validRecord,hasUnjournaled:()=>coinUnjournaled.size>0});
+    coinStore.initialize().then(coinStatus);
+  }catch{coinStatus({ok:false,error:'COINS_UNAVAILABLE'})}
+}
 let DB=null;
 const HISTORY_KEY='f15-recs';
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -2539,10 +2613,11 @@ function saveLocal(){
   try{
     const raw=JSON.stringify(ST.recs);
     localStorage.setItem(HISTORY_KEY,raw);lastRaw=raw;
-    recoveryRaw=null;setStorageIssue('');sync('Guardado en este dispositivo');return true;
+    recoveryRaw=null;setStorageIssue('');sync('Guardado en este dispositivo');coinReconcile();return true;
   }catch(e){setStorageIssue('write');sync('');return false}
 }
 loadLocal();
+startCoins();
 try{ST.sound=localStorage.getItem('f15-sound')!=='0'}catch(e){}
 function sendRemote(r){
   if(DB)Promise.resolve().then(()=>DB.db.doc(DB.col+'/'+r.id).set(r)).catch(()=>sync('Sin conexión: guardado en este dispositivo'));
@@ -2561,9 +2636,10 @@ function uniqueRecord(r){
   }
   return r;
 }
-function addRec(r){
+function addRec(r,coinSource){
   if(!validRecord(r)){toast('No se pudo registrar la sesión: datos no válidos.');return false}
   r=uniqueRecord(r);
+  coinQueue(r,coinSource);
   ST.recs.push(r);const saved=saveLocal();
   if(saved)sendRemote(r);
   return saved;
@@ -2735,11 +2811,11 @@ function gearName(item){
 function gearAvailable(item,count,xp){
   return item.xp!==undefined?xp>=item.xp:count>=RANKS[item.level].min;
 }
-function recordPractice(record,onBadge){
+function recordPractice(record,onBadge,coinSource){
   const base=experience(ST.recs);
   const priorWeek=weeklyChallenges(ST.recs,record.date);
   const before=dojoMilestones(ST.recs,record.date);
-  addRec(record);
+  addRec(record,coinSource);
   const after=dojoMilestones(ST.recs,record.date);
   const rewards=[];
   if(after.trained&&!before.trained)rewards.push('Misión cumplida · Entrenamiento');
@@ -2751,6 +2827,10 @@ function recordPractice(record,onBadge){
     }
   });
   if(record.kind==='train'){
+    if(checkIfSessionAtTop(record.exercises||[])){
+      recordTopRepsSession();
+      if(notifyLevelUp())rewards.push('🌟 Nivel up · Variante más difícil próxima semana');
+    }
     const count=trains().length,place=PLACES.find(p=>p.rank.min===count);
     if(place)rewards.push('Nueva evolución · '+place.rank.name,'Nuevo escenario en Progreso · '+place.name);
   }
@@ -2762,6 +2842,12 @@ function recordPractice(record,onBadge){
   if(xp.level>base.level)rewards.push('Nivel de experiencia '+xp.level);
   for(const item of xpGear){
     if(base.total<item.xp&&item.xp<=xp.total)rewards.push('Vestuario desbloqueado · '+gearName(item));
+  }
+  if(record.kind==='train'){
+    localStorage.setItem('mi-dojo-last-train',new Date().toISOString());
+    postTrainNudge();
+    recoveryDayNudge();
+    overtrainingAlert();
   }
   return rewards;
 }
@@ -3036,6 +3122,10 @@ addEventListener('pagehide',fadeOutBed);
 addEventListener('pageshow',syncLandscape);
 
 function beep(f=880,d=.12,v=.25){if(!ST.sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume().catch(()=>toast('No se pudo activar el sonido'));const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+function playRestEndSound(){
+  if(ST.sound)beep(990,.35);
+  if(navigator.vibrate)navigator.vibrate([50,30,50]);
+}
 const chime=()=>{beep(660,.6,.2);setTimeout(()=>beep(880,.6,.18),250);setTimeout(()=>beep(990,.9,.15),500)};
 let wake=null,wakeWanted=false,wakePending=false;
 async function keepAwake(on){
@@ -3061,10 +3151,438 @@ document.addEventListener('visibilitychange',()=>{
 /* ---------- Construcción del entreno ---------- */
 function timed(list,ph){const out=[];list.forEach(([m,s])=>{if(MOB[m].s){out.push({k:'t',m,secs:s,side:'Lado izquierdo',ph});out.push({k:'t',m,secs:s,side:'Lado derecho',ph})}else out.push({k:'t',m,secs:s,ph})});return out}
 // Preferencias de esta visita. El borrador conserva la elección de la sesión iniciada.
-let preparation={minutes:0,feeling:'normal'};
+let preparation={minutes:0,feeling:'normal',restTimes:{prep:15,sideTrans:8,between:60,rounds:45}};
 function validPreparation(p){
-  return isObject(p)&&[0,5,10,15].includes(p.minutes)&&['normal','low','wrists'].includes(p.feeling);
+  return isObject(p)&&[0,5,10,15].includes(p.minutes)&&['normal','low','wrists'].includes(p.feeling)&&(!p.restTimes||(isObject(p.restTimes)&&p.restTimes.prep>=5&&p.restTimes.between>=5));
 }
+function loadRestTimes(){
+  try{
+    const raw=localStorage.getItem('mi-dojo-rest-times');
+    if(raw){
+      const times=JSON.parse(raw);
+      preparation.restTimes={...preparation.restTimes,...times};
+    }
+  }catch{}
+}
+function saveRestTimes(){
+  try{localStorage.setItem('mi-dojo-rest-times',JSON.stringify(preparation.restTimes))}catch{}
+}
+function renderRestTimesModal(){
+  const rt=preparation.restTimes;
+  const dialog=document.createElement('dialog');
+  dialog.className='rest-settings';
+  dialog.innerHTML=`<header><h2>Tiempos de descanso</h2><form method="dialog"><button>Cerrar</button></form></header>
+  <div class="settings-grid">
+    <label>Preparación inicial<input type="number" min="5" max="120" step="5" value="${rt.prep}" data-field="prep" class="rest-input"> s</label>
+    <label>Cambio de lado<input type="number" min="5" max="120" step="5" value="${rt.sideTrans}" data-field="sideTrans" class="rest-input"> s</label>
+    <label>Entre ejercicios<input type="number" min="5" max="120" step="5" value="${rt.between}" data-field="between" class="rest-input"> s</label>
+    <label>Entre rondas<input type="number" min="5" max="120" step="5" value="${rt.rounds}" data-field="rounds" class="rest-input"> s</label>
+  </div>
+  <footer><button class="prim" data-a="saveRestTimes">Guardar</button></footer>`;
+  for(const input of dialog.querySelectorAll('.rest-input')){
+    input.onchange=()=>{
+      const val=Number(input.value);
+      if(val>=5)preparation.restTimes[input.dataset.field]=val;
+    };
+  }
+  dialog.querySelector('[data-a="saveRestTimes"]').onclick=()=>{saveRestTimes();dialog.close();toast('Tiempos de descanso guardados')};
+  return dialog;
+}
+loadRestTimes();
+let userProfile=null;
+function loadUserProfile(){
+  try{const raw=localStorage.getItem('mi-dojo-user-profile');if(raw)userProfile=JSON.parse(raw)}catch{}
+  if(!userProfile)userProfile={program:null,nutritionGoal:null,testDate:null,testResults:{}};
+}
+function saveUserProfile(){
+  try{localStorage.setItem('mi-dojo-user-profile',JSON.stringify(userProfile))}catch{}
+}
+function renderQuestionnaireP1P2(){
+  return `<div class="questionnaire-step1">
+    <h2>Paso 1: Seguridad</h2>
+    <p class="small mut">Responde para asegurar que entrenar es seguro para ti.</p>
+    <div class="questions">
+      <label><input type="checkbox" data-q="1"> ¿Tienes enfermedad del corazón, hipertensión, diabetes o enfermedad renal?</label>
+      <label><input type="checkbox" data-q="2"> ¿Sientes dolor en el pecho, mareos, desmayos o falta de aire inusual?</label>
+      <label><input type="checkbox" data-q="3"> ¿Tienes una lesión, cirugía reciente o dolor articular persistente?</label>
+      <label><input type="checkbox" data-q="4"> ¿Estás embarazada o en posparto?</label>
+      <label><input type="checkbox" data-q="5"> ¿Tomas medicación que afecte el pulso o la presión?</label>
+      <label><input type="checkbox" data-q="6"> ¿Eres menor de 18 años?</label>
+    </div>
+    <button class="prim" data-a="continueP2" style="margin-top:16px">Continuar</button>
+  </div>`;
+}
+function checkQuestionnaire1(){
+  const checked=Array.from(document.querySelectorAll('.questionnaire-step1 input[type=checkbox]:checked')).map(el=>el.dataset.q);
+  if(checked.includes('6')){toast('⚠ Este test no es para menores de 18. Consulta con un profesional y un adulto responsable.');return false}
+  if(checked.some(q=>["1","2","3","4","5"].includes(q))){toast('⚠ Consulta a un médico antes de entrenar. Este test no sustituye una valoración profesional.');return false}
+  return true;
+}
+function renderQuestionnaireP2(){
+  return `<div class="questionnaire-step2">
+    <h2>Paso 2: Tu perfil</h2>
+    <div class="questions">
+      <label>¿Tienes más de 60 años? <input type="checkbox" data-q="7"></label>
+      <label>¿Tienes sobrepeso que limita tu movimiento, o te molestan las articulaciones? <input type="checkbox" data-q="8"></label>
+      <label>Tu peso corporal (kg): <input type="number" data-q="weight" min="30" max="200" placeholder="70" value="${userProfile.weight||70}"></label>
+    </div>
+    <button class="prim" data-a="classifyProgram" style="margin-top:16px">Ver tu programa</button>
+  </div>`;
+}
+function classifyProgram(){
+  const q7=document.querySelector('[data-q="7"]')?.checked;
+  const q8=document.querySelector('[data-q="8"]')?.checked;
+  const weight=Number(document.querySelector('[data-q="weight"]')?.value||70);
+  userProfile.weight=weight;
+  const programNames={D:'D: Activo 60+',E:'E: Bajo impacto'};
+  if(q7){userProfile.program='D';saveUserProfile();}
+  else if(q8){userProfile.program='E';saveUserProfile();}
+  else{saveUserProfile();return false;}
+  const panel=$('#todayProfile');
+  panel.innerHTML=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa asignado:</strong> ${programNames[userProfile.program]}</p><p class="small">Este programa está diseñado específicamente para ti.</p><button class="prim" data-a="continueProfile">Continuar</button></div>`;
+  return true;
+}
+
+function getProteinRecommendation(){
+  if(!userProfile.weight)return 70*1.6;
+  const age=userProfile.age||30;
+  if(age>60)return userProfile.weight*1.1;  // 1-1,2 promedio 1,1
+  return userProfile.weight*1.6;  // 1,4-2 promedio 1,6
+}
+
+function renderNutritionPanel(){
+  if(!userProfile.nutritionGoal)return '';
+  const pauta=getPautaNutricion(userProfile.nutritionGoal);
+  const proteinRec=Math.round(getProteinRecommendation());
+  const state=getWeekProgressionState();
+  const badge=(t)=>`<span style="display:inline-block;background:#2ecc71;color:white;padding:2px 8px;border-radius:12px;font-size:11px;margin-right:6px">${t}</span>`;
+  return `<details style="background:#f9f5ed;padding:16px;border-radius:8px;margin:12px 0;border-left:4px solid #d4a574">
+    <summary style="cursor:pointer;font-weight:bold;margin:-16px -16px 12px;padding:16px">📋 Tu pauta nutricional ${badge(userProfile.nutritionGoal)}</summary>
+    <p style="margin:0 0 8px;font-weight:bold">${pauta.title}</p>
+    <p style="margin:0 0 12px;font-size:13px">${pauta.desc}</p>
+    <div style="background:white;padding:8px;border-radius:6px;margin:12px 0;font-size:12px">
+      <p style="margin:0 0 6px"><strong>Plato base:</strong> 1/2 vegetales, 1/4 proteína, 1/4 carbohidrato</p>
+      <p style="margin:0 0 6px"><strong>Proteína:</strong> ${proteinRec}g/día</p>
+      <p style="margin:0"><strong>Tips:</strong> ${pauta.tips.join(' • ')}</p>
+    </div>
+    <button data-a="changeNutrition" style="font-size:12px">Cambiar objetivo</button>
+  </details>`;
+}
+
+let mealData={};
+function loadMeals(){
+  try{const raw=localStorage.getItem('mi-dojo-meals-v1');if(raw)mealData=JSON.parse(raw)}catch{}
+}
+function saveMeals(){
+  try{localStorage.setItem('mi-dojo-meals-v1',JSON.stringify(mealData))}catch{}
+}
+function getMealEntry(date){
+  return mealData[date]||{breakfast:{protein:0},lunch:{protein:0},dinner:{protein:0}};
+}
+function renderMealTracker(){
+  const today=todayS();
+  const meals=getMealEntry(today);
+  const proteinRec=Math.round(getProteinRecommendation());
+  const totalProtein=(meals.breakfast?.protein||0)+(meals.lunch?.protein||0)+(meals.dinner?.protein||0);
+  const percent=Math.round((totalProtein/proteinRec)*100);
+  const status=percent>=80?'✅':percent>=60?'⚠':'❌';
+  const statusColor=percent>=80?'#2ecc71':percent>=60?'#f39c12':'#e74c3c';
+  const badge=(t)=>`<span style="display:inline-block;background:${statusColor};color:white;padding:2px 8px;border-radius:12px;font-size:11px;margin-right:6px">${t}</span>`;
+  
+  return `<details style="background:#f0f8ff;padding:16px;border-radius:8px;margin:12px 0;border-left:4px solid #4a90e2">
+    <summary style="cursor:pointer;font-weight:bold;margin:-16px -16px 12px;padding:16px">🍽 Nutrición hoy ${badge(status+' '+percent+'%')}</summary>
+    <p style="margin:0 0 12px;font-size:12px">${totalProtein}g / ${proteinRec}g proteína</p>
+    <div style="margin:12px 0">
+      <label style="display:block;margin:0 0 6px">Desayuno (g): <input type="number" data-meal="breakfast" min="0" value="${meals.breakfast?.protein||0}" style="width:60px"></label>
+      <label style="display:block;margin:0 0 6px">Almuerzo (g): <input type="number" data-meal="lunch" min="0" value="${meals.lunch?.protein||0}" style="width:60px"></label>
+      <label style="display:block;margin:0 0 6px">Cena (g): <input type="number" data-meal="dinner" min="0" value="${meals.dinner?.protein||0}" style="width:60px"></label>
+    </div>
+    <button class="prim" data-a="saveMealEntry" style="font-size:12px">Guardar</button>
+  </details>`;
+}
+function checkProteinIntake(){
+  const today=todayS();
+  const meals=getMealEntry(today);
+  const totalProtein=(meals.breakfast?.protein||0)+(meals.lunch?.protein||0)+(meals.dinner?.protein||0);
+  const proteinRec=Math.round(getProteinRecommendation());
+  if(totalProtein<proteinRec*0.8){
+    toast(`⚠ Proteína baja hoy: ${totalProtein}g de ${proteinRec}g recomendados. Come más`);
+    return false;
+  }
+  return true;
+}
+loadMeals();
+
+function postTrainNudge(){
+  if(userProfile.nutritionGoal==='deficit'){
+    setTimeout(()=>{
+      toast('🍴 Post-entreno: dentro de 2h, proteína + carbos para recuperar');
+    },2000);
+  }
+}
+
+function recoveryDayNudge(){
+  const lastTrain=new Date(localStorage.getItem('mi-dojo-last-train')||Date.now());
+  const today=new Date();
+  const daysSinceTrain=Math.floor((today-lastTrain)/(1000*60*60*24));
+  if(daysSinceTrain>=1){
+    setTimeout(()=>{
+      toast('🚩 Día de recuperación. Hidratate + come bien + duerme');
+    },3000);
+  }
+}
+
+function overtrainingAlert(){
+  const trainCount=trains().length;
+  if(trainCount>=3&&userProfile.nutritionGoal==='deficit'){
+    const meals=getMealEntry(todayS());
+    const totalProtein=(meals.breakfast?.protein||0)+(meals.lunch?.protein||0)+(meals.dinner?.protein||0);
+    const proteinRec=Math.round(getProteinRecommendation());
+    if(totalProtein<proteinRec*0.9){
+      setTimeout(()=>{
+        toast('⚠ Muchos entrenamientos + deficit. Come más proteína para recuperar');
+      },4000);
+    }
+  }
+}
+
+function renderQuestionnaireP3(){
+  return `<div class="questionnaire-step3">
+    <h2>Paso 3: Tu nivel</h2>
+    <p class="small mut">Calienta primero. Haz las pruebas con buena técnica y sin dolor; si no estás seguro, marca No.</p>
+    <div class="questions">
+      <label><input type="checkbox" data-q="9"> ¿Has entrenado fuerza al menos 2 veces por semana en los últimos 3 meses?</label>
+      <label><input type="checkbox" data-q="10"> ¿Haces 10 sentadillas controladas?</label>
+      <label><input type="checkbox" data-q="11"> ¿Haces 8 flexiones inclinadas (manos en una superficie firme a la altura de la cadera)?</label>
+      <label><input type="checkbox" data-q="12"> ¿Haces 12 flexiones en el suelo y una plancha de 45 segundos?</label>
+      <label><input type="checkbox" data-q="13"> ¿Quieres aprender habilidades como el pike push-up o la sentadilla a una pierna?</label>
+    </div>
+    <button class="prim" data-a="mapProgram" style="margin-top:16px">Ver tu programa</button>
+  </div>`;
+}
+function mapProgram(){
+  const q9=document.querySelector('[data-q="9"]')?.checked;
+  const q10=document.querySelector('[data-q="10"]')?.checked;
+  const q11=document.querySelector('[data-q="11"]')?.checked;
+  const q12=document.querySelector('[data-q="12"]')?.checked;
+  const q13=document.querySelector('[data-q="13"]')?.checked;
+  let program='A';
+  if(!q10||!q11){program='A';}
+  else if(q10&&q11&&!(q9&&q12)){program='B';}
+  else if(q9&&q10&&q11&&q12&&q13){program='C';}
+  userProfile.program=program;
+  saveUserProfile();
+  const programNames={A:'A: Inicio',B:'B: Fuerza',C:'C: Habilidades'};
+  const panel=$('#todayProfile');
+  panel.innerHTML=`<div class="profile-summary"><h2>Tu programa</h2><p><strong>${programNames[program]}</strong></p><p class="small">Perfecto. Ahora registra tus medidas iniciales para medir progreso.</p></div>`;
+  setTimeout(()=>{panel.innerHTML+=renderTestMeasurements()},100);
+}
+function renderQuestionnaireP4(){
+  return `<div class="questionnaire-step4">
+    <h2>Paso 4: Tu alimentación</h2>
+    <p class="small mut">¿Tienes diabetes, enfermedad renal o hepática, estás embarazada o lactando, o has tenido un trastorno alimentario?</p>
+    <label><input type="radio" name="special-condition" value="yes"> Sí</label>
+    <label><input type="radio" name="special-condition" value="no"> No</label>
+    <div id="nutrition-options" style="display:none;margin-top:16px">
+      <p><strong>¿Cuál es tu objetivo principal?</strong></p>
+      <label><input type="radio" name="nutrition-goal" value="health"> Salud y energía</label>
+      <label><input type="radio" name="nutrition-goal" value="deficit"> Perder grasa</label>
+      <label><input type="radio" name="nutrition-goal" value="bulk"> Ganar músculo</label>
+    </div>
+    <button class="prim" data-a="saveNutrition" style="margin-top:16px">Guardar</button>
+  </div>`;
+}
+function getPautaNutricion(goal){
+  const pautas={
+    health:{title:'Salud y energía',desc:'Plato base (1/2 vegetales, 1/4 proteína, 1/4 carbohidrato) y horarios regulares',tips:['Mantén horarios consistentes','Come vegetales variados','Incluye proteína en cada comida']},
+    deficit:{title:'Perder grasa',desc:'Plato base; reduce un poco carbohidrato o grasa, sin saltar comidas ni dietas extremas',tips:['No saltes comidas','Reduce porciones gradualmente','Mantén proteína alta']},
+    bulk:{title:'Ganar músculo',desc:'Plato base y una merienda con proteína y carbohidrato',tips:['Come más frecuentemente','Prioriza proteína (1,4-2 g/kg)','Merienda post-entreno']}
+  };
+  return pautas[goal]||pautas.health;
+}
+function renderTestMeasurements(){
+  return `<div class="test-measurements">
+    <h2>Registra tus resultados</h2>
+    <p class="small mut">Estos valores te ayudarán a medir tu progreso en 12 semanas.</p>
+    <div class="questions">
+      <label>Levantadas de silla en 30s: <input type="number" data-measure="chair_lifts" min="0" placeholder="0"></label>
+      <label>Flexiones correctas (cantidad): <input type="number" data-measure="pushups" min="0" placeholder="0"></label>
+      <label>Plancha en segundos: <input type="number" data-measure="plancha_secs" min="0" placeholder="0"></label>
+    </div>
+    <button class="prim" data-a="saveMeasurements" style="margin-top:16px">Continuar</button>
+  </div>`;
+}
+function checkWeeksSinceTest(){
+  if(!userProfile.testDate)return 0;
+  const testDate=new Date(userProfile.testDate);
+  const today=new Date();
+  const diffDays=(today-testDate)/(1000*60*60*24);
+  return Math.floor(diffDays/7);
+}
+function checkRetestingPrompt(){
+  const weeks=checkWeeksSinceTest();
+  if(weeks>=12&&!userProfile.testResults.week12){
+    setTimeout(()=>{toast('📅 Ha llegado la hora de repetir el test y ver tu progreso en 12 semanas')},500);
+    return true;
+  }
+  return false;
+}
+function renderRetestComparison(){
+  if(!userProfile.testResults.week1||!userProfile.testResults.week12)return'';
+  const w1=userProfile.testResults.week1;
+  const w12=userProfile.testResults.week12;
+  const diff=(a,b)=>{const d=b-a;return d>0?`+${d}`:d<0?`${d}`:''};
+  return `<div class="test-comparison">
+    <h3>Tu progreso en 12 semanas</h3>
+    <table style="width:100%;border-collapse:collapse">
+      <tr><th>Métrica</th><th>Semana 1</th><th>Semana 12</th><th>Cambio</th></tr>
+      <tr><td>Levantadas (30s)</td><td>${w1.chair_lifts}</td><td>${w12.chair_lifts}</td><td style="color:${diff(w1.chair_lifts,w12.chair_lifts)>0?'green':'red'}">${diff(w1.chair_lifts,w12.chair_lifts)}</td></tr>
+      <tr><td>Flexiones</td><td>${w1.pushups}</td><td>${w12.pushups}</td><td style="color:${diff(w1.pushups,w12.pushups)>0?'green':'red'}">${diff(w1.pushups,w12.pushups)}</td></tr>
+      <tr><td>Plancha (s)</td><td>${w1.plancha_secs}</td><td>${w12.plancha_secs}</td><td style="color:${diff(w1.plancha_secs,w12.plancha_secs)>0?'green':'red'}">${diff(w1.plancha_secs,w12.plancha_secs)}</td></tr>
+    </table>
+  </div>`;
+}
+loadUserProfile();
+
+const Programs={
+  A:{id:'A',name:'Inicio',daysPerWeek:3,sessions:[{id:'s1',blocks:[{ex:'sentadilla-silla',reps:'8-12',var:'base'},{ex:'flexion-pared',reps:'8-12',var:'base'},{ex:'remo-banda',reps:'10-12',var:'base'},{ex:'dead-bug',reps:'6-8',var:'base'}]},{id:'s2',blocks:[{ex:'puente-gluteos',reps:'10-15',var:'base'},{ex:'press-hombro',reps:'8-10',var:'base'},{ex:'jalon-banda',reps:'10-12',var:'base'},{ex:'plancha-inclinada',reps:'15-30s',var:'base'}]}],progressionTable:[{week:'1-3',rounds:2,focus:'aprender',variant:'base'},{week:'4',rounds:2,focus:'descarga',variant:'base'},{week:'5-7',rounds:3,focus:'construir',variant:'base'},{week:'8',rounds:2,focus:'descarga',variant:'base'},{week:'9-11',rounds:3,focus:'progresar',variant:'hard'},{week:'12',rounds:2,focus:'evaluar',variant:'base'}]},
+  B:{id:'B',name:'Fuerza',daysPerWeek:4,sessions:[{id:'s1',blocks:[{ex:'sentadilla-banda',reps:'10-15',var:'base'},{ex:'flexion-inclinada',reps:'8-15',var:'base'},{ex:'remo-banda',reps:'10-15',var:'base'},{ex:'plancha',reps:'20-45s',var:'base'}]},{id:'s2',blocks:[{ex:'zancada-atras',reps:'8-12',var:'base'},{ex:'press-hombro',reps:'8-12',var:'base'},{ex:'jalon-banda',reps:'10-15',var:'base'},{ex:'plancha-lateral',reps:'15-30s',var:'base'}]}],progressionTable:[{week:'1-3',rounds:2,focus:'aprender',variant:'base'},{week:'4',rounds:2,focus:'descarga',variant:'base'},{week:'5-7',rounds:3,focus:'construir',variant:'base'},{week:'8',rounds:2,focus:'descarga',variant:'base'},{week:'9-11',rounds:3,focus:'progresar',variant:'hard'},{week:'12',rounds:2,focus:'evaluar',variant:'base'}]},
+  C:{id:'C',name:'Habilidades',daysPerWeek:4,sessions:[{id:'s1',blocks:[{ex:'sentadilla-1pierna',reps:'3-8',var:'base'},{ex:'flexion-suelo',reps:'8-15',var:'base'},{ex:'remo-pausa',reps:'8-12',var:'base'},{ex:'hollow',reps:'10-30s',var:'base'}]},{id:'s2',blocks:[{ex:'zancada-bulgara',reps:'6-10',var:'base'},{ex:'pike-pushup',reps:'4-8',var:'base'},{ex:'jalon-banda',reps:'10-15',var:'base'},{ex:'plancha-lateral',reps:'20-40s',var:'base'}]}],progressionTable:[{week:'1-3',rounds:2,focus:'aprender',variant:'base'},{week:'4',rounds:2,focus:'descarga',variant:'base'},{week:'5-7',rounds:3,focus:'construir',variant:'base'},{week:'8',rounds:2,focus:'descarga',variant:'base'},{week:'9-11',rounds:3,focus:'progresar',variant:'hard'},{week:'12',rounds:2,focus:'evaluar',variant:'base'}]},
+  D:{id:'D',name:'Activo 60+',daysPerWeek:3,sessions:[{id:'s1',blocks:[{ex:'sentadilla-silla',reps:'8-12',var:'base'},{ex:'flexion-pared',reps:'8-12',var:'base'},{ex:'remo-sentado',reps:'10-15',var:'base'},{ex:'equilibrio-1pierna',reps:'10-20s',var:'base'}]},{id:'s2',blocks:[{ex:'elevacion-talones',reps:'10-15',var:'base'},{ex:'press-pecho',reps:'10-12',var:'base'},{ex:'jalon-sentado',reps:'10-12',var:'base'},{ex:'marcha-apoyo',reps:'30-45s',var:'base'}]}],progressionTable:[{week:'1-3',rounds:2,focus:'aprender',variant:'base'},{week:'4',rounds:2,focus:'descarga',variant:'base'},{week:'5-7',rounds:3,focus:'construir',variant:'base'},{week:'8',rounds:2,focus:'descarga',variant:'base'},{week:'9-11',rounds:3,focus:'progresar',variant:'base'},{week:'12',rounds:2,focus:'evaluar',variant:'base'}]},
+  E:{id:'E',name:'Bajo impacto',daysPerWeek:3,sessions:[{id:'s1',blocks:[{ex:'sentadilla-silla',reps:'8-12',var:'base'},{ex:'flexion-pared',reps:'8-12',var:'base'},{ex:'remo-sentado',reps:'10-15',var:'base'},{ex:'marcha-apoyo',reps:'30-45s',var:'base'}]},{id:'s2',blocks:[{ex:'puente-gluteos',reps:'10-15',var:'base'},{ex:'press-pecho',reps:'10-12',var:'base'},{ex:'jalon-sentado',reps:'10-12',var:'base'},{ex:'plancha-inclinada',reps:'10-30s',var:'base'}]}],progressionTable:[{week:'1-3',rounds:2,focus:'aprender',variant:'base'},{week:'4',rounds:2,focus:'descarga',variant:'base'},{week:'5-7',rounds:3,focus:'construir',variant:'base'},{week:'8',rounds:2,focus:'descarga',variant:'base'},{week:'9-11',rounds:3,focus:'progresar',variant:'base'},{week:'12',rounds:2,focus:'evaluar',variant:'base'}]}
+};
+
+function getWeekProgressionState(){
+  if(!userProfile.testDate)return {week:1,rounds:2,focus:'aprender',variant:'base'};
+  const testDate=new Date(userProfile.testDate);
+  const today=new Date();
+  const diffDays=(today-testDate)/(1000*60*60*24);
+  const week=Math.min(Math.ceil(diffDays/7),12);
+  const prog=Programs[userProfile.program||'A'].progressionTable;
+  return prog.find(p=>{
+    if(p.week.includes('-')){
+      const [start,end]=p.week.split('-').map(Number);
+      return week>=start&&week<=end;
+    }
+    return Number(p.week)===week;
+  })||prog[0];
+}
+
+function getProgramCircuit(){
+  if(!userProfile.program)return [];
+  const prog=Programs[userProfile.program];
+  if(!prog)return [];
+  const state=getWeekProgressionState();
+  const sessionIndex=(new Date().getDay()+6)%7%2;  // Alterna S1/S2
+  const session=prog.sessions[sessionIndex];
+  return session?session.blocks.map(b=>({...b,rounds:state.rounds})):[];
+}
+
+function checkIfSessionAtTop(completedExercises){
+  if(!completedExercises||completedExercises.length===0)return false;
+  const circuit=getProgramCircuit();
+  if(circuit.length===0)return false;
+  for(const ex of circuit){
+    const completed=completedExercises.find(c=>c.ex===ex.ex);
+    if(!completed)return false;
+    const repsRange=ex.reps.match(/\d+/);
+    const topReps=Number(repsRange?repsRange[0]:0);
+    if(!topReps)continue;
+    if(typeof completed.reps==='string'){
+      const compReps=Number(completed.reps.match(/\d+/)?.[0]||0);
+      if(compReps<topReps)return false;
+    }
+  }
+  return true;
+}
+
+function recordTopRepsSession(){
+  if(!userProfile.topRepsSessions)userProfile.topRepsSessions=[];
+  const today=new Date().toISOString().split('T')[0];
+  if(!userProfile.topRepsSessions.includes(today)){
+    userProfile.topRepsSessions.push(today);
+    saveUserProfile();
+  }
+}
+
+function checkLevelUp(){
+  if(!userProfile.topRepsSessions||userProfile.topRepsSessions.length<2)return false;
+  const sorted=[...userProfile.topRepsSessions].sort().reverse();
+  const today=new Date();
+  const yesterday=new Date(today);
+  yesterday.setDate(yesterday.getDate()-1);
+  const todayStr=today.toISOString().split('T')[0];
+  const yesterdayStr=yesterday.toISOString().split('T')[0];
+  return (sorted[0]===todayStr||sorted[0]===yesterdayStr)&&(sorted[1]===todayStr||sorted[1]===yesterdayStr)&&sorted[0]!==sorted[1];
+}
+
+function notifyLevelUp(){
+  if(checkLevelUp()){
+    if(!userProfile.levelUpNotified){
+      userProfile.levelUpNotified=true;
+      saveUserProfile();
+      toast('🌟 Excelente. Subes de nivel. La próxima semana variante más difícil.');
+      return true;
+    }
+  }
+  return false;
+}
+
+function getReducedReps(reps){
+  if(!reps)return reps;
+  if(typeof reps==='string'){
+    const match=reps.match(/(\d+)-(\d+)/);
+    if(match){
+      const [min,max]=[Number(match[1]),Number(match[2])];
+      return Math.floor(min*0.5)+'-'+Math.floor(max*0.5);
+    }
+    const num=Number(reps);
+    if(!isNaN(num))return Math.floor(num*0.5);
+  }
+  return reps;
+}
+
+function renderRestTips(){
+  const state=getWeekProgressionState();
+  if(state.focus==='descarga'){
+    return `<div class="rest-tips" style="background:#f9f5ed;padding:12px;border-radius:8px;margin:12px 0;border-left:4px solid #d4a574">
+      <p style="margin:0;font-size:14px"><strong>⏱ Descarga esta semana</strong></p>
+      <p style="margin:6px 0 0;font-size:12px">Menos intensidad. Mantén técnica limpia. Recupera del esfuerzo anterior.</p>
+    </div>`;
+  }else if(state.focus==='evaluar'){
+    return `<div class="rest-tips" style="background:#f0f8ff;padding:12px;border-radius:8px;margin:12px 0;border-left:4px solid #4a90e2">
+      <p style="margin:0;font-size:14px"><strong>📊 Semana 12: Evalúa tu progreso</strong></p>
+      <p style="margin:6px 0 0;font-size:12px">Repite el test inicial. Compara: levantadas (30s), flexiones, plancha (segundos).</p>
+    </div>`;
+  }
+  return '';
+}
+
+function checkIfS12(){
+  const state=getWeekProgressionState();
+  if(state.focus==='evaluar'&&!userProfile.s12Prompted){
+    userProfile.s12Prompted=true;
+    saveUserProfile();
+    setTimeout(()=>{
+      toast('📋 Semana 12: Repite el test para ver tu progreso');
+    },1000);
+    return true;
+  }
+  return false;
+}
+
+function getProgramDisplay(){
+  if(!userProfile.program)return '';
+  const prog=Programs[userProfile.program];
+  const state=getWeekProgressionState();
+  const sessionIndex=(new Date().getDay()+6)%7%2;
+  const sessionNum=sessionIndex+1;
+  return `<div style="background:#f5f5f5;padding:12px;border-radius:8px;margin:12px 0;border-left:4px solid #2ecc71">
+    <p style="margin:0;font-size:14px"><strong>Programa: ${prog.name} · Semana ${Math.min(Math.ceil((new Date()-new Date(userProfile.testDate))/(1000*60*60*24)/7),12)}</strong></p>
+    <p style="margin:6px 0 0;font-size:12px">Sesión ${sessionNum} · ${state.focus} · ${state.rounds} ${state.rounds===1?'vuelta':'vueltas'}</p>
+  </div>`;
+}
+
 function sessionPlan(day,{minutes=0,feeling='normal'}={}){
   const low=feeling==='low';
   if(feeling==='wrists')day='D';
@@ -3083,18 +3601,44 @@ function sessionPlan(day,{minutes=0,feeling='normal'}={}){
   return {day,rounds,warm,cool,rest:low?30:20};
 }
 function buildSteps(day,lv,options){
+  // Si hay programa configurado, usa el nuevo sistema
+  if(userProfile.program){
+    checkIfS12();
+    const rt=preparation.restTimes;
+    const circuit=getProgramCircuit();
+    const state=getWeekProgressionState();
+    let st=timed(sessionPlan(day,options).warm||[[null,180]],'Calentamiento');
+    st.push({k:'rest',secs:rt.prep,lab:'Prepárate'});
+    st.push({k:'info',text:renderRestTips()});
+    
+    for(let r=1;r<=state.rounds;r++){
+      for(let j=0;j<circuit.length;j++){
+        const ex=circuit[j];
+        const reps=state.focus==='descarga'?getReducedReps(ex.reps):ex.reps;
+        st.push({k:'exercise',ex:ex.ex,reps,rounds:state.rounds,r,variant:ex.var});
+        const endEx=j===circuit.length-1;
+        if(!(r===state.rounds&&endEx))st.push({k:'rest',secs:endEx?rt.rounds:rt.between,lab:endEx?'Descanso entre rondas':'Descanso'});
+      }
+    }
+    st.push(...timed(sessionPlan(day,options).cool||[[null,120]],'Vuelta a la calma'));
+    st.push({k:'end'});
+    return st;
+  }
+  
+  // Si no hay programa, usa el sistema legacy
   const plan=sessionPlan(day,options),D=DAYS[plan.day];
   let st;
   if(plan.mob)st=Array.from({length:plan.blocks||1},(_,i)=>
     timed(plan.mob,plan.blocks>1?`Movilidad · ${i+1} de ${plan.blocks}`:'Movilidad')).flat();
   else{
-    st=timed(plan.warm,'Calentamiento');st.push({k:'rest',secs:15,lab:'Prepárate'});
+    const rt=preparation.restTimes;
+    st=timed(plan.warm,'Calentamiento');st.push({k:'rest',secs:rt.prep,lab:'Prepárate'});
     for(let r=1;r<=plan.rounds;r++)D.tr.forEach((tr,j)=>{
       const L=TR[tr].lv[lv[tr]-1];
-      if(L.u==='s'&&L.s){st.push({k:'set',tr,lv:lv[tr],r,side:'Lado izquierdo'});st.push({k:'rest',secs:8,lab:'Cambia de lado'});st.push({k:'set',tr,lv:lv[tr],r,side:'Lado derecho'})}
+      if(L.u==='s'&&L.s){st.push({k:'set',tr,lv:lv[tr],r,side:'Lado izquierdo'});st.push({k:'rest',secs:rt.sideTrans,lab:'Cambia de lado'});st.push({k:'set',tr,lv:lv[tr],r,side:'Lado derecho'})}
       else st.push({k:'set',tr,lv:lv[tr],r});
       const endR=j===D.tr.length-1;
-      if(!(r===plan.rounds&&endR))st.push({k:'rest',secs:endR?45:plan.rest,lab:endR?'Descanso entre rondas':'Descanso'});
+      if(!(r===plan.rounds&&endR))st.push({k:'rest',secs:endR?rt.rounds:rt.between,lab:endR?'Descanso entre rondas':'Descanso'});
     });
     st.push(...timed(plan.cool,'Vuelta a la calma'));
   }
@@ -3107,11 +3651,30 @@ const demoOf=s=>s.k==='t'?MOB[s.m].d:Lof(s).d;
 const keyOf=s=>s.k==='t'?'m:'+s.m:s.tr+':'+s.lv;
 
 const demo=(d,key,cls)=>dual(d,cls,key);
-function toast(t){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');document.body.appendChild(el)}el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),3500)}
+function toast(t,icon='ℹ',color='#333'){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');el.style.cssText='position:fixed;bottom:20px;left:20px;background:white;padding:12px 16px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.2);border-left:4px solid #4a90e2;display:none;z-index:9999;max-width:300px;font-size:13px';document.body.appendChild(el)}el.innerHTML=`<strong style="color:${color}">${icon}</strong> ${t}`;el.style.display='block';el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',3500)}
 
 /* ---------- Copia de seguridad ---------- */
 // Mantener el identificador de las copias v1 anteriores al cambio de nombre.
-function exportData(){return JSON.stringify({app:'fuerza15',v:1,recs:ST.recs})}
+let storageCopySelection=0;
+async function exportData(){
+  const data={app:'fuerza15',v:1,recs:ST.recs.slice()},coins=coinStore?.exportState();
+  if(coins?.ok&&coins.value)data.coins=coins.value;
+  else if(!coins||!coins.ok){try{const raw=localStorage.getItem('f15-coins-v1');if(raw!==null)data.coinsRecoveryRaw=raw}catch{data.coinsBackupIncomplete=true}}
+  if(coinUnjournaled.size)data.coinsUnjournaled=[...coinUnjournaled.values()];
+  if(outfits[pupil]?.cosmetics)data.cosmetics=outfits[pupil].cosmetics;
+  try{
+    const raw=await CoinsStorage.create().read();
+    if(raw!==undefined)data.coinsRecoveryIDB=raw;
+  }catch{data.coinsBackupIncomplete=true}
+  return JSON.stringify(data);
+}
+function backupNotice(text){
+  const incomplete=JSON.parse(text).coinsBackupIncomplete;
+  const message=incomplete?'Copia incompleta: no pudimos leer todas las monedas. Conservá esta copia; no reemplaces otra completa.':'Copia preparada.';
+  const status=$('#backupStatus');if(status)status.textContent=message;
+  if(incomplete)toast(message);
+  return incomplete?message:'';
+}
 function previewBackup(txt){
   let d;try{d=JSON.parse(txt)}catch(e){return 'El texto no es una copia válida.'}
   if(!Array.isArray(d)&&(!isObject(d)||(own(d,'app')&&d.app!=='fuerza15')||(own(d,'v')&&d.v!==1)))return 'La copia no corresponde a una versión compatible de Mi Dojo.';
@@ -3122,7 +3685,7 @@ function previewBackup(txt){
     if(have.has(r.id)){duplicates++;continue}
     have.add(r.id);added.push(r);
   }
-  return {added,invalid,duplicates};
+  return {...(isObject(d)&&own(d,'coins')?{coins:d.coins}:{}),added,invalid,duplicates};
 }
 function importData(txt){
   const result=previewBackup(txt);
@@ -3132,6 +3695,8 @@ function importData(txt){
   if(added.length)ST.recs.sort((a,b)=>a.ts-b.ts);
   const saved=added.length||storageIssue==='write'?saveLocal():!storageIssue;
   if(saved)added.forEach(sendRemote);
+  if(own(result,'coins'))coinRestore(result.coins,txt);
+  if(own(result,'cosmetics')&&!outfits[pupil]?.cosmetics){outfits[pupil]={...outfits[pupil],cosmetics:result.cosmetics};try{localStorage.setItem('mi-dojo-outfit-'+pupil,JSON.stringify(outfits[pupil]))}catch{}}
   render();
   let msg=saved&&added.length===1?"Se importó 1 registro.":saved?`Importadas ${added.length} sesiones nuevas.`:`Añadidas ${added.length} sesiones en memoria; no guardadas en el dispositivo.`;
   if(invalid)msg+=` ${invalid} registros no válidos omitidos.`;
@@ -3141,7 +3706,8 @@ function importData(txt){
 
 function backupPanel(){
   return `<section class="blk wrap backup"><h2>Copia de seguridad</h2>
-    <p>Guarda tu historial de entrenos, meditaciones y ajustes de nivel. La sesión pendiente y las preferencias se quedan en este dispositivo.</p>
+    <p>Guarda tu historial de entrenos, meditaciones, ajustes de nivel y monedas disponibles, incluidas sus recompensas pendientes. La sesión pendiente y las preferencias se quedan en este dispositivo. Las monedas de otra copia solo se restauran si no hay movimientos de monedas locales y no hay otras pestañas de Mi Dojo abiertas; nunca se suman saldos.</p>
+    <p class="mut small">La lectura de monedas es asíncrona. Las fuentes crudas se conservan aparte para recuperación manual; no se importan como saldo. Una copia marcada como incompleta no debe reemplazar una copia completa.</p>
     <p class="mut small">El archivo incluye tus registros de molestias. Guárdalo en un lugar privado.</p>
     <div class="seg"><button data-a="downloadBackup">Descargar archivo JSON</button><button data-a="copyData">Copiar mis datos</button></div>
     <details id="importPanel"><summary>Importar una copia</summary>
@@ -3158,7 +3724,7 @@ function reviewBackup(){
   const ok=typeof result!=='string';
   $('#impMsg').textContent=ok?
     `Nuevos registros · ${result.added.length}. Duplicados · ${result.duplicates}. No válidos · ${result.invalid}. Se conservará tu historial actual.`:result;
-  $('[data-a=impData]').hidden=!ok||!result.added.length;
+  $('[data-a=impData]').hidden=!ok||(!result.added.length&&!own(result,'coins'));
 }
 async function readBackupFile(input){
   const file=input.files[0];
@@ -3468,7 +4034,7 @@ function renderRun(){
     act=`<button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button data-a="skip">Saltar</button>`;
   }else if(s.k==='rest'){
     const nx=peek();
-    body=`<div class="rest">${restCompanion(run)}<div><p class="tgt">${s.lab}</p><div class="clock" id="clk">${fmt(run.rem/1000)}</div></div></div>${trainingGuide(s,run)}${nx?`<div class="nxt">${fig(demoOf(nx),'','',keyOf(nx))}<div><span class="small mut">Siguiente</span><b style="display:block">${nameOf(nx)}</b>${nx.k==='set'?`<span class="small">${tgt(Lof(nx))}</span>`:''}</div></div>`:''}`;
+    body=`<div class="rest">${restCompanion(run)}<div><p class="tgt">${s.lab}</p><div class="countdown-wrapper" id="clk">${renderCountdownCircle(s.secs, run.rem/1000)}</div></div></div>${trainingGuide(s,run)}${nx?`<div class="nxt">${fig(demoOf(nx),'','',keyOf(nx))}<div><span class="small mut">Siguiente</span><b style="display:block">${nameOf(nx)}</b>${nx.k==='set'?`<span class="small">${tgt(Lof(nx))}</span>`:''}</div></div>`:''}`;
     act=`<button data-a="add">+15 s</button><button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button class="prim" data-a="skip">Empezar ya</button>`;
   }else if(s.k==='set'){
     const T=TR[s.tr],L=Lof(s);
@@ -3641,7 +4207,11 @@ function tick(){
   run.rem=run.endAt-Date.now();const sec=Math.ceil(run.rem/1000);
   paintClock(run);
   if(sec<=3&&sec>0&&sec!==lastBeep){lastBeep=sec;beep(660)}
-  if(run.rem<=0){beep(990,.35);if(s.k==='set')logVal(s,Lof(s).t[1]);next()}
+  if(run.rem<=0){
+    if(s.k==='rest')playRestEndSound();
+    else{beep(990,.35);if(s.k==='set')logVal(s,Lof(s).t[1])}
+    next();
+  }
 }
 function showPromotion(award,replay=false){
   if(!award||$('dialog.promotion'))return;
@@ -3720,7 +4290,7 @@ function finishRun(){
   let badge=false,rewards=[];
   if(ST.recs.some(r=>sameRecord(r,run.pendingRecord)))saveLocal();
   else{
-    rewards=recordPractice(run.pendingRecord,()=>{badge=true});
+    rewards=recordPractice(run.pendingRecord,()=>{badge=true},{startedAt:run.t0});
     run.pendingOutcome={badge,rewards,oldCount:old.length};
   }
   if(storageIssue){run.saveFailed=true;renderRun();return false}
@@ -4093,10 +4663,41 @@ function todayStats(){
 // En móvil estos paneles empiezan cerrados. Conservar su contenido al volver,
 // incluidas las explicaciones de los retos que se hayan desplegado.
 function prepareTodayPanel(key){
-  if(key!=='missions'&&key!=='stats')return;
-  const panel=key==='missions'?$('#todayMissions'):$('#todayStats');
+  if(key!=='missions'&&key!=='stats'&&key!=='shop'&&key!=='perfil')return;
+  const panel=key==='missions'?$('#todayMissions'):key==='stats'?$('#todayStats'):key==='shop'?$('#todayShop'):$('#todayProfile');
   if(!panel||panel.firstElementChild)return;
-  panel.innerHTML=key==='missions'?dailyMissions()+weeklyPanel():todayStats();
+  if(key==='perfil'){
+    if(!userProfile.program){
+      panel.innerHTML=renderQuestionnaireP1P2();
+    }else{
+      let content=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa asignado:</strong> ${userProfile.program}</p><p><strong>Objetivo nutricional:</strong> ${userProfile.nutritionGoal||'Pendiente'}</p><p><strong>Test inicial:</strong> ${userProfile.testDate||'No completado'}</p><button class="prim" data-a="startTest">Iniciar test completo</button><button data-a="changeProgram" style="margin-left:8px">Cambiar programa</button></div>`;
+      if(userProfile.nutritionGoal){content+=renderNutritionPanel();content+=renderMealTracker();}
+      panel.innerHTML=content;
+    }
+  }else if(key==='shop'){
+    const coinsRaw=localStorage.getItem('f15-coins-v1');
+    if(!coinsRaw)return panel.innerHTML='<p>Sin monedas guardadas</p>';
+    try{
+      const envelope=JSON.parse(coinsRaw);
+      panel.innerHTML=renderShop(envelope.state);
+    }catch(e){
+      panel.innerHTML='<p>Error al cargar tienda</p>';
+    }
+  }else if(key==='missions'){
+    const coinsRaw=localStorage.getItem('f15-coins-v1');
+    if(coinsRaw){
+      try{
+        const envelope=JSON.parse(coinsRaw);
+        panel.innerHTML=renderDailyMission(envelope.state);
+      }catch(e){
+        panel.innerHTML='<p>Error al cargar misiones</p>';
+      }
+    }else{
+      panel.innerHTML='<p>Sin misiones disponibles</p>';
+    }
+  }else{
+    panel.innerHTML=todayStats();
+  }
 }
 function showTodayPanel(key){
   prepareTodayPanel(key);
@@ -4106,6 +4707,99 @@ function showTodayPanel(key){
   for(const panel of document.querySelectorAll('[data-today-panel]')){
     panel.classList.toggle('current-today',panel.dataset.todayPanel===key);
   }
+}
+function renderShop(state){
+  if(!state || !CoinsEconomy) return '';
+  const balance=CoinsEconomy.getBalance(state).balance || 0;
+  const items=CoinsEconomy.CATALOG || [];
+  return `<div class="shop-panel">
+    <h2>Tienda del Dojo</h2>
+    <p>Saldo: <strong>${balance} monedas</strong></p>
+    <div class="shop-items">
+      ${items.map(item=>`
+        <div class="shop-item" data-shop-item="${esc(item.id)}" data-item-id="${esc(item.id)}">
+          <div class="item-header">
+            <h3>${esc(item.name)}</h3>
+            <span class="rarity rarity-${esc(item.rarity)}">${esc(item.rarity)}</span>
+          </div>
+          <p class="item-price"><span data-price="${item.price}">${item.price}</span> monedas</p>
+          <button class="shop-buy" data-a="buy" data-item-id="${esc(item.id)}" data-item-name="${esc(item.name)}" data-item-price="${item.price}" ${balance < item.price ? 'disabled' : ''}>Comprar</button>
+        </div>
+      `).join('')}
+    </div>
+  </div>`;
+}
+function getISOWeek(dateString){
+  const d=new Date(dateString+'T00:00:00Z');
+  const dayOfWeek=d.getUTCDay();
+  const diff=d.getUTCDate()-dayOfWeek+(dayOfWeek===0?-6:1);
+  const weekStart=new Date(d.getUTCFullYear(),d.getUTCMonth(),diff);
+  const weekNum=Math.floor((weekStart-new Date(weekStart.getUTCFullYear(),0,4))/(7*24*60*60*1000))+1;
+  return {year:weekStart.getUTCFullYear(),week:weekNum,start:weekStart.toISOString().slice(0,10)};
+}
+function getWeeklyMissionProgress(state,date){
+  if(!state||!state.ledger)return {daysCompleted:0,weeklyBonusPaid:false};
+  const week=getISOWeek(date);
+  const weekKey=`${week.year}-W${String(week.week).padStart(2,'0')}`;
+  const daysThisWeek=new Set();
+  let bonusPaid=false;
+  for(const entry of state.ledger){
+    if(entry.activity==='weekly-bonus'&&entry.date>=week.start){
+      const entryWeek=getISOWeek(entry.date);
+      if(entryWeek.year===week.year&&entryWeek.week===week.week){bonusPaid=true;break}
+    }
+    if((entry.activity==='movement'||entry.activity==='mobility'||entry.activity==='meditation')&&entry.date>=week.start){
+      const entryWeek=getISOWeek(entry.date);
+      if(entryWeek.year===week.year&&entryWeek.week===week.week)daysThisWeek.add(entry.date);
+    }
+  }
+  return {daysCompleted:daysThisWeek.size,weeklyBonusPaid:bonusPaid};
+}
+function getDailyMissionProgress(state,date){
+  if(!state||!state.ledger)return {movement:0,meditationSeconds:0};
+  let hasActivity=false,medSeconds=0;
+  for(const entry of state.ledger){
+    if(entry.date!==date)continue;
+    if(entry.activity==='movement'||entry.activity==='mobility')hasActivity=true;
+    if(entry.activity==='meditation')medSeconds+=entry.seconds||0;
+  }
+  return {movement:hasActivity?1:0,meditationSeconds:medSeconds};
+}
+function renderDailyMission(state){
+  const progress=getDailyMissionProgress(state,todayS());
+  const weekly=getWeeklyMissionProgress(state,todayS());
+  const medMinutes=Math.floor(progress.meditationSeconds/60);
+  return `<div class="daily-mission">
+    <h2>Próxima misión</h2>
+    <div class="mission-progress">
+      <div class="mission-item">
+        <span class="mission-label">Movimiento o movilidad</span>
+        <span class="mission-counter">${progress.movement}/1 sesión</span>
+      </div>
+      <div class="mission-item">
+        <span class="mission-label">Meditación</span>
+        <span class="mission-counter">${medMinutes}/3 minutos</span>
+      </div>
+    </div>
+    <div class="weekly-mission">
+      <h3>Misión semanal</h3>
+      ${weekly.weeklyBonusPaid?`<p><strong>✓ Completada · +25 monedas</strong></p>`:`<p>Días esta semana: <strong>${weekly.daysCompleted}/4</strong></p>`}
+    </div>
+  </div>`;
+}
+function confirmActivityWithWeekly(state,record){
+  if(!record||!CoinsEconomy)return {ok:false,error:'Missing record or CoinsEconomy'};
+  const result=CoinsEconomy.confirmActivity(state,record);
+  if(!result.ok)return result;
+  const updated=result.state;
+  const weekly=getWeeklyMissionProgress(updated,record.date);
+  if(weekly.daysCompleted===4&&!weekly.weeklyBonusPaid){
+    const bonusResult=CoinsEconomy.buyItem(updated,{itemId:'weekly-bonus',date:record.date,timestamp:record.timestamp||Date.now()});
+    if(bonusResult.ok){
+      return {ok:true,state:bonusResult.state,balance:bonusResult.balance,awarded:result.awarded,weeklyBonus:true};
+    }
+  }
+  return result;
 }
 function vHoy(){
   const pending=readDraft();
@@ -4122,10 +4816,13 @@ ${pupil==='kai'?'<button class="arcade-open" data-a="arcade" aria-label="Ver a K
 ${preparationPanel()}
 <p class="meta" role="status">${sessionSummary(plan,st)}</p>
 <button class="${pending?'':'big'}" data-a="start">${pending?'Empezar otra sesión':'Empezar entreno'}</button>
+<button class="settings-rest" data-a="restSettings" aria-label="Ajustar tiempos de descanso">⚙ Descanso</button>
 <div class="today-switch" role="group" aria-label="Consultar en Hoy">
   <button data-today="routine" aria-pressed="true" aria-controls="todaySettings todayPlan">Rutina</button>
   <button data-today="missions" aria-pressed="false" aria-controls="todayMissions">Misiones</button>
   <button data-today="stats" aria-pressed="false" aria-controls="todayStats">Estadísticas</button>
+  <button data-today="shop" aria-pressed="false" aria-controls="todayShop">Tienda</button>
+  <button data-today="perfil" aria-pressed="false" aria-controls="todayProfile">Perfil</button>
 </div>
 <div id="todaySettings" data-today-panel="routine" class="current-today">
 <div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" ${preparation.feeling==='wrists'&&k!=='D'?'disabled':''} aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
@@ -4140,6 +4837,8 @@ ${preparationPanel()}
 <button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button>
 ${soundControl(activePlace().id)}<div class="grid3">${items}</div></section>
 <section class="blk wrap" id="todayStats" data-today-panel="stats" aria-label="Estadísticas"></section>
+<div id="todayShop" data-today-panel="shop"></div>
+<div id="todayProfile" data-today-panel="perfil" class="blk wrap"></div>
 <section class="blk wrap"><div class="medcard"><div><h2 style="margin:0 0 6px">Cierra el día respirando</h2><p style="margin:0">Elige una meditación guiada, música o una práctica breve.</p></div><button data-go="meditar">Ir a meditar</button></div></section>
 ${offlinePanel()}
 <section class="blk wrap" id="care"><p class="note small"><b>Muñecas.</b> El programa evita apoyar la palma con la muñeca doblada: las flexiones van sobre puños y el resto se hace con bandas, pierna y core. No sustituye la valoración de un fisioterapeuta; confirma con tu profesional qué apoyos tienes permitidos y para si algo duele.</p>
@@ -4360,6 +5059,17 @@ function colorControls(look){
       </label>`).join('')}
     </div></fieldset>`).join('');
 }
+function renderCosmeticsSection(){
+  const purchased=outfits[pupil]?.cosmetics||{};
+  const owned=Object.entries(purchased).filter(([k,v])=>k!=='equipped'&&v===true);
+  if(!owned.length)return '';
+  const equipped=purchased.equipped||null;
+  return `<fieldset><legend>Accesorios especiales</legend><div class="choices">${owned.map(([itemId])=>{
+    const item=CoinsEconomy.CATALOG.find(c=>c.id===itemId);
+    if(!item)return '';
+    return `<button type="button" data-equip-cosmetic="${esc(itemId)}" data-slot="cosmetic" style="--sample:#8b5cf6" ${equipped===itemId?'aria-pressed="true"':''}>${item.name}</button>`;
+  }).join('')}</div></fieldset>`;
+}
 function openWardrobe(previewId){
   const draft=equipped(),count=trains().length,xp=experience(ST.recs).total;
   const look=activeLook();
@@ -4412,7 +5122,7 @@ function openWardrobe(previewId){
     </div>
     <div id="colors" hidden>${colorControls(look)}</div>
     <button data-reset-look>Restaurar apariencia original</button>
-  </details>${choices('gi','Uniforme')}${choices('band',pupil==='kai'?'Cinta y muñequeras':'Lazo y muñequeras')}</div></div>
+  </details>${choices('gi','Uniforme')}${choices('band',pupil==='kai'?'Cinta y muñequeras':'Lazo y muñequeras')}${renderCosmeticsSection()}</div></div>
   <footer><p role="status"></p><button class="prim" data-equip>Equipar</button></footer>`;
   const preview=dialog.querySelector('.mirror'),save=dialog.querySelector('[data-equip]');
   const model=preview.querySelector('svg.fig');
@@ -4536,6 +5246,16 @@ function openWardrobe(previewId){
     draft[slot]=wardrobeItems(slot).find(option=>option.id===item);
     update();
   });
+  const cosmeticButtons=dialog.querySelectorAll('[data-equip-cosmetic]');
+  for(const b of cosmeticButtons)b.onclick=()=>{
+    const itemId=b.dataset.equipCosmetic;
+    if(!outfits[pupil])outfits[pupil]={};
+    outfits[pupil].cosmetics=outfits[pupil].cosmetics||{};
+    outfits[pupil].cosmetics.equipped=itemId;
+    cosmeticButtons.forEach(cb=>cb.setAttribute('aria-pressed',String(cb.dataset.equipCosmetic===itemId)));
+    try{localStorage.setItem(outfitKey(),JSON.stringify(outfits[pupil]))}catch{}
+    toast('Accesorio equipado · '+b.textContent);
+  };
   save.onclick=()=>{
     if(save.disabled)return;
     outfits[pupil]={gi:draft.gi.id,band:draft.band.id,look:cleanLook(look)};
@@ -4946,7 +5666,7 @@ let medT=null;
 function startTrack(type){
   // The approved mix already includes the slower narration.
   const audio=new Audio();
-  const m=ST.med={type,min:15,audio,done:false};
+  const m=ST.med={type,min:15,audio,done:false,t0:Date.now()};
   render();
   const active=()=>ST.med===m&&!m.done;
   function update(){
@@ -4972,7 +5692,7 @@ function startTrack(type){
     if(!active())return;
     m.done=true;
     keepAwake(false);
-    m.rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type,mins:15});
+    m.rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type,mins:15},null,{startedAt:m.t0,seconds:Math.floor(audio.currentTime)});
     render();
   };
   m.play=()=>audio.play().catch(e=>{if(e.name!=='AbortError')failed()});
@@ -4993,7 +5713,7 @@ function medTick(){
   const ps=$('#phs');if(ps)ps.textContent=m.lab+' '+Math.max(1,Math.ceil((m.phEnd-Date.now())/1000));
   const pi=Math.min(T.pr.length-1,Math.floor(el/m.total*T.pr.length));
   if(pi!==m.pi){m.pi=pi;const p=$('#pr');if(p)p.textContent=T.pr[pi];if(ST.voice&&ST.tts)ST.tts.speak(T.pr[pi],{language:'es',rate:.9}).catch(()=>{})}
-  if(el>=m.total){clearInterval(medT);chime();keepAwake(false);m.done=true;m.rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins:m.min});render()}
+  if(el>=m.total){clearInterval(medT);chime();keepAwake(false);m.done=true;m.rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins:m.min},null,{startedAt:m.t0,seconds:Math.floor(Math.min(el,m.total)/1000)});render()}
 }
 function medStop(){
   const m=ST.med;clearInterval(medT);keepAwake(false);if(ST.tts)try{ST.tts.stop()}catch(e){}
@@ -5002,7 +5722,7 @@ function medStop(){
   if(m&&!m.done){
     const mins=m.audio?Math.floor(m.seconds/60):Math.round((Date.now()-m.t0)/60000);
     if(mins>=1){
-      const rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins});
+      const rewards=recordPractice({id:'m'+Date.now(),kind:'med',ts:Date.now(),date:todayS(),type:m.type,mins},null,{startedAt:m.t0,seconds:Math.floor(m.audio?m.seconds:(Date.now()-m.t0)/1000)});
       if(rewards.length&&!storageIssue)toast(rewards.join(' · '));
     }
   }
@@ -5125,6 +5845,7 @@ setInterval(refreshMissions,30000);
 addEventListener('hashchange',()=>{if(ST.med&&view()!=='meditar')medStop();render();scrollTo(0,0)});
 document.addEventListener('input',e=>{
   if(e.target.id!=='imp')return;
+  storageCopySelection++;
   $('#backupFile').value='';
   $('#impMsg').textContent='';
   $('[data-a=impData]').hidden=true;
@@ -5274,6 +5995,19 @@ document.addEventListener('click',e=>{
       if(readDraft())restoreRun();else startRun();
       break;
     case 'restore':restoreRun();break;
+    case 'restSettings':{const modal=renderRestTimesModal();document.body.append(modal);modal.showModal();break;}
+    case 'continueP2':{if(checkQuestionnaire1()){const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP2()}break;}
+    case 'classifyProgram':{if(classifyProgram()===false){const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP3()}break;}
+    case 'mapProgram':{mapProgram();break;}
+    case 'saveMeasurements':{const measurements={};for(const input of document.querySelectorAll('[data-measure]')){measurements[input.dataset.measure]=Number(input.value)||0}const isWeek1=!userProfile.testResults.week1;if(isWeek1){userProfile.testResults.week1=measurements;}else{userProfile.testResults.week12=measurements;}saveUserProfile();const panel=$('#todayProfile');if(isWeek1){panel.innerHTML=renderQuestionnaireP4();document.querySelector('[name="special-condition"]')?.parentElement.addEventListener('change',e=>{document.getElementById('nutrition-options').style.display=e.target.value==='no'?'block':'none'});}else{const comp=renderRetestComparison();panel.innerHTML=comp+`<button class="prim" data-a="newTest" style="margin-top:16px">Continuar entrenando</button>`;}break;}
+    case 'continueProfile':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP4();document.querySelector('[name="special-condition"]')?.parentElement.addEventListener('change',e=>{document.getElementById('nutrition-options').style.display=e.target.value==='no'?'block':'none'});break;}
+    case 'saveNutrition':{const special=document.querySelector('[name="special-condition"]:checked')?.value;if(special==='yes'){toast('⚠ Acude a un nutricionista o médico. Este test no aplica a tu situación.');break}const goal=document.querySelector('[name="nutrition-goal"]:checked')?.value;if(!goal){toast('⚠ Selecciona un objetivo nutricional');break}userProfile.nutritionGoal=goal;saveUserProfile();const pauta=getPautaNutricion(goal);const panel=$('#todayProfile');panel.innerHTML=`<div class="profile-summary"><h2>Tu pauta nutricional</h2><p><strong>${pauta.title}</strong></p><p>${pauta.desc}</p><p class="small"><strong>Tips:</strong> ${pauta.tips.join(' • ')}</p><p class="small mut">Proteína orientativa: 1,4-2 g/kg al día si entrenas fuerza; mayores de 60 años sanos, al menos 1-1,2 g/kg.</p><button class="prim" data-a="finishTest">Finalizar test</button></div>`;break;}
+    case 'finishTest':{userProfile.testDate=new Date().toISOString().split('T')[0];saveUserProfile();const panel=$('#todayProfile');panel.innerHTML=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa:</strong> ${userProfile.program}</p><p><strong>Objetivo nutricional:</strong> ${userProfile.nutritionGoal}</p><p><strong>Test inicial:</strong> ${userProfile.testDate}</p><button class="prim" data-a="changeProgram">Cambiar programa</button></div>`;if(checkRetestingPrompt()){panel.innerHTML+=`<div style="margin-top:16px"><button class="prim" data-a="retest">Repetir test</button></div>`}break;}
+    case 'changeNutrition':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP4();document.querySelector('[name="special-condition"]')?.parentElement.addEventListener('change',e=>{document.getElementById('nutrition-options').style.display=e.target.value==='no'?'block':'none'});break;}
+    case 'saveMealEntry':{const today=todayS();const meals=getMealEntry(today);for(const input of document.querySelectorAll('[data-meal]')){meals[input.dataset.meal]={protein:Number(input.value)||0};}mealData[today]=meals;saveMeals();checkProteinIntake();const panel=$('#todayProfile');panel.innerHTML='';prepareTodayPanel('perfil');toast('✓ Meals guardadas');break;}
+    case 'retest':{const weeks=checkWeeksSinceTest();if(weeks<12){toast(`⚠ Falta ${12-weeks} semanas para retesting (fue diseñado para 12 semanas)`);break}if(userProfile.testResults.week1&&userProfile.testResults.week12){const comp=renderRetestComparison();const panel=$('#todayProfile');panel.innerHTML=comp+`<button class="prim" data-a="newTest" style="margin-top:16px">Iniciar nuevo test</button>`;break}toast('📊 Registra tus nuevas medidas');const panel=$('#todayProfile');panel.innerHTML=renderTestMeasurements();break;}
+    case 'newTest':{userProfile.testDate=null;userProfile.testResults.week12=null;saveUserProfile();const panel=$('#todayProfile');panel.innerHTML='';prepareTodayPanel('perfil');break;}
+    case 'startTest':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP1P2();break;}
     case 'install':installPrompt?.prompt();installPrompt=null;refreshOffline();break;
     case 'download':downloadTracks();break;
     case 'start':startRun();break;
@@ -5329,23 +6063,29 @@ document.addEventListener('click',e=>{
     case 'medStop':medStop();break;
     case 'medBack':ST.med=null;render();break;
     case 'downloadBackup':{
-      const a=document.createElement('a');
-      a.href=URL.createObjectURL(new Blob([exportData()],{type:'application/json'}));
-      a.download='Mi-Dojo-'+todayS()+'.json';
-      a.click();
-      setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      exportData().then(text=>{
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+        a.download='Mi-Dojo-'+todayS()+'.json';a.click();backupNotice(text);
+        setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      });
       break;
     }
     case 'copyData':{
-      const text=exportData();
-      const fallback=()=>{
-        const t=$('#imp');if(!t)return;
-        $('#importPanel').open=true;
-        t.value=text;t.dispatchEvent(new Event('input',{bubbles:true}));t.select();
-        $('#impMsg').textContent='Copia manualmente el texto seleccionado.';
-      };
-      if(!navigator.clipboard?.writeText)fallback();
-      else navigator.clipboard.writeText(text).then(()=>toast('Datos copiados.'),fallback);
+      const selection=++storageCopySelection;
+      exportData().then(text=>{
+        if(selection!==storageCopySelection)return;
+        const warning=backupNotice(text);
+        const fallback=()=>{
+          if(selection!==storageCopySelection)return;
+          const t=$('#imp');if(!t)return;
+          $('#importPanel').open=true;
+          t.value=text;t.dispatchEvent(new Event('input',{bubbles:true}));t.select();
+          $('#impMsg').textContent='Copia manualmente el texto seleccionado.'+(warning?' '+warning:'');
+        };
+        if(!navigator.clipboard?.writeText)fallback();
+        else navigator.clipboard.writeText(text).then(()=>{if(!warning)toast('Datos copiados.')},fallback);
+      });
       break;
     }
     case 'reviewBackup':reviewBackup();break;
@@ -5355,10 +6095,59 @@ document.addEventListener('click',e=>{
       $('#backupStatus').scrollIntoView({block:'center'});
       break;
     }
-    case 'showMemory':case 'showOriginal':{
-      const t=$('#storageCopy');t.value=a==='showOriginal'?recoveryRaw:exportData();t.hidden=false;t.focus();t.select();break;
+    case 'showMemory':{
+      const selection=++storageCopySelection;
+      exportData().then(text=>{
+        if(selection!==storageCopySelection)return;
+        const t=$('#storageCopy');if(!t)return;
+        t.value=text;t.hidden=false;t.focus();t.select();backupNotice(text);
+      });break;
+    }
+    case 'showOriginal':{
+      storageCopySelection++;
+      const t=$('#storageCopy');t.value=recoveryRaw;t.hidden=false;t.focus();t.select();break;
     }
     case 'retryStorage':retryHistory();break;
+    case 'retryCoins':retryCoins();break;
+    case 'buy':{
+      const itemId=b.dataset.itemId,itemName=b.dataset.itemName,itemPrice=Number(b.dataset.itemPrice);
+      const dialog=document.createElement('dialog');
+      dialog.className='confirm-purchase';
+      dialog.innerHTML=`<form method="dialog">
+        <h2>Confirmar compra</h2>
+        <p>¿Comprar <strong>${esc(itemName)}</strong> por <strong>${itemPrice} monedas</strong>?</p>
+        <div style="display:flex;gap:12px;justify-content:flex-end">
+          <button type="button" onclick="this.closest('dialog').close()">Cancelar</button>
+          <button type="submit" value="confirm" autofocus>Confirmar</button>
+        </div>
+      </form>`;
+      dialog.onclose=()=>{
+        if(dialog.returnValue==='confirm'){
+          const coinsRaw=localStorage.getItem('f15-coins-v1');
+          if(!coinsRaw)return toast('Sin monedas guardadas');
+          try{
+            const envelope=JSON.parse(coinsRaw);
+            const result=CoinsEconomy.buyItem(envelope.state,{itemId,date:todayS(),timestamp:Date.now()});
+            if(!result.ok)return toast(`Error: ${result.error}`);
+            const updated={...envelope,state:result.state};
+            localStorage.setItem('f15-coins-v1',JSON.stringify(updated));
+            if(!outfits[pupil])outfits[pupil]={};
+            if(!outfits[pupil].cosmetics)outfits[pupil].cosmetics={};
+            outfits[pupil].cosmetics[itemId]=true;
+            const outfitKey='mi-dojo-outfit-'+pupil;
+            try{localStorage.setItem(outfitKey,JSON.stringify(outfits[pupil]))}catch{}
+            toast('Sensei Ren · Elegante elección');
+            prepareTodayPanel('shop');showTodayPanel('shop');
+          }catch(e){
+            toast(`Error: ${e.message}`);
+          }
+        }
+        dialog.remove();
+      };
+      document.body.append(dialog);
+      dialog.showModal();
+      break;
+    }
   }
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='reps'){e.preventDefault();const b=document.querySelector('[data-a=save]');if(b)b.click()}});
