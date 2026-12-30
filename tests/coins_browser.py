@@ -331,8 +331,101 @@ def check_restore(browser, url):
     print('PASS: two-tab conflict with loaded or either missing module; manual export, local retry and single-tab restore')
 
 
-def check_backups(browser, url, server):
-    """Backup-only route: raw fictional fixtures, never storage.write/migrate."""
+def check_shop(browser, url):
+    """Shop render, purchase flow, cosmetics storage. Test RED (render not wired yet)."""
+    context = browser.new_context(viewport={'width': 390, 'height': 844})
+    try:
+        page = context.new_page()
+        page.goto(url)
+        page.wait_for_selector('[data-progress=hoy]', timeout=5000)
+        page.click('[data-progress=hoy]')
+        page.wait_for_selector('[data-today=routine]', timeout=5000)
+        
+        # Seed coins: create state with enough for purchase (Cinta = 35 coins)
+        page.evaluate("""()=>{
+          const activation = 1800000000000;
+          const date = '2026-12-29';
+          let state = CoinsEconomy.createState(date).state;
+          // Award coins: confirmActivity gives 15 per activity, need 3+ activities for Cinta (35)
+          for(let i = 0; i < 3; i++) {
+            state = CoinsEconomy.confirmActivity(state, {
+              id: 'fictional-shop-seed-' + i,
+              activity: 'movement',
+              date: date,
+              timestamp: activation + 10 + (i * 1000),
+              confirmed: true
+            }).state;
+          }
+          const balance = CoinsEconomy.getBalance(state).balance;
+          if(balance < 35) throw Error('insufficient coins: ' + balance);
+          window.testCoinsState = state;
+          window.testBalance = balance;
+          console.log('Seeded coins:', balance);
+        }""")
+        
+        balance = page.evaluate('window.testBalance')
+        assert balance >= 35, f'insufficient coins: {balance}'
+        print(f'PASS shop: seeded coins balance={balance}', flush=True)
+        
+        # Verify shop tab exists
+        try:
+            shop_tab = page.locator('[data-today=shop]')
+            shop_tab.click(timeout=3000)
+            page.wait_for_selector('[data-today-panel=shop]', timeout=3000)
+            print('PASS shop: tab exists and loads panel', flush=True)
+        except Exception as e:
+            print(f'RED shop: tab missing or panel not loading: {e}', flush=True)
+            raise
+        
+        # Verify CATALOG renders: 4 items
+        try:
+            items = page.locator('[data-shop-item]').all()
+            assert len(items) == 4, f'expected 4 items, got {len(items)}'
+            print(f'PASS shop: render CATALOG 4 items', flush=True)
+        except Exception as e:
+            print(f'RED shop: CATALOG render failed: {e}', flush=True)
+            raise
+        
+        # Verify prices render
+        try:
+            prices_text = page.evaluate("""()=>{
+              const items = Array.from(document.querySelectorAll('[data-shop-item]'));
+              return items.map(el => el.textContent || '');
+            }""")
+            assert all(prices_text), f'missing price text: {prices_text}'
+            print(f'PASS shop: prices render', flush=True)
+        except Exception as e:
+            print(f'RED shop: prices missing: {e}', flush=True)
+            raise
+        
+        # Purchase flow: Cinta Asanoha (first item, 35 coins)
+        try:
+            buy_buttons = page.locator('[data-a=buy]').all()
+            assert len(buy_buttons) > 0, 'buy buttons missing'
+            buy_buttons[0].click(timeout=3000)
+            
+            # Verify confirm dialog
+            page.wait_for_selector('dialog', timeout=3000)
+            confirm_btn = page.locator('button:text("Confirmar")')
+            confirm_btn.click(timeout=3000)
+            
+            # Wait for dialog to close
+            page.wait_for_function('()=>!document.querySelector("dialog") || !document.querySelector("dialog").open', timeout=3000)
+            
+            # Verify cosmetic owned
+            owned = page.evaluate("""()=>{
+              return window.outfits?.['kai']?.cosmetics?.['cinta-asanoha'] === true;
+            }""")
+            assert owned, 'cosmetic not marked owned'
+            print('PASS shop: purchase flow complete, cosmetic owned', flush=True)
+        except Exception as e:
+            print(f'RED shop: purchase flow failed: {e}', flush=True)
+            raise
+        
+    finally:
+        context.close()
+
+
     failures = []
     for mode in ['model', 'persistence', 'reader', 'denied', 'loaded']:
         context = browser.new_context(viewport={'width': 390, 'height': 844},
@@ -558,6 +651,7 @@ if __name__ == '__main__':
                 browser = playwright.chromium.launch(channel='chrome', headless=True, args=['--mute-audio'])
                 try:
                     if args.backup_only:
+                        check_shop(browser, f'http://127.0.0.1:{server.server_port}/')
                         check_backups(browser, f'http://127.0.0.1:{server.server_port}/', server)
                     else:
                         check_storage(browser, f'http://127.0.0.1:{server.server_port}/')

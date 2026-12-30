@@ -3178,6 +3178,7 @@ async function exportData(){
   if(coins?.ok&&coins.value)data.coins=coins.value;
   else if(!coins||!coins.ok){try{const raw=localStorage.getItem('f15-coins-v1');if(raw!==null)data.coinsRecoveryRaw=raw}catch{data.coinsBackupIncomplete=true}}
   if(coinUnjournaled.size)data.coinsUnjournaled=[...coinUnjournaled.values()];
+  if(outfits[pupil]?.cosmetics)data.cosmetics=outfits[pupil].cosmetics;
   try{
     const raw=await CoinsStorage.create().read();
     if(raw!==undefined)data.coinsRecoveryIDB=raw;
@@ -3212,6 +3213,7 @@ function importData(txt){
   const saved=added.length||storageIssue==='write'?saveLocal():!storageIssue;
   if(saved)added.forEach(sendRemote);
   if(own(result,'coins'))coinRestore(result.coins,txt);
+  if(own(result,'cosmetics')&&!outfits[pupil]?.cosmetics){outfits[pupil]={...outfits[pupil],cosmetics:result.cosmetics};try{localStorage.setItem('mi-dojo-outfit-'+pupil,JSON.stringify(outfits[pupil]))}catch{}}
   render();
   let msg=saved&&added.length===1?"Se importó 1 registro.":saved?`Importadas ${added.length} sesiones nuevas.`:`Añadidas ${added.length} sesiones en memoria; no guardadas en el dispositivo.`;
   if(invalid)msg+=` ${invalid} registros no válidos omitidos.`;
@@ -4174,10 +4176,33 @@ function todayStats(){
 // En móvil estos paneles empiezan cerrados. Conservar su contenido al volver,
 // incluidas las explicaciones de los retos que se hayan desplegado.
 function prepareTodayPanel(key){
-  if(key!=='missions'&&key!=='stats')return;
-  const panel=key==='missions'?$('#todayMissions'):$('#todayStats');
+  if(key!=='missions'&&key!=='stats'&&key!=='shop')return;
+  const panel=key==='missions'?$('#todayMissions'):key==='stats'?$('#todayStats'):$('#todayShop');
   if(!panel||panel.firstElementChild)return;
-  panel.innerHTML=key==='missions'?dailyMissions()+weeklyPanel():todayStats();
+  if(key==='shop'){
+    const coinsRaw=localStorage.getItem('f15-coins-v1');
+    if(!coinsRaw)return panel.innerHTML='<p>Sin monedas guardadas</p>';
+    try{
+      const envelope=JSON.parse(coinsRaw);
+      panel.innerHTML=renderShop(envelope.state);
+    }catch(e){
+      panel.innerHTML='<p>Error al cargar tienda</p>';
+    }
+  }else if(key==='missions'){
+    const coinsRaw=localStorage.getItem('f15-coins-v1');
+    if(coinsRaw){
+      try{
+        const envelope=JSON.parse(coinsRaw);
+        panel.innerHTML=renderDailyMission(envelope.state);
+      }catch(e){
+        panel.innerHTML='<p>Error al cargar misiones</p>';
+      }
+    }else{
+      panel.innerHTML='<p>Sin misiones disponibles</p>';
+    }
+  }else{
+    panel.innerHTML=todayStats();
+  }
 }
 function showTodayPanel(key){
   prepareTodayPanel(key);
@@ -4187,6 +4212,99 @@ function showTodayPanel(key){
   for(const panel of document.querySelectorAll('[data-today-panel]')){
     panel.classList.toggle('current-today',panel.dataset.todayPanel===key);
   }
+}
+function renderShop(state){
+  if(!state || !CoinsEconomy) return '';
+  const balance=CoinsEconomy.getBalance(state).balance || 0;
+  const items=CoinsEconomy.CATALOG || [];
+  return `<div class="shop-panel">
+    <h2>Tienda del Dojo</h2>
+    <p>Saldo: <strong>${balance} monedas</strong></p>
+    <div class="shop-items">
+      ${items.map(item=>`
+        <div class="shop-item" data-shop-item="${esc(item.id)}" data-item-id="${esc(item.id)}">
+          <div class="item-header">
+            <h3>${esc(item.name)}</h3>
+            <span class="rarity rarity-${esc(item.rarity)}">${esc(item.rarity)}</span>
+          </div>
+          <p class="item-price"><span data-price="${item.price}">${item.price}</span> monedas</p>
+          <button class="shop-buy" data-a="buy" data-item-id="${esc(item.id)}" data-item-name="${esc(item.name)}" data-item-price="${item.price}" ${balance < item.price ? 'disabled' : ''}>Comprar</button>
+        </div>
+      `).join('')}
+    </div>
+  </div>`;
+}
+function getISOWeek(dateString){
+  const d=new Date(dateString+'T00:00:00Z');
+  const dayOfWeek=d.getUTCDay();
+  const diff=d.getUTCDate()-dayOfWeek+(dayOfWeek===0?-6:1);
+  const weekStart=new Date(d.getUTCFullYear(),d.getUTCMonth(),diff);
+  const weekNum=Math.floor((weekStart-new Date(weekStart.getUTCFullYear(),0,4))/(7*24*60*60*1000))+1;
+  return {year:weekStart.getUTCFullYear(),week:weekNum,start:weekStart.toISOString().slice(0,10)};
+}
+function getWeeklyMissionProgress(state,date){
+  if(!state||!state.ledger)return {daysCompleted:0,weeklyBonusPaid:false};
+  const week=getISOWeek(date);
+  const weekKey=`${week.year}-W${String(week.week).padStart(2,'0')}`;
+  const daysThisWeek=new Set();
+  let bonusPaid=false;
+  for(const entry of state.ledger){
+    if(entry.activity==='weekly-bonus'&&entry.date>=week.start){
+      const entryWeek=getISOWeek(entry.date);
+      if(entryWeek.year===week.year&&entryWeek.week===week.week){bonusPaid=true;break}
+    }
+    if((entry.activity==='movement'||entry.activity==='mobility'||entry.activity==='meditation')&&entry.date>=week.start){
+      const entryWeek=getISOWeek(entry.date);
+      if(entryWeek.year===week.year&&entryWeek.week===week.week)daysThisWeek.add(entry.date);
+    }
+  }
+  return {daysCompleted:daysThisWeek.size,weeklyBonusPaid:bonusPaid};
+}
+function getDailyMissionProgress(state,date){
+  if(!state||!state.ledger)return {movement:0,meditationSeconds:0};
+  let hasActivity=false,medSeconds=0;
+  for(const entry of state.ledger){
+    if(entry.date!==date)continue;
+    if(entry.activity==='movement'||entry.activity==='mobility')hasActivity=true;
+    if(entry.activity==='meditation')medSeconds+=entry.seconds||0;
+  }
+  return {movement:hasActivity?1:0,meditationSeconds:medSeconds};
+}
+function renderDailyMission(state){
+  const progress=getDailyMissionProgress(state,todayS());
+  const weekly=getWeeklyMissionProgress(state,todayS());
+  const medMinutes=Math.floor(progress.meditationSeconds/60);
+  return `<div class="daily-mission">
+    <h2>Próxima misión</h2>
+    <div class="mission-progress">
+      <div class="mission-item">
+        <span class="mission-label">Movimiento o movilidad</span>
+        <span class="mission-counter">${progress.movement}/1 sesión</span>
+      </div>
+      <div class="mission-item">
+        <span class="mission-label">Meditación</span>
+        <span class="mission-counter">${medMinutes}/3 minutos</span>
+      </div>
+    </div>
+    <div class="weekly-mission">
+      <h3>Misión semanal</h3>
+      ${weekly.weeklyBonusPaid?`<p><strong>✓ Completada · +25 monedas</strong></p>`:`<p>Días esta semana: <strong>${weekly.daysCompleted}/4</strong></p>`}
+    </div>
+  </div>`;
+}
+function confirmActivityWithWeekly(state,record){
+  if(!record||!CoinsEconomy)return {ok:false,error:'Missing record or CoinsEconomy'};
+  const result=CoinsEconomy.confirmActivity(state,record);
+  if(!result.ok)return result;
+  const updated=result.state;
+  const weekly=getWeeklyMissionProgress(updated,record.date);
+  if(weekly.daysCompleted===4&&!weekly.weeklyBonusPaid){
+    const bonusResult=CoinsEconomy.buyItem(updated,{itemId:'weekly-bonus',date:record.date,timestamp:record.timestamp||Date.now()});
+    if(bonusResult.ok){
+      return {ok:true,state:bonusResult.state,balance:bonusResult.balance,awarded:result.awarded,weeklyBonus:true};
+    }
+  }
+  return result;
 }
 function vHoy(){
   const pending=readDraft();
@@ -4207,6 +4325,7 @@ ${preparationPanel()}
   <button data-today="routine" aria-pressed="true" aria-controls="todaySettings todayPlan">Rutina</button>
   <button data-today="missions" aria-pressed="false" aria-controls="todayMissions">Misiones</button>
   <button data-today="stats" aria-pressed="false" aria-controls="todayStats">Estadísticas</button>
+  <button data-today="shop" aria-pressed="false" aria-controls="todayShop">Tienda</button>
 </div>
 <div id="todaySettings" data-today-panel="routine" class="current-today">
 <div class="chips"><span>Cambiar día:</span>${'ABCD'.split('').map(k=>`<button data-day="${k}" ${preparation.feeling==='wrists'&&k!=='D'?'disabled':''} aria-pressed="${k===day}" title="${DAYS[k].n}">${k}</button>`).join('')}</div>
@@ -4221,6 +4340,7 @@ ${preparationPanel()}
 <button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button>
 ${soundControl(activePlace().id)}<div class="grid3">${items}</div></section>
 <section class="blk wrap" id="todayStats" data-today-panel="stats" aria-label="Estadísticas"></section>
+<div id="todayShop" data-today-panel="shop"></div>
 <section class="blk wrap"><div class="medcard"><div><h2 style="margin:0 0 6px">Cierra el día respirando</h2><p style="margin:0">Elige una meditación guiada, música o una práctica breve.</p></div><button data-go="meditar">Ir a meditar</button></div></section>
 ${offlinePanel()}
 <section class="blk wrap" id="care"><p class="note small"><b>Muñecas.</b> El programa evita apoyar la palma con la muñeca doblada: las flexiones van sobre puños y el resto se hace con bandas, pierna y core. No sustituye la valoración de un fisioterapeuta; confirma con tu profesional qué apoyos tienes permitidos y para si algo duele.</p>
@@ -5457,6 +5577,45 @@ document.addEventListener('click',e=>{
     }
     case 'retryStorage':retryHistory();break;
     case 'retryCoins':retryCoins();break;
+    case 'buy':{
+      const itemId=b.dataset.itemId,itemName=b.dataset.itemName,itemPrice=Number(b.dataset.itemPrice);
+      const dialog=document.createElement('dialog');
+      dialog.className='confirm-purchase';
+      dialog.innerHTML=`<form method="dialog">
+        <h2>Confirmar compra</h2>
+        <p>¿Comprar <strong>${esc(itemName)}</strong> por <strong>${itemPrice} monedas</strong>?</p>
+        <div style="display:flex;gap:12px;justify-content:flex-end">
+          <button type="button" onclick="this.closest('dialog').close()">Cancelar</button>
+          <button type="submit" value="confirm" autofocus>Confirmar</button>
+        </div>
+      </form>`;
+      dialog.onclose=()=>{
+        if(dialog.returnValue==='confirm'){
+          const coinsRaw=localStorage.getItem('f15-coins-v1');
+          if(!coinsRaw)return toast('Sin monedas guardadas');
+          try{
+            const envelope=JSON.parse(coinsRaw);
+            const result=CoinsEconomy.buyItem(envelope.state,{itemId,date:todayS(),timestamp:Date.now()});
+            if(!result.ok)return toast(`Error: ${result.error}`);
+            const updated={...envelope,state:result.state};
+            localStorage.setItem('f15-coins-v1',JSON.stringify(updated));
+            if(!outfits[pupil])outfits[pupil]={};
+            if(!outfits[pupil].cosmetics)outfits[pupil].cosmetics={};
+            outfits[pupil].cosmetics[itemId]=true;
+            const outfitKey='mi-dojo-outfit-'+pupil;
+            try{localStorage.setItem(outfitKey,JSON.stringify(outfits[pupil]))}catch{}
+            toast('Sensei Ren · Elegante elección');
+            prepareTodayPanel('shop');showTodayPanel('shop');
+          }catch(e){
+            toast(`Error: ${e.message}`);
+          }
+        }
+        dialog.remove();
+      };
+      document.body.append(dialog);
+      dialog.showModal();
+      break;
+    }
   }
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='reps'){e.preventDefault();const b=document.querySelector('[data-a=save]');if(b)b.click()}});
