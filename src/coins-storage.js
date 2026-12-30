@@ -8,7 +8,7 @@
  'use strict';
  const DATABASE='mi-dojo-coins',STORE='economy',KEY='current';
  const LEGACY='f15-coins-v1',MUTATION='mi-dojo-coins-v1',PRESENCE='mi-dojo-coins-clients-v1';
- const equal=(a,b)=>a===b||!!a&&!!b&&typeof a==='object'&&typeof b==='object'&&
+ const equal=(a,b)=>a===b||!!a&&!!b&&typeof a==='object'&&typeof b==='object'&&Array.isArray(a)===Array.isArray(b)&&
   Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&equal(a[k],b[k]));
  const validRecord=v=>v&&typeof v==='object'&&!Array.isArray(v)&&v.v===1&&
   Object.keys(v).length===3&&typeof v.raw==='string'&&(v.legacyRaw===null||typeof v.legacyRaw==='string');
@@ -35,7 +35,8 @@
     return await new Promise((resolve,reject)=>{
      let tx,result;
      try{
-      tx=db.transaction(STORE,mode);
+      tx=db.transaction(STORE,mode,mode==='readwrite'?{durability:'strict'}:undefined);
+      if(mode==='readwrite'&&tx.durability!=='strict')throw Error('STRICT_DURABILITY_UNAVAILABLE');
       tx.onabort=()=>reject(Error(code));
       // Request success alone does not establish a committed write.
       tx.oncomplete=()=>resolve(result);
@@ -63,7 +64,7 @@
     try{return storage.getItem(LEGACY)}catch{throw Error('LEGACY_READ_FAILED')}
    };
    const parse=raw=>{
-    let value;try{value=JSON.parse(raw);if(!validate(value))throw Error()}catch{throw Error('INVALID_STATE')}
+    let value;try{value=JSON.parse(raw);if(validate(value)!==true)throw Error()}catch{throw Error('INVALID_STATE')}
     return value;
    };
    return locks.request(MUTATION,async()=>{
@@ -77,16 +78,14 @@
     const source=parse(raw);
     // Recorded provenance permits cleanup after a prior committed migration;
     // an advanced current ledger must never be replaced with its old source.
-    if(current&&current.legacyRaw!==raw&&!equal(currentValue,source))throw Error('MIGRATION_CONFLICT');
+    if(current&&current.legacyRaw!==null&&current.legacyRaw!==raw)throw Error('MIGRATION_CONFLICT');
+    if(current&&current.legacyRaw===null&&!equal(currentValue,source))throw Error('MIGRATION_CONFLICT');
     return locks.request(PRESENCE,{mode:'exclusive',ifAvailable:true},async lease=>{
      if(!lease)throw Error('MIGRATION_BUSY');
      if(legacy()!==raw)throw Error('MIGRATION_CONFLICT');
      const next={v:1,raw:current?current.raw:raw,legacyRaw:raw};
-     if(!equal(current,next))await write(next);
-     else{
-      let verified;try{verified=await read()}catch{throw Error('VERIFY_FAILED')}
-      if(!equal(verified,next))throw Error('VERIFY_FAILED');
-     }
+     // Even a resumed copy needs a strict checkpoint before deleting its source.
+     await write(next);
      if(legacy()!==raw)throw Error('MIGRATION_CONFLICT');
      try{storage.removeItem(LEGACY)}catch{throw Error('CLEANUP_FAILED')}
      if(legacy()!==null)throw Error('CLEANUP_FAILED');

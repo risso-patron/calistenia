@@ -14,7 +14,9 @@ def check_storage(browser, url):
     """Native IndexedDB, fictional state, public storage API; no app startup."""
     cases = ['empty', 'copy', 'equal', 'advanced', 'mutation', 'conflict', 'invalid',
              'abort', 'verify', 'changed', 'cleanup', 'client', 'denied',
-             'blocked', 'quota', 'mismatch', 'invalid_idb']
+             'blocked', 'quota', 'mismatch', 'invalid_idb', 'provenance_format',
+             'provenance_advanced', 'containers', 'async_validator', 'strict', 'relaxed',
+             'strict_existing', 'relaxed_existing']
     failures = []
     for case in cases:
         context = browser.new_context(service_workers='block')
@@ -54,18 +56,23 @@ def check_storage(browser, url):
               const options={storage:localStorage,validate};
               const vault=CoinsStorage.create({indexedDB,locks:navigator.locks});
               if(mode!=='empty')localStorage.setItem(key,raw);
-              if(['equal','advanced','conflict','invalid_idb'].includes(mode)){
+              if(['equal','advanced','conflict','invalid_idb','provenance_format',
+                  'provenance_advanced','containers'].includes(mode)){
                 const saved=JSON.parse(JSON.stringify(envelope));
-                if(mode==='advanced'){
+                if(mode==='advanced'||mode==='provenance_advanced'){
                   saved.state=CoinsEconomy.confirmActivity(saved.state,{id:'s-next',activity:'movement',
                     date,timestamp:activation+30,confirmed:true}).state;
                   saved.pending=[];
                 }
                 if(mode==='conflict')saved.activatedAt--;
+                if(mode==='containers')saved.extra={};
                 await vault.write({v:1,raw:mode==='invalid_idb'?'{broken':JSON.stringify(saved),
-                  legacyRaw:mode==='advanced'?raw:null});
+                  legacyRaw:['advanced','provenance_format','provenance_advanced'].includes(mode)?raw:null});
+                if(mode.startsWith('provenance_'))localStorage.setItem(key,JSON.stringify(saved));
+                if(mode==='containers')localStorage.setItem(key,JSON.stringify({...envelope,extra:[]}));
               }
-              const before=await vault.read();
+              if(mode.endsWith('_existing'))await vault.write({v:1,raw,legacyRaw:raw});
+              const before=await vault.read(),legacyBefore=localStorage.getItem(key);
               if(mode==='mutation'){
                 let release,ready;
                 const acquired=new Promise(resolve=>{ready=resolve});
@@ -102,15 +109,42 @@ def check_storage(browser, url):
                 if(mode!=='advanced')check(parsed.pending[0].seconds===181,'pending seconds lost');
                 const again=await vault.migrate(options);
                 check(JSON.stringify(again)===JSON.stringify(stored),'migration not idempotent');
-              }else if(mode==='conflict'||mode==='invalid_idb'){
-                await expect(()=>vault.migrate(options),mode==='conflict'?'MIGRATION_CONFLICT':'INVALID_STATE');
+              }else if(['conflict','invalid_idb','provenance_format','provenance_advanced','containers'].includes(mode)){
+                await expect(()=>vault.migrate(options),mode==='invalid_idb'?'INVALID_STATE':'MIGRATION_CONFLICT');
                 check(JSON.stringify(await vault.read())===JSON.stringify(before),'existing IDB changed');
-                check(localStorage.getItem(key)===raw,'conflicting legacy changed');
+                check(localStorage.getItem(key)===legacyBefore,'conflicting legacy changed');
               }else if(mode==='invalid'){
                 localStorage.setItem(key,'{broken');
                 await expect(()=>vault.migrate(options),'INVALID_STATE');
                 check(await vault.read()===undefined,'invalid legacy copied');
                 check(localStorage.getItem(key)==='{broken','invalid source changed');
+              }else if(mode==='async_validator'){
+                const invalid='{"v":1}';localStorage.setItem(key,invalid);
+                await expect(()=>vault.migrate({storage:localStorage,validate:async()=>false}),'INVALID_STATE');
+                check(await vault.read()===undefined,'rejected envelope copied');
+                check(localStorage.getItem(key)===invalid,'rejected envelope removed');
+              }else if(['strict','relaxed','strict_existing','relaxed_existing'].includes(mode)){
+                const strict=mode.startsWith('strict'),transaction=IDBDatabase.prototype.transaction;
+                let requested=false,observed=false;
+                IDBDatabase.prototype.transaction=function(names,txMode,config){
+                  const tx=transaction.call(this,names,txMode,
+                    !strict&&txMode==='readwrite'?{durability:'relaxed'}:config);
+                  if(txMode==='readwrite'){requested=config?.durability==='strict';observed=tx.durability==='strict'}
+                  return tx;
+                };
+                try{
+                  if(strict){
+                    await vault.migrate(options);
+                    check(requested&&observed,'cleanup did not require strict durability');
+                  }else await expect(()=>vault.migrate(options),'WRITE_FAILED');
+                }finally{IDBDatabase.prototype.transaction=transaction}
+                if(strict){
+                  check((await vault.read()).raw===raw,'strict copy lost bytes');
+                  check(localStorage.getItem(key)===null,'strict cleanup incomplete');
+                }else{
+                  check(JSON.stringify(await vault.read())===JSON.stringify(before),'relaxed destination changed');
+                  check(localStorage.getItem(key)===raw,'relaxed copy deleted source');
+                }
               }else if(mode==='client'){
                 let release;
                 const held=new Promise(resolve=>navigator.locks.request('mi-dojo-coins-clients-v1',
@@ -168,7 +202,7 @@ def check_storage(browser, url):
               }
               check(localStorage.getItem('f15-recs')===history,'history bytes changed');
               check(localStorage.getItem('unrelated')==='preserve me','unrelated state changed');
-              check(localStorage.length===(mode==='empty'||['copy','equal','advanced','mutation'].includes(mode)?2:3),
+              check(localStorage.length===(mode==='empty'||['copy','equal','advanced','mutation','strict','strict_existing'].includes(mode)?2:3),
                 'unexpected localStorage keys');
             }""", case)
             print('PASS: native coin storage ' + case)
