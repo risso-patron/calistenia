@@ -2817,6 +2817,10 @@ function recordPractice(record,onBadge,coinSource){
     }
   });
   if(record.kind==='train'){
+    if(checkIfSessionAtTop(record.exercises||[])){
+      recordTopRepsSession();
+      if(notifyLevelUp())rewards.push('🌟 Nivel up · Variante más difícil próxima semana');
+    }
     const count=trains().length,place=PLACES.find(p=>p.rank.min===count);
     if(place)rewards.push('Nueva evolución · '+place.rank.name,'Nuevo escenario en Progreso · '+place.name);
   }
@@ -3317,6 +3321,145 @@ function renderRetestComparison(){
 }
 loadUserProfile();
 
+const Programs={
+  A:{id:'A',name:'Inicio',daysPerWeek:3,sessions:[{id:'s1',blocks:[{ex:'sentadilla-silla',reps:'8-12',var:'base'},{ex:'flexion-pared',reps:'8-12',var:'base'},{ex:'remo-banda',reps:'10-12',var:'base'},{ex:'dead-bug',reps:'6-8',var:'base'}]},{id:'s2',blocks:[{ex:'puente-gluteos',reps:'10-15',var:'base'},{ex:'press-hombro',reps:'8-10',var:'base'},{ex:'jalon-banda',reps:'10-12',var:'base'},{ex:'plancha-inclinada',reps:'15-30s',var:'base'}]}],progressionTable:[{week:'1-3',rounds:2,focus:'aprender',variant:'base'},{week:'4',rounds:2,focus:'descarga',variant:'base'},{week:'5-7',rounds:3,focus:'construir',variant:'base'},{week:'8',rounds:2,focus:'descarga',variant:'base'},{week:'9-11',rounds:3,focus:'progresar',variant:'hard'},{week:'12',rounds:2,focus:'evaluar',variant:'base'}]},
+  B:{id:'B',name:'Fuerza',daysPerWeek:4,sessions:[{id:'s1',blocks:[{ex:'sentadilla-banda',reps:'10-15',var:'base'},{ex:'flexion-inclinada',reps:'8-15',var:'base'},{ex:'remo-banda',reps:'10-15',var:'base'},{ex:'plancha',reps:'20-45s',var:'base'}]},{id:'s2',blocks:[{ex:'zancada-atras',reps:'8-12',var:'base'},{ex:'press-hombro',reps:'8-12',var:'base'},{ex:'jalon-banda',reps:'10-15',var:'base'},{ex:'plancha-lateral',reps:'15-30s',var:'base'}]}],progressionTable:[{week:'1-3',rounds:2,focus:'aprender',variant:'base'},{week:'4',rounds:2,focus:'descarga',variant:'base'},{week:'5-7',rounds:3,focus:'construir',variant:'base'},{week:'8',rounds:2,focus:'descarga',variant:'base'},{week:'9-11',rounds:3,focus:'progresar',variant:'hard'},{week:'12',rounds:2,focus:'evaluar',variant:'base'}]},
+  C:{id:'C',name:'Habilidades',daysPerWeek:4,sessions:[{id:'s1',blocks:[{ex:'sentadilla-1pierna',reps:'3-8',var:'base'},{ex:'flexion-suelo',reps:'8-15',var:'base'},{ex:'remo-pausa',reps:'8-12',var:'base'},{ex:'hollow',reps:'10-30s',var:'base'}]},{id:'s2',blocks:[{ex:'zancada-bulgara',reps:'6-10',var:'base'},{ex:'pike-pushup',reps:'4-8',var:'base'},{ex:'jalon-banda',reps:'10-15',var:'base'},{ex:'plancha-lateral',reps:'20-40s',var:'base'}]}],progressionTable:[{week:'1-3',rounds:2,focus:'aprender',variant:'base'},{week:'4',rounds:2,focus:'descarga',variant:'base'},{week:'5-7',rounds:3,focus:'construir',variant:'base'},{week:'8',rounds:2,focus:'descarga',variant:'base'},{week:'9-11',rounds:3,focus:'progresar',variant:'hard'},{week:'12',rounds:2,focus:'evaluar',variant:'base'}]},
+  D:{id:'D',name:'Activo 60+',daysPerWeek:3,sessions:[{id:'s1',blocks:[{ex:'sentadilla-silla',reps:'8-12',var:'base'},{ex:'flexion-pared',reps:'8-12',var:'base'},{ex:'remo-sentado',reps:'10-15',var:'base'},{ex:'equilibrio-1pierna',reps:'10-20s',var:'base'}]},{id:'s2',blocks:[{ex:'elevacion-talones',reps:'10-15',var:'base'},{ex:'press-pecho',reps:'10-12',var:'base'},{ex:'jalon-sentado',reps:'10-12',var:'base'},{ex:'marcha-apoyo',reps:'30-45s',var:'base'}]}],progressionTable:[{week:'1-3',rounds:2,focus:'aprender',variant:'base'},{week:'4',rounds:2,focus:'descarga',variant:'base'},{week:'5-7',rounds:3,focus:'construir',variant:'base'},{week:'8',rounds:2,focus:'descarga',variant:'base'},{week:'9-11',rounds:3,focus:'progresar',variant:'base'},{week:'12',rounds:2,focus:'evaluar',variant:'base'}]},
+  E:{id:'E',name:'Bajo impacto',daysPerWeek:3,sessions:[{id:'s1',blocks:[{ex:'sentadilla-silla',reps:'8-12',var:'base'},{ex:'flexion-pared',reps:'8-12',var:'base'},{ex:'remo-sentado',reps:'10-15',var:'base'},{ex:'marcha-apoyo',reps:'30-45s',var:'base'}]},{id:'s2',blocks:[{ex:'puente-gluteos',reps:'10-15',var:'base'},{ex:'press-pecho',reps:'10-12',var:'base'},{ex:'jalon-sentado',reps:'10-12',var:'base'},{ex:'plancha-inclinada',reps:'10-30s',var:'base'}]}],progressionTable:[{week:'1-3',rounds:2,focus:'aprender',variant:'base'},{week:'4',rounds:2,focus:'descarga',variant:'base'},{week:'5-7',rounds:3,focus:'construir',variant:'base'},{week:'8',rounds:2,focus:'descarga',variant:'base'},{week:'9-11',rounds:3,focus:'progresar',variant:'base'},{week:'12',rounds:2,focus:'evaluar',variant:'base'}]}
+};
+
+function getWeekProgressionState(){
+  if(!userProfile.testDate)return {week:1,rounds:2,focus:'aprender',variant:'base'};
+  const testDate=new Date(userProfile.testDate);
+  const today=new Date();
+  const diffDays=(today-testDate)/(1000*60*60*24);
+  const week=Math.min(Math.ceil(diffDays/7),12);
+  const prog=Programs[userProfile.program||'A'].progressionTable;
+  return prog.find(p=>{
+    if(p.week.includes('-')){
+      const [start,end]=p.week.split('-').map(Number);
+      return week>=start&&week<=end;
+    }
+    return Number(p.week)===week;
+  })||prog[0];
+}
+
+function getProgramCircuit(){
+  if(!userProfile.program)return [];
+  const prog=Programs[userProfile.program];
+  if(!prog)return [];
+  const state=getWeekProgressionState();
+  const sessionIndex=(new Date().getDay()+6)%7%2;  // Alterna S1/S2
+  const session=prog.sessions[sessionIndex];
+  return session?session.blocks.map(b=>({...b,rounds:state.rounds})):[];
+}
+
+function checkIfSessionAtTop(completedExercises){
+  if(!completedExercises||completedExercises.length===0)return false;
+  const circuit=getProgramCircuit();
+  if(circuit.length===0)return false;
+  for(const ex of circuit){
+    const completed=completedExercises.find(c=>c.ex===ex.ex);
+    if(!completed)return false;
+    const repsRange=ex.reps.match(/\d+/);
+    const topReps=Number(repsRange?repsRange[0]:0);
+    if(!topReps)continue;
+    if(typeof completed.reps==='string'){
+      const compReps=Number(completed.reps.match(/\d+/)?.[0]||0);
+      if(compReps<topReps)return false;
+    }
+  }
+  return true;
+}
+
+function recordTopRepsSession(){
+  if(!userProfile.topRepsSessions)userProfile.topRepsSessions=[];
+  const today=new Date().toISOString().split('T')[0];
+  if(!userProfile.topRepsSessions.includes(today)){
+    userProfile.topRepsSessions.push(today);
+    saveUserProfile();
+  }
+}
+
+function checkLevelUp(){
+  if(!userProfile.topRepsSessions||userProfile.topRepsSessions.length<2)return false;
+  const sorted=[...userProfile.topRepsSessions].sort().reverse();
+  const today=new Date();
+  const yesterday=new Date(today);
+  yesterday.setDate(yesterday.getDate()-1);
+  const todayStr=today.toISOString().split('T')[0];
+  const yesterdayStr=yesterday.toISOString().split('T')[0];
+  return (sorted[0]===todayStr||sorted[0]===yesterdayStr)&&(sorted[1]===todayStr||sorted[1]===yesterdayStr)&&sorted[0]!==sorted[1];
+}
+
+function notifyLevelUp(){
+  if(checkLevelUp()){
+    if(!userProfile.levelUpNotified){
+      userProfile.levelUpNotified=true;
+      saveUserProfile();
+      toast('🌟 Excelente. Subes de nivel. La próxima semana variante más difícil.');
+      return true;
+    }
+  }
+  return false;
+}
+
+function getReducedReps(reps){
+  if(!reps)return reps;
+  if(typeof reps==='string'){
+    const match=reps.match(/(\d+)-(\d+)/);
+    if(match){
+      const [min,max]=[Number(match[1]),Number(match[2])];
+      return Math.floor(min*0.5)+'-'+Math.floor(max*0.5);
+    }
+    const num=Number(reps);
+    if(!isNaN(num))return Math.floor(num*0.5);
+  }
+  return reps;
+}
+
+function renderRestTips(){
+  const state=getWeekProgressionState();
+  if(state.focus==='descarga'){
+    return `<div class="rest-tips" style="background:#f9f5ed;padding:12px;border-radius:8px;margin:12px 0;border-left:4px solid #d4a574">
+      <p style="margin:0;font-size:14px"><strong>⏱ Descarga esta semana</strong></p>
+      <p style="margin:6px 0 0;font-size:12px">Menos intensidad. Mantén técnica limpia. Recupera del esfuerzo anterior.</p>
+    </div>`;
+  }else if(state.focus==='evaluar'){
+    return `<div class="rest-tips" style="background:#f0f8ff;padding:12px;border-radius:8px;margin:12px 0;border-left:4px solid #4a90e2">
+      <p style="margin:0;font-size:14px"><strong>📊 Semana 12: Evalúa tu progreso</strong></p>
+      <p style="margin:6px 0 0;font-size:12px">Repite el test inicial. Compara: levantadas (30s), flexiones, plancha (segundos).</p>
+    </div>`;
+  }
+  return '';
+}
+
+function checkIfS12(){
+  const state=getWeekProgressionState();
+  if(state.focus==='evaluar'&&!userProfile.s12Prompted){
+    userProfile.s12Prompted=true;
+    saveUserProfile();
+    setTimeout(()=>{
+      toast('📋 Semana 12: Repite el test para ver tu progreso');
+    },1000);
+    return true;
+  }
+  return false;
+}
+
+function getProgramDisplay(){
+  if(!userProfile.program)return '';
+  const prog=Programs[userProfile.program];
+  const state=getWeekProgressionState();
+  const sessionIndex=(new Date().getDay()+6)%7%2;
+  const sessionNum=sessionIndex+1;
+  return `<div style="background:#f5f5f5;padding:12px;border-radius:8px;margin:12px 0;border-left:4px solid #2ecc71">
+    <p style="margin:0;font-size:14px"><strong>Programa: ${prog.name} · Semana ${Math.min(Math.ceil((new Date()-new Date(userProfile.testDate))/(1000*60*60*24)/7),12)}</strong></p>
+    <p style="margin:6px 0 0;font-size:12px">Sesión ${sessionNum} · ${state.focus} · ${state.rounds} ${state.rounds===1?'vuelta':'vueltas'}</p>
+  </div>`;
+}
+
 function sessionPlan(day,{minutes=0,feeling='normal'}={}){
   const low=feeling==='low';
   if(feeling==='wrists')day='D';
@@ -3335,6 +3478,31 @@ function sessionPlan(day,{minutes=0,feeling='normal'}={}){
   return {day,rounds,warm,cool,rest:low?30:20};
 }
 function buildSteps(day,lv,options){
+  // Si hay programa configurado, usa el nuevo sistema
+  if(userProfile.program){
+    checkIfS12();
+    const rt=preparation.restTimes;
+    const circuit=getProgramCircuit();
+    const state=getWeekProgressionState();
+    let st=timed(sessionPlan(day,options).warm||[[null,180]],'Calentamiento');
+    st.push({k:'rest',secs:rt.prep,lab:'Prepárate'});
+    st.push({k:'info',text:renderRestTips()});
+    
+    for(let r=1;r<=state.rounds;r++){
+      for(let j=0;j<circuit.length;j++){
+        const ex=circuit[j];
+        const reps=state.focus==='descarga'?getReducedReps(ex.reps):ex.reps;
+        st.push({k:'exercise',ex:ex.ex,reps,rounds:state.rounds,r,variant:ex.var});
+        const endEx=j===circuit.length-1;
+        if(!(r===state.rounds&&endEx))st.push({k:'rest',secs:endEx?rt.rounds:rt.between,lab:endEx?'Descanso entre rondas':'Descanso'});
+      }
+    }
+    st.push(...timed(sessionPlan(day,options).cool||[[null,120]],'Vuelta a la calma'));
+    st.push({k:'end'});
+    return st;
+  }
+  
+  // Si no hay programa, usa el sistema legacy
   const plan=sessionPlan(day,options),D=DAYS[plan.day];
   let st;
   if(plan.mob)st=Array.from({length:plan.blocks||1},(_,i)=>
