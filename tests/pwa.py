@@ -19,13 +19,23 @@ def check_mobile_controls(browser, url):
     try:
         page.set_default_timeout(8000)
         page.route('https://fonts.googleapis.com/**', lambda route: route.abort())
+        page.add_init_script("""
+            localStorage.setItem('mi-dojo-rest-times', JSON.stringify({
+                prep:20, sideTrans:10, between:50, rounds:40
+            }));
+        """)
         page.goto(url)
         page.wait_for_selector('[data-a=start]')
         hidden = page.locator('#todayMissions *, #todayStats *').count()
         print('Elementos en paneles ocultos de Hoy', hidden)
         assert hidden == 0
+        page.select_option('#minutes', '5')
+        page.select_option('#feeling', 'low')
         page.tap('[data-a=start]')
         page.wait_for_selector('#run .tatami .head', state='attached')
+        assert page.evaluate("""
+            JSON.parse(localStorage.getItem('mi-dojo-draft-v1')).options.restTimes
+        """) == {'prep':20, 'sideTrans':10, 'between':50, 'rounds':40}
         # Medir solo el trabajo síncrono del clic. Los tiempos se informan sin fijar
         # un umbral dependiente del hardware de GitHub Actions.
         page.evaluate("""() => {

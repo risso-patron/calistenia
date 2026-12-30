@@ -1085,8 +1085,6 @@ function renderProteinCircle(totalProtein,proteinRec){
   return `<svg viewBox="0 0 100 100" width="80" height="80" style="margin:12px auto;display:block"><circle cx="50" cy="50" r="45" fill="none" stroke="#eee" stroke-width="8"/><path d="${path}" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round"/><text x="50" y="50" text-anchor="middle" dy=".3em" font-size="20" font-weight="bold" fill="${color}">${totalProtein}g</text><text x="50" y="68" text-anchor="middle" font-size="12" fill="#666">${percent}%</text></svg>`;
 }
 
-const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+pad(s%60)};
-
 /* ---------- Figuras animadas ---------- */
 const S={h:[80,16],n:[80,26],p:[80,56],k:[80,78],f:[80,100],e:[80,41],w:[80,55]};
 const POSE={
@@ -4299,7 +4297,7 @@ function finishRun(){
   const count=trains().length,award=earnedPromotion(run.pendingOutcome?.oldCount??old.length,count,run.pain,storageIssue);
   const salute=award?'rank':badge&&run.pain==='no'&&!storageIssue?'badge':'bow';
   if(!storageIssue)clearDraft();
-  preparation={minutes:0,feeling:'normal'};ST.over=null;run.done={mins,msgs,rewards,count,salute};renderRun();
+  preparation={...preparation,minutes:0,feeling:'normal'};ST.over=null;run.done={mins,msgs,rewards,count,salute};renderRun();
   showPromotion(award);
   return true;
 }
@@ -5575,8 +5573,9 @@ ${Object.entries(progressTabs).map(([key,label])=>`<button role="tab" id="tab-${
 <div class="st"><div class="n">${medMin}</div>minutos meditando</div></div></section>
 ${renReport()}
 ${experiencePanel()}
+${!tr.length?'<p class="wrap small mut">Sin entrenamientos · El nivel RPG comienza en 1. La experiencia también puede ganarse meditando.</p>':''}
 <section class="blk wrap two">
-<div><h2>Niveles</h2>${ORDER.map(k=>`<div class="lvrow"><span>${TR[k].n}</span><div class="tr"><i style="width:${lv[k]/TR[k].lv.length*100}%"></i></div><span class="small">${lv[k]}/${TR[k].lv.length}</span></div>`).join('')}</div></section>
+<div><h2>Niveles</h2>${!tr.length?'<p class="small mut">Sin evaluar · La dificultad inicial de la rutina no representa progreso ganado.</p>':''}${ORDER.map(k=>`<div class="lvrow"><span>${TR[k].n}</span><div class="tr"><i style="width:${tr.length?lv[k]/TR[k].lv.length*100:0}%"></i></div><span class="small">${tr.length?lv[k]+'/'+TR[k].lv.length:'Sin evaluar'}</span></div>`).join('')}</div></section>
 <section class="blk wrap" id="volume"><h2>Volumen por sesión</h2><div class="tchips">${ORDER.map(k=>`<button data-tr="${k}" aria-pressed="${k===ST.track}">${TR[k].n}</button>`).join('')}</div><svg id="ch" role="img" aria-label="Gráfica de volumen"></svg><p class="small mut">Suma de repeticiones (o segundos) de las series registradas. La etiqueta N indica el nivel usado.</p></section>
 </div>
 <div class="progress-pane" id="pane-aventura">
@@ -5858,7 +5857,7 @@ document.addEventListener('change',e=>{
     const id=e.target.id;
     const choice={minutes:Number($('#minutes').value),feeling:$('#feeling').value};
     if(!validPreparation(choice))return;
-    preparation=choice;
+    preparation={...preparation,...choice};
     render();
     document.getElementById(id).focus({preventScroll:true});
     return;
