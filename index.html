@@ -4561,6 +4561,17 @@ function colorControls(look){
       </label>`).join('')}
     </div></fieldset>`).join('');
 }
+function renderCosmeticsSection(){
+  const purchased=outfits[pupil]?.cosmetics||{};
+  const owned=Object.entries(purchased).filter(([k,v])=>k!=='equipped'&&v===true);
+  if(!owned.length)return '';
+  const equipped=purchased.equipped||null;
+  return `<fieldset><legend>Accesorios especiales</legend><div class="choices">${owned.map(([itemId])=>{
+    const item=CoinsEconomy.CATALOG.find(c=>c.id===itemId);
+    if(!item)return '';
+    return `<button type="button" data-equip-cosmetic="${esc(itemId)}" data-slot="cosmetic" style="--sample:#8b5cf6" ${equipped===itemId?'aria-pressed="true"':''}>${item.name}</button>`;
+  }).join('')}</div></fieldset>`;
+}
 function openWardrobe(previewId){
   const draft=equipped(),count=trains().length,xp=experience(ST.recs).total;
   const look=activeLook();
@@ -4613,7 +4624,7 @@ function openWardrobe(previewId){
     </div>
     <div id="colors" hidden>${colorControls(look)}</div>
     <button data-reset-look>Restaurar apariencia original</button>
-  </details>${choices('gi','Uniforme')}${choices('band',pupil==='kai'?'Cinta y muñequeras':'Lazo y muñequeras')}</div></div>
+  </details>${choices('gi','Uniforme')}${choices('band',pupil==='kai'?'Cinta y muñequeras':'Lazo y muñequeras')}${renderCosmeticsSection()}</div></div>
   <footer><p role="status"></p><button class="prim" data-equip>Equipar</button></footer>`;
   const preview=dialog.querySelector('.mirror'),save=dialog.querySelector('[data-equip]');
   const model=preview.querySelector('svg.fig');
@@ -4737,6 +4748,16 @@ function openWardrobe(previewId){
     draft[slot]=wardrobeItems(slot).find(option=>option.id===item);
     update();
   });
+  const cosmeticButtons=dialog.querySelectorAll('[data-equip-cosmetic]');
+  for(const b of cosmeticButtons)b.onclick=()=>{
+    const itemId=b.dataset.equipCosmetic;
+    if(!outfits[pupil])outfits[pupil]={};
+    outfits[pupil].cosmetics=outfits[pupil].cosmetics||{};
+    outfits[pupil].cosmetics.equipped=itemId;
+    cosmeticButtons.forEach(cb=>cb.setAttribute('aria-pressed',String(cb.dataset.equipCosmetic===itemId)));
+    try{localStorage.setItem(outfitKey(),JSON.stringify(outfits[pupil]))}catch{}
+    toast('Accesorio equipado · '+b.textContent);
+  };
   save.onclick=()=>{
     if(save.disabled)return;
     outfits[pupil]={gi:draft.gi.id,band:draft.band.id,look:cleanLook(look)};
