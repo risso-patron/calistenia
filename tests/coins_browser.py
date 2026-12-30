@@ -423,15 +423,21 @@ def check_backups(browser, url, server):
                     try:
                         page.evaluate("""()=>{
                           window.backupOriginalStorage=CoinsStorage;window.backupResolvers=[];
-                          window.CoinsStorage={create:()=>({read:()=>new Promise(resolve=>window.backupResolvers.push(resolve))})};
+                          window.CoinsStorage={create:()=>({
+                            read:()=>new Promise(function(resolve){
+                              window.backupResolvers.push(resolve);
+                            })
+                          })};
                         }""")
                         page.locator('[data-a=showMemory]').click()
+                        assert page.evaluate("window.backupResolvers.length===1&&typeof window.backupResolvers[0]==='function'"), 'reader must queue one callable resolver'
                         if selection == 'original':
                             page.locator('[data-a=showOriginal]').click()
                             selected = expected['history']
                             assert page.locator('#storageCopy').input_value() == selected
                         else:
                             page.locator('[data-a=showMemory]').click()
+                            assert page.evaluate("window.backupResolvers.length===2&&typeof window.backupResolvers[1]==='function'"), 'second read must queue a callable resolver'
                             newest = dict(expected['raw'], legacyRaw=' newest selection ')
                             page.evaluate("""async raw=>{
                               window.backupResolvers.pop()(raw);await new Promise(requestAnimationFrame);
