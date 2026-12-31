@@ -1,6 +1,6 @@
 const base=self.registration.scope;
 const prefix='dojo-shell:'+base;
-const shell=prefix+'v5';
+const shell=prefix+'v6';
 const audioCache='dojo-audio:'+base;
 const home=new URL('index.html',base).href;
 const assets=[

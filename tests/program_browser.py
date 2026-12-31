@@ -78,6 +78,19 @@ def check_program(browser, url):
         page.reload()
         assert not page.locator('[data-a=restore]').count()
         assert page.evaluate("JSON.parse(localStorage.getItem('f15-recs'))") == [pending]
+        page.click('[data-today=perfil]')
+        click('changeProgram')
+        click('continueP2')
+        click('classifyProgram')
+        click('mapProgram')
+        click('saveMeasurements')
+        page.check('[name=special-condition][value=no]')
+        assert page.is_visible('#nutrition-options')
+        page.check('[name=special-condition][value=yes]')
+        assert not page.is_visible('#nutrition-options')
+        page.click('[data-today=routine]')
+        assert 'Programa A' in page.text_content('.hero')
+        assert page.evaluate("JSON.parse(localStorage.getItem('f15-recs'))") == [pending]
         assert not errors, errors
         print('Programa recuperado tras cambio de perfil, fallo y recarga. Un registro.', flush=True)
     finally:

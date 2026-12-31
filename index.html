@@ -995,7 +995,20 @@ body:has(.sakura){--bg:#0d1125;--ink:#fff6ec;--line:#35354b;--mut:#cdc9dc;--acc:
 .arcade .angles span{flex:1;text-align:center}
 .arcade .prim{width:100%;margin-top:14px}
 .hero .meta{clear:both}
-.today-switch{display:none}
+#todayProfile .questions,#todayProfile .test-measurements{display:grid;gap:12px}
+#todayProfile input[type=number]{padding:8px;max-width:100%;border-radius:8px}
+#todayProfile details{color:#171e33}
+#todayProfile .profile-summary button{margin:6px 0}
+#todayShop .shop-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}
+#todayShop .shop-item{background:var(--card);border-radius:14px;padding:16px}
+#todayShop h3{margin-top:0}
+#todayShop button:disabled{opacity:.65}
+@media(min-width:721px){
+  .today-switch{display:flex;gap:8px;margin-top:12px}
+  .today-switch [data-today=stats],.today-switch [data-today=missions]{display:none}
+  .today-switch [aria-pressed=true]{border-color:var(--acc)}
+  #todayProfile:not(.current-today),#todayShop:not(.current-today){display:none}
+}
 @media(max-width:720px){
  .today-switch{display:grid;grid-template-columns:1fr 1fr 1.18fr;gap:4px;margin:12px 0 0;
    padding:4px;border:1px solid #363e56;background:#11182b;border-radius:16px}
@@ -2516,7 +2529,7 @@ const circuitMoves={
   'flexion-inclinada':{n:'Flexión inclinada sobre puños',track:'push',lv:1},
   plancha:{n:'Plancha de antebrazos',track:'plank',lv:1},
   'zancada-atras':{n:'Zancada atrás',s:1},
-  'plancha-lateral':{n:'Plancha lateral',track:'plank',lv:2,s:1},
+  'plancha-lateral':{n:'Plancha lateral',s:1},
   'sentadilla-1pierna':{n:'Sentadilla a una pierna',track:'legs',lv:6,s:1},
   'flexion-suelo':{n:'Flexión sobre puños',track:'push',lv:3},
   'remo-pausa':{n:'Remo con pausa',track:'pull',lv:2},
@@ -2531,7 +2544,7 @@ const circuitMoves={
   'marcha-apoyo':{n:'Marcha con apoyo'}
 };
 function validCircuit(c){
-  return !!c&&typeof c.code==='string'&&Object.hasOwn(Programs,c.code)&&
+  return !!c&&typeof c.code==='string'&&Object.prototype.hasOwnProperty.call(Programs,c.code)&&
     [0,1].includes(c.session)&&Number.isInteger(c.week)&&c.week>=1&&c.week<=12;
 }
 function validProgramSession(p){
@@ -3220,12 +3233,12 @@ function validPreparation(p){
 function loadRestTimes(){
   try{
     const times=JSON.parse(localStorage.getItem('mi-dojo-rest-times'));
-    if(validRest(times))preparation.restTimes=times;
+    if(validRest(times)){preparation.restTimes=times;preparation.customRest=true}
   }catch{}
 }
 function restFor(options){
   const times=options?.restTimes||defaultRest;
-  return options?.feeling==='low'&&times.between===defaultRest.between?{...times,between:30}:times;
+  return options?.feeling==='low'&&!options.customRest&&times.between===defaultRest.between?{...times,between:30}:times;
 }
 function renderRestTimesModal(){
   const rt=preparation.restTimes;
@@ -3243,7 +3256,7 @@ function renderRestTimesModal(){
   dialog.querySelector('[data-a="saveRestTimes"]').onclick=()=>{
     const times=Object.fromEntries(Array.from(dialog.querySelectorAll('.rest-input'),i=>[i.dataset.field,Number(i.value)]));
     if(!validRest(times)){toast('Elige entre 5 y 120 segundos enteros.');return}
-    preparation.restTimes=times;
+    preparation.restTimes=times;preparation.customRest=true;
     let message='Tiempos de descanso guardados';
     try{localStorage.setItem('mi-dojo-rest-times',JSON.stringify(times))}
     catch{message='Los cambios solo durarán durante esta visita.'}
@@ -3257,10 +3270,24 @@ loadRestTimes();
 let userProfile=null;
 function loadUserProfile(){
   try{const raw=localStorage.getItem('mi-dojo-user-profile');if(raw)userProfile=JSON.parse(raw)}catch{}
-  if(!userProfile)userProfile={program:null,nutritionGoal:null,testDate:null,testResults:{}};
+  if(!isObject(userProfile))userProfile={};
+  if(!['A','B','C','D','E'].includes(userProfile.program))userProfile.program=null;
+  if(!['health','bulk','deficit'].includes(userProfile.nutritionGoal))userProfile.nutritionGoal=null;
+  if(typeof userProfile.testDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(userProfile.testDate))userProfile.testDate=null;
+  if(!isObject(userProfile.testResults))userProfile.testResults={};
+  if(!Number.isFinite(userProfile.weight))delete userProfile.weight;
 }
 function saveUserProfile(){
-  try{localStorage.setItem('mi-dojo-user-profile',JSON.stringify(userProfile))}catch{}
+  try{localStorage.setItem('mi-dojo-user-profile',JSON.stringify(userProfile))}
+  catch{toast('El perfil solo estará disponible durante esta visita.')}
+}
+function selectProgram(code){
+  if(userProfile.program!==code)userProfile.testDate=null;
+  userProfile.program=code;
+  saveUserProfile();
+  // Actualizar la portada y el botón de inicio incluso si se abandona el cuestionario.
+  render();
+  showTodayPanel('perfil');
 }
 function renderQuestionnaireP1P2(){
   return `<div class="questionnaire-step1">
@@ -3298,10 +3325,14 @@ function classifyProgram(){
   const q7=document.querySelector('[data-q="7"]')?.checked;
   const q8=document.querySelector('[data-q="8"]')?.checked;
   const weight=Number(document.querySelector('[data-q="weight"]')?.value||70);
+  if(!Number.isFinite(weight)||weight<30||weight>200){
+    toast('Revisa el peso indicado.');
+    return;
+  }
   userProfile.weight=weight;
   const programNames={D:'D: Activo 60+',E:'E: Bajo impacto'};
-  if(q7){userProfile.program='D';saveUserProfile();}
-  else if(q8){userProfile.program='E';saveUserProfile();}
+  if(q7)selectProgram('D');
+  else if(q8)selectProgram('E');
   else{saveUserProfile();return false;}
   const panel=$('#todayProfile');
   panel.innerHTML=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa asignado:</strong> ${programNames[userProfile.program]}</p><p class="small">Este programa está diseñado específicamente para ti.</p><button class="prim" data-a="continueProfile">Continuar</button></div>`;
@@ -3430,16 +3461,12 @@ function mapProgram(){
   const q11=document.querySelector('[data-q="11"]')?.checked;
   const q12=document.querySelector('[data-q="12"]')?.checked;
   const q13=document.querySelector('[data-q="13"]')?.checked;
-  let program='A';
-  if(!q10||!q11){program='A';}
-  else if(q10&&q11&&!(q9&&q12)){program='B';}
-  else if(q9&&q10&&q11&&q12&&q13){program='C';}
-  userProfile.program=program;
-  saveUserProfile();
+  const program=!q10||!q11?'A':q9&&q12&&q13?'C':'B';
+  selectProgram(program);
   const programNames={A:'A: Inicio',B:'B: Fuerza',C:'C: Habilidades'};
   const panel=$('#todayProfile');
   panel.innerHTML=`<div class="profile-summary"><h2>Tu programa</h2><p><strong>${programNames[program]}</strong></p><p class="small">Perfecto. Ahora registra tus medidas iniciales para medir progreso.</p></div>`;
-  setTimeout(()=>{panel.innerHTML+=renderTestMeasurements()},100);
+  panel.insertAdjacentHTML('beforeend',renderTestMeasurements());
 }
 function renderQuestionnaireP4(){
   return `<div class="questionnaire-step4">
@@ -3510,7 +3537,7 @@ loadUserProfile();
 
 function currentCircuit(now=new Date()){
   const code=userProfile.program;
-  if(typeof code!=='string'||!Object.hasOwn(Programs,code))return null;
+  if(typeof code!=='string'||!Object.prototype.hasOwnProperty.call(Programs,code))return null;
   const today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
   const start=Date.parse(userProfile.testDate+'T00:00:00Z');
   const week=Number.isFinite(start)?Math.floor((today-start)/604800000)+1:1;
@@ -3990,7 +4017,7 @@ function renderRun(){
     }else if(run.stage==='ready'){body+=`<ul class="cues">${trainingCues(s).filter((_,i)=>i!==s.r-1).map(c=>`<li>${c}</li>`).join('')}</ul>`;act=`<button class="prim" data-a="hold">Empezar ${L.t[1]} s</button>`}
     else{body+=`<div class="clock" id="clk">${fmt(run.rem/1000)}</div>`;act=`<button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button class="prim" data-a="stopHold">Paré aquí</button>`}
     if(T)body+=`<p class="wn"><b>Muñecas:</b> ${T.wr}</p>`;
-  }else{
+  }else if(s.k==='end'){
     if(run.saveFailed){
       body=`<h2>Sesión sin guardar en el dispositivo</h2><p role="alert">${esc(storageMessages[storageIssue]||'El guardado sigue pendiente.')}</p><p>La copia de recuperación está conservada. Tras recargar, elige «Retomar sesión» y vuelve a guardar. No cierres sin copiar tus datos si el dispositivo sigue fallando.</p>`;
       act=`${storageIssue==='write'?'<button class="prim" data-a="retryStorage">Reintentar guardado</button>':''}<button data-a="showMemory">Ver copia de la sesión actual</button>${recoveryRaw!==null?'<button data-a="showOriginal">Ver copia original</button>':''}`;
@@ -4646,7 +4673,10 @@ function refreshCoinPanels(){
   if(!panel&&!shop?.firstElementChild)return;
   const state=coinStore?.exportState().value?.state;
   if(panel)panel.innerHTML=state?renderDailyMission(state):'';
-  if(shop?.firstElementChild&&state)shop.innerHTML=renderShop(state);
+  if(shop?.firstElementChild&&state){
+    const html=renderShop(state);
+    if(shop.innerHTML!==html)shop.innerHTML=html;
+  }
 }
 function showTodayPanel(key){
   prepareTodayPanel(key);
@@ -4678,81 +4708,19 @@ function renderShop(state){
     </div>
   </div>`;
 }
-function getISOWeek(dateString){
-  const d=new Date(dateString+'T00:00:00Z');
-  const dayOfWeek=d.getUTCDay();
-  const diff=d.getUTCDate()-dayOfWeek+(dayOfWeek===0?-6:1);
-  const weekStart=new Date(d.getUTCFullYear(),d.getUTCMonth(),diff);
-  const weekNum=Math.floor((weekStart-new Date(weekStart.getUTCFullYear(),0,4))/(7*24*60*60*1000))+1;
-  return {year:weekStart.getUTCFullYear(),week:weekNum,start:weekStart.toISOString().slice(0,10)};
-}
-function getWeeklyMissionProgress(state,date){
-  if(!state||!state.ledger)return {daysCompleted:0,weeklyBonusPaid:false};
-  const week=getISOWeek(date);
-  const weekKey=`${week.year}-W${String(week.week).padStart(2,'0')}`;
-  const daysThisWeek=new Set();
-  let bonusPaid=false;
-  for(const entry of state.ledger){
-    if(entry.activity==='weekly-bonus'&&entry.date>=week.start){
-      const entryWeek=getISOWeek(entry.date);
-      if(entryWeek.year===week.year&&entryWeek.week===week.week){bonusPaid=true;break}
-    }
-    if((entry.activity==='movement'||entry.activity==='mobility'||entry.activity==='meditation')&&entry.date>=week.start){
-      const entryWeek=getISOWeek(entry.date);
-      if(entryWeek.year===week.year&&entryWeek.week===week.week)daysThisWeek.add(entry.date);
-    }
-  }
-  return {daysCompleted:daysThisWeek.size,weeklyBonusPaid:bonusPaid};
-}
-function getDailyMissionProgress(state,date){
-  if(!state||!state.ledger)return {movement:0,meditationSeconds:0};
-  let hasActivity=false,medSeconds=0;
-  for(const entry of state.ledger){
-    if(entry.date!==date)continue;
-    if(entry.activity==='movement'||entry.activity==='mobility')hasActivity=true;
-    if(entry.activity==='meditation')medSeconds+=entry.seconds||0;
-  }
-  return {movement:hasActivity?1:0,meditationSeconds:medSeconds};
-}
 function renderDailyMission(state){
-  const progress=getDailyMissionProgress(state,todayS());
-  const weekly=getWeeklyMissionProgress(state,todayS());
-  const medMinutes=Math.floor(progress.meditationSeconds/60);
-  return `<div class="daily-mission">
-    <h2>Próxima misión</h2>
-    <div class="mission-progress">
-      <div class="mission-item">
-        <span class="mission-label">Movimiento o movilidad</span>
-        <span class="mission-counter">${progress.movement}/1 sesión</span>
-      </div>
-      <div class="mission-item">
-        <span class="mission-label">Meditación</span>
-        <span class="mission-counter">${medMinutes}/3 minutos</span>
-      </div>
-    </div>
-    <div class="weekly-mission">
-      <h3>Misión semanal</h3>
-      ${weekly.weeklyBonusPaid?`<p><strong>✓ Completada · +25 monedas</strong></p>`:`<p>Días esta semana: <strong>${weekly.daysCompleted}/4</strong></p>`}
-    </div>
-  </div>`;
-}
-function confirmActivityWithWeekly(state,record){
-  if(!record||!CoinsEconomy)return {ok:false,error:'Missing record or CoinsEconomy'};
-  const result=CoinsEconomy.confirmActivity(state,record);
-  if(!result.ok)return result;
-  const updated=result.state;
-  const weekly=getWeeklyMissionProgress(updated,record.date);
-  if(weekly.daysCompleted===4&&!weekly.weeklyBonusPaid){
-    const bonusResult=CoinsEconomy.buyItem(updated,{itemId:'weekly-bonus',date:record.date,timestamp:record.timestamp||Date.now()});
-    if(bonusResult.ok){
-      return {ok:true,state:bonusResult.state,balance:bonusResult.balance,awarded:result.awarded,weeklyBonus:true};
-    }
+  const today=todayS(),{monday}=weeklyChallenges([],today);
+  const dates=new Set();
+  for(const entry of state.ledger){
+    if(entry.type==='activity'&&entry.date>=monday&&entry.date<=today)dates.add(entry.date);
   }
-  return result;
+  const balance=CoinsEconomy.getBalance(state).balance;
+  return `<div class="weekly-mission"><p>Saldo · <b>${balance} Dojo Coins</b></p>
+    <p>Constancia semanal · ${Math.min(dates.size,4)}/4 días de actividad ${dates.size>=4?'✓':''}</p></div>`;
 }
 function vHoy(){
   const pending=readDraft();
-  const options=workoutOptions(nextDay()),plan=sessionPlan(nextDay(),options);
+  const selected=nextDay(),options=workoutOptions(selected),plan=sessionPlan(selected,options);
   const day=plan.day,lv=levels(),D=DAYS[day],st=buildSteps(day,lv,options),c=plan.circuit;
   const items=c?circuitLevels(c).map(L=>`<div class="ex">
     ${L.d?demo(L.d,L.track+':'+L.lv):''}<div><b>${L.n}</b><span>${plan.rounds} ${plan.rounds===1?'serie':'series'} · ${tgt(L)}</span></div></div>`).join(''):
@@ -4764,7 +4732,7 @@ ${pending?`<aside class="pending-session" aria-label="Sesión pendiente">
 <p>${esc(pendingStep(pending))}<br><small>Paso ${pending.i+1} de ${pending.steps.length}</small></p>
 <button class="big" data-a="restore">Retomar sesión</button></aside>`:''}
 ${pupil==='kai'?'<button class="arcade-open" data-a="arcade" aria-label="Ver a Kai en pixel art" aria-haspopup="dialog" disabled><canvas aria-hidden="true"></canvas></button>':''}
-<p class="k">Hoy toca · Día ${day}</p><h1>${c?Programs[c.code].name:D.n}</h1>${c?`<p>Semana ${c.week} · Sesión ${c.session+1} · ${progression(c).focus}</p>`:''}
+<p class="k">Hoy toca · Día ${day}</p><h1>${c?Programs[c.code].name:D.n}</h1>${c?`<p>Programa ${c.code} · Semana ${c.week} · Sesión ${c.session+1} · ${progression(c).focus}</p>`:''}
 ${preparationPanel()}
 <p class="meta" role="status">${sessionSummary(plan,st)}</p>
 <button class="${pending?'':'big'}" data-a="start">${pending?'Empezar otra sesión':'Empezar entreno'}</button>
@@ -4789,7 +4757,7 @@ ${preparationPanel()}
 <button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button>
 ${soundControl(activePlace().id)}<div class="grid3">${items}</div></section>
 <section class="blk wrap" id="todayStats" data-today-panel="stats" aria-label="Estadísticas"></section>
-<div id="todayShop" data-today-panel="shop"></div>
+<div id="todayShop" class="blk wrap" data-today-panel="shop"></div>
 <div id="todayProfile" data-today-panel="perfil" class="blk wrap"></div>
 <section class="blk wrap"><div class="medcard"><div><h2 style="margin:0 0 6px">Cierra el día respirando</h2><p style="margin:0">Elige una meditación guiada, música o una práctica breve.</p></div><button data-go="meditar">Ir a meditar</button></div></section>
 ${offlinePanel()}
@@ -5012,7 +4980,8 @@ function colorControls(look){
     </div></fieldset>`).join('');
 }
 function renderCosmeticsSection(){
-  const purchased={...ownedItems(coinStore?.exportState().value?.state),...outfits[pupil]?.cosmetics};
+  const purchased={...outfits[pupil]?.cosmetics,...ownedItems(coinStore?.exportState().value?.state)};
+  if(typeof CoinsEconomy==='undefined')return '';
   const owned=Object.entries(purchased).filter(([k,v])=>k!=='equipped'&&v===true);
   if(!owned.length)return '';
   const equipped=purchased.equipped||null;
@@ -5812,6 +5781,10 @@ document.addEventListener('input',e=>{
 });
 
 document.addEventListener('change',e=>{
+  if(e.target.name==='special-condition'){
+    $('#nutrition-options').style.display=e.target.value==='no'?'block':'none';
+    return;
+  }
   if(e.target.id==='backupFile'){readBackupFile(e.target);return}
   if(e.target.id==='focusChoice'){setFocusMode(e.target.checked);return}
   if(e.target.closest('.adapt')){
@@ -5842,7 +5815,9 @@ document.addEventListener('click',e=>{
   }
   const b=e.target.closest('button,[data-go]');if(!b)return;const a=b.dataset.a,run=R();
   if(b.dataset.today){
-    showTodayPanel(b.dataset.today);
+    const key=b.dataset.today;
+    showTodayPanel(key);
+    if(key==='shop'||key==='perfil')jumpToPanel(key==='shop'?$('#todayShop'):$('#todayProfile'));
     return;
   }
   if(b.dataset.progress){
@@ -5959,15 +5934,15 @@ document.addEventListener('click',e=>{
     case 'continueP2':{if(checkQuestionnaire1()){const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP2()}break;}
     case 'classifyProgram':{if(classifyProgram()===false){const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP3()}break;}
     case 'mapProgram':{mapProgram();break;}
-    case 'saveMeasurements':{const measurements={};for(const input of document.querySelectorAll('[data-measure]')){measurements[input.dataset.measure]=Number(input.value)||0}const isWeek1=!userProfile.testResults.week1;if(isWeek1){userProfile.testResults.week1=measurements;}else{userProfile.testResults.week12=measurements;}saveUserProfile();const panel=$('#todayProfile');if(isWeek1){panel.innerHTML=renderQuestionnaireP4();document.querySelector('[name="special-condition"]')?.parentElement.addEventListener('change',e=>{document.getElementById('nutrition-options').style.display=e.target.value==='no'?'block':'none'});}else{const comp=renderRetestComparison();panel.innerHTML=comp+`<button class="prim" data-a="newTest" style="margin-top:16px">Continuar entrenando</button>`;}break;}
-    case 'continueProfile':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP4();document.querySelector('[name="special-condition"]')?.parentElement.addEventListener('change',e=>{document.getElementById('nutrition-options').style.display=e.target.value==='no'?'block':'none'});break;}
-    case 'saveNutrition':{const special=document.querySelector('[name="special-condition"]:checked')?.value;if(special==='yes'){toast('⚠ Acude a un nutricionista o médico. Este test no aplica a tu situación.');break}const goal=document.querySelector('[name="nutrition-goal"]:checked')?.value;if(!goal){toast('⚠ Selecciona un objetivo nutricional');break}userProfile.nutritionGoal=goal;saveUserProfile();const pauta=getPautaNutricion(goal);const panel=$('#todayProfile');panel.innerHTML=`<div class="profile-summary"><h2>Tu pauta nutricional</h2><p><strong>${pauta.title}</strong></p><p>${pauta.desc}</p><p class="small"><strong>Tips:</strong> ${pauta.tips.join(' • ')}</p><p class="small mut">Proteína orientativa: 1,4-2 g/kg al día si entrenas fuerza; mayores de 60 años sanos, al menos 1-1,2 g/kg.</p><button class="prim" data-a="finishTest">Finalizar test</button></div>`;break;}
-    case 'finishTest':{userProfile.testDate=new Date().toISOString().split('T')[0];saveUserProfile();const panel=$('#todayProfile');panel.innerHTML=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa:</strong> ${userProfile.program}</p><p><strong>Objetivo nutricional:</strong> ${userProfile.nutritionGoal}</p><p><strong>Test inicial:</strong> ${userProfile.testDate}</p><button class="prim" data-a="changeProgram">Cambiar programa</button></div>`;if(checkRetestingPrompt()){panel.innerHTML+=`<div style="margin-top:16px"><button class="prim" data-a="retest">Repetir test</button></div>`}break;}
-    case 'changeNutrition':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP4();document.querySelector('[name="special-condition"]')?.parentElement.addEventListener('change',e=>{document.getElementById('nutrition-options').style.display=e.target.value==='no'?'block':'none'});break;}
+    case 'saveMeasurements':{const measurements={};for(const input of document.querySelectorAll('[data-measure]')){measurements[input.dataset.measure]=Number(input.value)||0}const isWeek1=!userProfile.testResults.week1;if(isWeek1){userProfile.testResults.week1=measurements;}else{userProfile.testResults.week12=measurements;}saveUserProfile();const panel=$('#todayProfile');if(isWeek1){panel.innerHTML=renderQuestionnaireP4();}else{const comp=renderRetestComparison();panel.innerHTML=comp+`<button class="prim" data-a="newTest" style="margin-top:16px">Continuar entrenando</button>`;}break;}
+    case 'continueProfile':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP4();break;}
+    case 'saveNutrition':{const special=document.querySelector('[name="special-condition"]:checked')?.value;if(!special){toast('Selecciona una respuesta para continuar.');break}if(special==='yes'){toast('⚠ Acude a un nutricionista o médico. Este test no aplica a tu situación.');break}const goal=document.querySelector('[name="nutrition-goal"]:checked')?.value;if(!goal){toast('⚠ Selecciona un objetivo nutricional');break}userProfile.nutritionGoal=goal;saveUserProfile();const pauta=getPautaNutricion(goal);const panel=$('#todayProfile');panel.innerHTML=`<div class="profile-summary"><h2>Tu pauta nutricional</h2><p><strong>${pauta.title}</strong></p><p>${pauta.desc}</p><p class="small"><strong>Tips:</strong> ${pauta.tips.join(' • ')}</p><p class="small mut">Proteína orientativa: 1,4-2 g/kg al día si entrenas fuerza; mayores de 60 años sanos, al menos 1-1,2 g/kg.</p><button class="prim" data-a="finishTest">Finalizar test</button></div>`;break;}
+    case 'finishTest':{userProfile.testDate=todayS();saveUserProfile();render();showTodayPanel('perfil');const panel=$('#todayProfile');panel.innerHTML=`<div class="profile-summary"><h2>Tu perfil</h2><p><strong>Programa:</strong> ${userProfile.program}</p><p><strong>Objetivo nutricional:</strong> ${userProfile.nutritionGoal}</p><p><strong>Test inicial:</strong> ${userProfile.testDate}</p><button class="prim" data-a="changeProgram">Cambiar programa</button></div>`;if(checkRetestingPrompt()){panel.innerHTML+=`<div style="margin-top:16px"><button class="prim" data-a="retest">Repetir test</button></div>`}break;}
+    case 'changeNutrition':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP4();break;}
     case 'saveMealEntry':{const today=todayS();const meals=getMealEntry(today);for(const input of document.querySelectorAll('[data-meal]')){meals[input.dataset.meal]={protein:Number(input.value)||0};}mealData[today]=meals;saveMeals();checkProteinIntake();const panel=$('#todayProfile');panel.innerHTML='';prepareTodayPanel('perfil');toast('✓ Meals guardadas');break;}
     case 'retest':{const weeks=checkWeeksSinceTest();if(weeks<12){toast(`⚠ Falta ${12-weeks} semanas para retesting (fue diseñado para 12 semanas)`);break}if(userProfile.testResults.week1&&userProfile.testResults.week12){const comp=renderRetestComparison();const panel=$('#todayProfile');panel.innerHTML=comp+`<button class="prim" data-a="newTest" style="margin-top:16px">Iniciar nuevo test</button>`;break}toast('📊 Registra tus nuevas medidas');const panel=$('#todayProfile');panel.innerHTML=renderTestMeasurements();break;}
     case 'newTest':{userProfile.testDate=null;userProfile.testResults.week12=null;saveUserProfile();const panel=$('#todayProfile');panel.innerHTML='';prepareTodayPanel('perfil');break;}
-    case 'startTest':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP1P2();break;}
+    case 'changeProgram':case 'startTest':{const panel=$('#todayProfile');panel.innerHTML=renderQuestionnaireP1P2();break;}
     case 'install':installPrompt?.prompt();installPrompt=null;refreshOffline();break;
     case 'download':downloadTracks();break;
     case 'start':startRun();break;
@@ -6081,28 +6056,19 @@ document.addEventListener('click',e=>{
           <button type="submit" value="confirm" autofocus>Confirmar</button>
         </div>
       </form>`;
-      dialog.onclose=()=>{
-        if(dialog.returnValue==='confirm'){
-          const coinsRaw=localStorage.getItem('f15-coins-v1');
-          if(!coinsRaw)return toast('Sin monedas guardadas');
-          try{
-            const envelope=JSON.parse(coinsRaw);
-            const result=CoinsEconomy.buyItem(envelope.state,{itemId,date:todayS(),timestamp:Date.now()});
-            if(!result.ok)return toast(`Error: ${result.error}`);
-            const updated={...envelope,state:result.state};
-            localStorage.setItem('f15-coins-v1',JSON.stringify(updated));
-            if(!outfits[pupil])outfits[pupil]={};
-            if(!outfits[pupil].cosmetics)outfits[pupil].cosmetics={};
-            outfits[pupil].cosmetics[itemId]=true;
-            const outfitKey='mi-dojo-outfit-'+pupil;
-            try{localStorage.setItem(outfitKey,JSON.stringify(outfits[pupil]))}catch{}
-            toast('Sensei Ren · Elegante elección');
-            coinStatus(result);
-          }catch(e){
-            toast(`Error: ${e.message}`);
-          }
-        }
+      dialog.onclose=async()=>{
         dialog.remove();
+        if(dialog.returnValue!=='confirm')return;
+        if(!coinStore?.purchase){toast('Actualiza la app con conexión para comprar.');return}
+        const result=await coinStore.purchase(itemId);
+        if(!result.ok){
+          refreshCoinPanels();
+          const message={ALREADY_OWNED:'Este accesorio ya está en tu vestuario.',INSUFFICIENT_FUNDS:'Saldo insuficiente.'};
+          toast(message[result.error]||'No se pudo guardar la compra. Revisa tu saldo.');
+          return;
+        }
+        coinStatus(result);
+        toast('Accesorio disponible en el vestuario.');
       };
       document.body.append(dialog);
       dialog.showModal();

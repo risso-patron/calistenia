@@ -91,3 +91,38 @@ test('S5: restore checks volatile intentions after acquiring its lock',async()=>
  assert.deepEqual(await restoring,{ok:false,error:'BACKUP_CONFLICT'});
  assert.equal(c.env.data.get(key),before);assert.equal(c.env.writes,writes);
 });
+
+async function fundedShop(){
+ const c=fixture();
+ await c.api.initialize();
+ const sessions=[];
+ for(let n=0;n<3;n++){
+  const r={...workout('s'+n),date:'2026-12-'+(29+n)};
+  sessions.push(r);
+  c.history(sessions);
+  await c.api.enqueue(r,null,epoch);
+ }
+ return c;
+}
+test('dos pestañas que compran el mismo accesorio solo descuentan una vez',async()=>{
+ const c=await fundedShop(),other=fixture(c.env);
+ const item=model.CATALOG[0];
+ const results=await Promise.all([c.api.purchase(item.id),other.api.purchase(item.id)]);
+ assert.equal(results.filter(r=>r.ok).length,1);
+ assert.equal(results.find(r=>!r.ok).error,'ALREADY_OWNED');
+ const envelope=other.api.exportState().value;
+ assert.equal(model.getBalance(envelope.state).balance,45-item.price);
+ assert.equal(envelope.state.ledger.filter(e=>e.type==='purchase').length,1);
+ const fresh=fixture();
+ assert.equal((await fresh.api.restore(envelope)).ok,true);
+ assert.deepEqual(fresh.read(),envelope);
+});
+test('una compra sin espacio no cambia el saldo ni pierde pendientes',async()=>{
+ const c=await fundedShop();
+ await c.api.enqueue(workout('s9'),null,epoch);
+ const before=c.read();
+ assert.equal(before.pending.length,1);
+ c.env.fail=()=>true;
+ assert.deepEqual(await c.api.purchase(model.CATALOG[0].id),{ok:false,error:'WRITE_FAILED'});
+ assert.deepEqual(c.read(),before);
+});
