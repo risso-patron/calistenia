@@ -26,7 +26,9 @@ def check_program(browser, url):
         }""")
         page.reload()
         page.select_option('#feeling', 'wrists')
-        assert 'Día D' in page.inner_text('.hero .k')
+        assert 'Día D' in page.text_content('.hero .k')
+        assert page.get_attribute('[data-day=D]', 'aria-pressed') == 'true'
+        assert page.is_disabled('[data-day=A]')
         assert 'sin banda' in page.inner_text('.hero .meta')
         page.select_option('#feeling', 'normal')
         page.select_option('#minutes', '5')
@@ -35,7 +37,7 @@ def check_program(browser, url):
         click('start')
         for _ in range(5):
             click('skip')
-        assert page.inner_text('#run h2') == names[0]
+        assert page.text_content('#run h2') == names[0]
         assert not page.locator('[data-a=finish]').count()
         click('done')
         page.fill('#reps', '7')
