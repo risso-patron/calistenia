@@ -28,7 +28,8 @@ const assets=[
   'assets/sakura.webp',
   'assets/sendero.webp',
 ].map(path=>new URL(path,base).href);
-const covers=['assets/kai.avif','assets/aki.avif'].map(path=>new URL(path,base).href);
+// Los retratos extra tampoco deben bloquear la instalación sin conexión.
+const covers=['assets/kai.avif','assets/aki.avif','assets/ren-rangos.webp'].map(path=>new URL(path,base).href);
 
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(shell).then(async cache=>{

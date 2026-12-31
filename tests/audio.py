@@ -402,6 +402,8 @@ with sync_playwright() as pw:
     p.click('.ranks summary')
     assert p.locator('.ranks li').count()==7
     assert p.locator('.ranks .earned').count()==1
+    assert p.locator('#renOutfit option:enabled').count()==1
+    assert p.input_value('#renOutfit')=='0'
     assert p.locator('.ranks progress').get_attribute('value')=='1'
     for width in (320, 375, 1280):
         p.set_viewport_size({'width':width,'height':800})
@@ -727,6 +729,8 @@ with sync_playwright() as pw:
     upright=salute.locator('.head').get_attribute('transform')
     assert 'Discípulo' in ceremony.inner_text()
     assert 'Cinturón amarillo' in ceremony.inner_text()
+    assert 'Bambú dorado' in ceremony.inner_text()
+    assert ceremony.locator('.ren-print.costume').is_visible()
     assert ceremony.locator('[data-chibi=victory]').is_visible()
     assert ceremony.locator('.chibi-pose').evaluate("el=>getComputedStyle(el).animationName")=='kaiJump'
     assert ceremony.locator('.chibi').evaluate("el=>getComputedStyle(el).getPropertyValue('--belt').trim()")=='#ffe03a'
@@ -746,6 +750,13 @@ with sync_playwright() as pw:
     p.click('nav a[href="#progreso"]')
     p.click('.ranks summary')
     assert p.locator('[data-ritual]').count()==1
+    assert p.locator('#renOutfit option:enabled').count()==2
+    assert p.input_value('#renOutfit')=='1'
+    p.select_option('#renOutfit','0')
+    assert not p.locator('.ren-archive .costume').count()
+    p.select_option('#renOutfit','1')
+    assert p.locator('.ren-archive .costume').is_visible()
+    assert ev('JSON.stringify(records())')==previous
     p.emulate_media(reduced_motion='reduce')
     p.click('[data-ritual="5"]')
     assert ceremony.locator('.sash .ends').evaluate("el=>getComputedStyle(el).animationName")=='none'
