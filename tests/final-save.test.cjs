@@ -29,6 +29,7 @@ function app(state={data:new Map(),failHistory:false,failDraft:false,writes:0}){
     draft:()=>run('readDraft()')};
 }
 require('./final-save-extra.test.cjs')(app);
+require('./workout-plans.cjs')(app);
 test('completion resets visit choices without discarding configured rest times',()=>{
   const c=app();
   const rest={prep:20,sideTrans:10,between:50,rounds:40};

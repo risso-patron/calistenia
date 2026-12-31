@@ -1,6 +1,6 @@
 /* Persistencia de monedas separada del historial. Las escrituras usan Web Locks.
  * API: create({storage, locks, model, now, date, validRecord}) devuelve
- * initialize/reconcile/enqueue/restore (async) y exportState (lectura síncrona).
+ * initialize/reconcile/enqueue/purchase/restore (async) y exportState (lectura síncrona).
  * Nunca escribe el historial ni deriva recompensas de importaciones.
  */
 (function(root){
@@ -98,6 +98,15 @@
     return settle(value);
    });
   }
+  function purchase(itemId){
+   return locked(()=>{
+    const value=load(),timestamp=now();
+    const result=model.buyItem(value.state,{itemId,date:date(timestamp),timestamp});
+    if(!result.ok)return {ok:false,error:result.error};
+    write({...value,state:result.state});
+    return {ok:true,balance:result.balance};
+   });
+  }
   function exportState(){
    try{const value=read();return {ok:true,value:value?copy(value):null}}catch(e){return {ok:false,error:e.message}}
   }
@@ -123,7 +132,7 @@
     }
    });
   }
-  return Object.freeze({initialize,reconcile,enqueue,exportState,restore});
+  return Object.freeze({initialize,reconcile,enqueue,purchase,exportState,restore});
  }
  const api=Object.freeze({create});
  if(typeof module==='object'&&module.exports)module.exports=api;else root.CoinsPersistence=api;
