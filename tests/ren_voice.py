@@ -27,12 +27,16 @@ def check_ren_voice(browser, url):
 
     try:
         page.goto(url)
+        page.select_option('#feeling', 'low')
+        greeting = page.text_content('.welcome .ren p')
+        assert 'descansar hoy' in greeting
         page.click('#renSpeech summary')
         page.wait_for_function("document.querySelector('#renSelect').options.length===2")
         assert page.is_disabled('#renPreview')
         assert page.evaluate('spoken') == []
         page.select_option('#renSelect', 'local')
         page.click('#renPreview')
+        assert page.evaluate('spoken[0][0]') == greeting
         assert page.evaluate('spoken[0].slice(1)') == ['es-PA', .95]
         page.click('#renPreview')
         assert not page.evaluate('speakingNow')
