@@ -3051,7 +3051,27 @@ function renGreeting(training,today,day,mood=renMood(training,today,day)){
     D:'Hoy toca bajar el ritmo. Dedica estos minutos a moverte con calma y respirar.'
   }[day];
 }
-function renFinish(count,pain){
+// El estado elegido hoy tiene prioridad sobre los hitos. No se guarda un perfil nuevo.
+function renCoach(training,today,day,feeling){
+  const mood=renMood(training,today,day);
+  if(mood==='care')return [renGreeting(training,today,day,mood),mood];
+  if(feeling==='wrists')return ['Hoy cuidamos las muñecas. Sin apoyar las manos. Si duele, detente.','care'];
+  if(feeling==='low')return ['Vamos con calma. Puedes hacer una pausa o descansar hoy. Tu progreso sigue aquí.','calm'];
+  const days=weeklyChallenges(training,today).goals[0].value;
+  if(training.some(r=>r.date===today)){
+    if(days>=2)return [`Ya entrenaste hoy. Llevas ${days} días de práctica esta semana. Disfruta del descanso.`,'proud'];
+    return [renGreeting(training,today,day,mood),mood];
+  }
+  if(training.length&&day!=='D'){
+    const last=training.reduce((date,r)=>r.date<today&&r.date>date?r.date:date,'');
+    if(last&&Date.parse(today)-Date.parse(last)>=7*86400000)
+      return ['Qué bueno verte de nuevo. Empecemos por el calentamiento. No hay nada que recuperar.','focus'];
+    if(days>=2)return [`Has practicado ${days} días esta semana. Hoy elige un movimiento y hazlo sin prisa.`,'proud'];
+    if(training.length===1)return ['Ya diste el primer paso. Hoy, fíjate en cómo se siente cada movimiento.','focus'];
+  }
+  return [renGreeting(training,today,day,mood),mood];
+}
+function renFinish(count,pain,feeling){
   const {rank}=dojoRank(count);
   if(pain!=='no')return 'Gracias por registrar cómo te sientes. Tu esfuerzo cuenta. Hoy toca cuidarte.';
   if(count===1)return '¡Primer entrenamiento en el dojo! Ya diste el paso más difícil.';
@@ -3059,6 +3079,7 @@ function renFinish(count,pain){
     const reward=Object.values(CLOSET).flat().find(item=>RANKS[item.level]===rank);
     return `¡Nuevo rango! Con ${count} entrenamientos has ganado el sello de ${rank.name} y el cinturón ${rank.belt}. Ya puedes probar «${reward.name}» en el vestuario.`;
   }
+  if(feeling==='low')return 'Hoy elegiste un ritmo más suave. También así se avanza. Descansa.';
   return 'Una sesión más en tu camino. Descansa y vuelve cuando estés listo.';
 }
 
@@ -3977,7 +3998,13 @@ function trainingCues(s){
 }
 function trainingAdvice(s,run){
   if(run.paused)return ['Tómate tu tiempo. Cuando quieras continuar, pulsa Seguir.','calm'];
-  if(s.k==='rest')return [s.lab==='Cambia de lado'?'Prepara el otro lado con calma.':'Suelta los hombros y recupera el aliento.','calm'];
+  if(s.k==='rest'){
+    if(s.lab==='Cambia de lado')return ['Prepara el otro lado con calma.','calm'];
+    if(run.options?.feeling==='low')return ['Respira. Puedes pausar si necesitas más tiempo.','calm'];
+    if(s.lab==='Prepárate')return ['Vamos juntos. Una serie a la vez.','focus'];
+    if(s.lab==='Descanso entre rondas')return ['Ronda completa. Respira con calma.','proud'];
+    return ['Suelta los hombros y recupera el aliento.','calm'];
+  }
   if(s.k==='t')return [MOB[s.m].c,s.ph==='Calentamiento'?'focus':'calm'];
   return [trainingCues(s)[s.r-1],'focus'];
 }
@@ -4036,7 +4063,7 @@ function renderRun(){
       body=`<h2>Sesión sin guardar en el dispositivo</h2><p role="alert">${esc(storageMessages[storageIssue]||'El guardado sigue pendiente.')}</p><p>La copia de recuperación está conservada. Tras recargar, elige «Retomar sesión» y vuelve a guardar. No cierres sin copiar tus datos si el dispositivo sigue fallando.</p>`;
       act=`${storageIssue==='write'?'<button class="prim" data-a="retryStorage">Reintentar guardado</button>':''}<button data-a="showMemory">Ver copia de la sesión actual</button>${recoveryRaw!==null?'<button data-a="showOriginal">Ver copia original</button>':''}`;
     }else if(run.done){
-      body=`<h2>${storageIssue?'Sesión completada; sin guardar en el dispositivo':'¡Sesión guardada!'}</h2>${closingScene(run.done)}<p class="tgt">${run.done.mins} min · Día ${run.day}</p>${renCard(renFinish(run.done.count,run.pain),renResult(run.done.count,run.pain))}${run.done.msgs.map(m=>`<p class="msg">${esc(m)}</p>`).join('')}${rewardList(run.done.rewards)}`;
+      body=`<h2>${storageIssue?'Sesión completada; sin guardar en el dispositivo':'¡Sesión guardada!'}</h2>${closingScene(run.done)}<p class="tgt">${run.done.mins} min · Día ${run.day}</p>${renCard(renFinish(run.done.count,run.pain,run.options?.feeling),renResult(run.done.count,run.pain))}${run.done.msgs.map(m=>`<p class="msg">${esc(m)}</p>`).join('')}${rewardList(run.done.rewards)}`;
       act=`<button class="prim" data-a="close">Cerrar</button>`;
     }else{
       const rows=Object.entries(run.log).map(([tr,sets])=>{const L=Lof(run.steps.find(step=>step.k==='set'&&step.tr===tr));return `<div><span>${L.n}</span><b>${sets.filter(v=>v!=null).join(' · ')} ${L.u==='s'?'s':'reps'}</b></div>`}).join('');
@@ -4423,8 +4450,7 @@ function openSchedule(){
   document.body.append(dialog);dialog.showModal();
 }
 function renWelcome(day){
-  const training=trains(),today=todayS(),mood=renMood(training,today,day);
-  return renCard(renGreeting(training,today,day,mood),mood,true);
+  return renCard(...renCoach(trains(),todayS(),day,preparation.feeling),true);
 }
 function renCard(message,mood,link=false){
   return `<aside class="ren" aria-label="Sensei Ren">
@@ -6201,7 +6227,7 @@ const renSpeech=(()=>{
       stop();selected=select.value;preview.disabled=!selected;
       try{localStorage.setItem(key,selected)}catch{toast('La voz se usará solo durante esta visita.')}
     };
-    preview.onclick=()=>active?stop():say('Soy Ren. Hoy vamos a dar un paso a la vez.',true);
+    preview.onclick=()=>active?stop():say($('.welcome .ren p').textContent,true);
     panel.querySelector('input').onchange=e=>{
       ST.sound=e.target.checked;
       if(!ST.sound)stop();
