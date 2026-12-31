@@ -574,6 +574,11 @@ dialog.badge-detail{padding:0;width:min(410px,92vw);overflow-y:auto;max-height:9
   .missions .quest>:last-child{grid-column:2;justify-self:start;margin:0}
 }
 .welcome{padding-top:18px}
+#renSpeech{margin-top:10px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:0 14px}
+#renSpeech summary{cursor:pointer;padding:11px 0;font-weight:650;min-height:46px}
+#renSpeech .voice-options{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 0 14px}
+#renSelect{max-width:100%;flex:1 1 190px;min-height:44px;border:1px solid #65657a;background:#101629;color:#fff8eb;border-radius:9px;padding:6px;font-size:16px}
+#renSpeech label{display:flex;gap:7px;align-items:center;min-height:44px}
 #reminder [role=status]{width:100%;padding:16px;border-radius:14px;border-left:4px solid #ffb979;background:var(--card)}
 #reminder [role=status] p{margin:4px 0 12px}
 #reminder button{padding:8px 12px}
@@ -3806,6 +3811,7 @@ function pendingStep(run){
   return info.filter(Boolean).join(' · ');
 }
 function askToLeave(run){
+  renSpeech.stop();
   const paused=run.paused;
   pauseRun(run);
   syncLandscape();
@@ -3992,7 +3998,7 @@ function renderRun(){
   $('header.top').inert=!!run;
   clearInterval(tickT);tickT=null;
   if(immersive&&(!run||step().k==='end'))leaveArena();
-  if(!run){el.classList.remove('on');el.innerHTML='';document.body.style.overflow='';return}
+  if(!run){renSpeech.guide(null,el);el.classList.remove('on');el.innerHTML='';document.body.style.overflow='';return}
   const place=activePlace();
   el.style.setProperty('--scenery',`url("assets/${place.id}.webp")`);
   el.dataset.scenery=place.id;
@@ -4043,12 +4049,14 @@ function renderRun(){
     stepStart=motionClock-elapsed;
   }
   hookFigs(el,stepStart);updateArena();checkpoint();
+  renSpeech.guide(run,el);
 }
 // El modo ampliado también funciona si el navegador no ofrece pantalla completa.
 let immersive=false,ownsScreen=false,toolsTimer,originalView='both';
 const arena=$('#run');
 // La pausa conserva la escena, el desplazamiento, el foco y el reloj del paso.
 function togglePause(run,button){
+  renSpeech.stop();
   if(run.paused){
     resumeRun(run);
     tickT=setInterval(tick,200);
@@ -4753,7 +4761,14 @@ ${preparationPanel()}
     </label>
 </div></div></div></section>
 <div class="today-content">
-<div class="wrap welcome">${renWelcome(day)}${reminderPanel()}</div>
+<div class="wrap welcome">${renWelcome(day)}
+<details id="renSpeech"><summary>Voz de Ren</summary>
+<div id="renHint" class="small mut" role="status"></div>
+<div class="voice-options">
+<select id="renSelect" aria-label="Voz local de Ren" aria-describedby="renHint"></select>
+<button id="renPreview" type="button" disabled>Probar voz</button>
+<label><input type="checkbox" ${ST.sound?'checked':''}> Sonido del entrenamiento</label>
+</div></details>${reminderPanel()}</div>
 <div id="todayMissions" data-today-panel="missions"></div>
 <section class="blk wrap current-today" id="todayPlan" data-today-panel="routine"><h2>La sesión de hoy</h2>${plan.blocks>1?`<p>Repite estos movimientos en orden durante ${plan.blocks} bloques.</p>`:''}<p>${beltLabel(dojoRank().rank)}</p>
 <button data-a="openMap" style="margin-bottom:14px">Mapa · ${activePlace().name} →</button>
@@ -5741,11 +5756,14 @@ function render(){
   const main=$('#main'),v=view();
   const cover=v==='hoy'&&main.querySelector('picture[data-cover="'+pupil+'"]');
   releaseFigs(main);
+  unbindRen?.();unbindRen=null;
+  if(!ST.run)renSpeech.stop();
   main.innerHTML=VIEWS[v]();
   if(v==='progreso')syncProgress();
   if(v==='hoy'){
     $('.hg').appendChild(cover||createDojoCover(pupil));
     syncTodayLayout();
+    unbindRen=renSpeech.bind();
     const portrait=$('.arcade-open');
     if(portrait)whenIdle(()=>showArcadePortrait(portrait));
   }
@@ -5982,7 +6000,8 @@ document.addEventListener('click',e=>{
     case 'exit':
       if(run.i===run.steps.length-1&&run.done){ST.run=null;renderRun();render();break}
       askToLeave(run);break;
-    case 'snd':ST.sound=!ST.sound;try{localStorage.setItem('f15-sound',ST.sound?'1':'0')}catch(x){}if(ST.sound)beep(880,.25,.2);
+    case 'snd':ST.sound=!ST.sound;if(!ST.sound)renSpeech.stop();
+      if($('#renSpeech input'))$('#renSpeech input').checked=ST.sound;try{localStorage.setItem('f15-sound',ST.sound?'1':'0')}catch(x){}if(ST.sound)beep(880,.25,.2);
       b.textContent=ST.sound?'Sonido sí':'Sonido no';
       b.setAttribute('aria-pressed',ST.sound);refreshSoundControls();syncLandscape();break;
     case 'medGo':{const v=$('#voice');ST.voice=!!(v&&v.checked);medStart();break}
@@ -6079,6 +6098,100 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='reps'){e.preventDefault();const b=document.querySelector('[data-a=save]');if(b)b.click()}});
+
+// Voz opcional de entrenamiento. Solo se enumeran voces locales al solicitar la función.
+const renSpeech=(()=>{
+  const key='mi-dojo-ren-voice-v1';
+  let selected='',active=null,lastStep=null;
+  try{selected=localStorage.getItem(key)||''}catch{}
+  function voices(){
+    try{return window.speechSynthesis.getVoices().filter(v=>v.localService&&/^es(-|_|$)/i.test(v.lang)&&v.voiceURI)}
+    catch{return []}
+  }
+  function stop(){
+    if(!active)return;
+    active=null;
+    try{window.speechSynthesis.cancel()}catch{}
+    const b=$('#renPreview');
+    if(b)b.textContent='Probar voz';
+  }
+  function say(text,preview=false){
+    stop();
+    if(!selected||document.hidden)return;
+    if(!ST.sound){if(preview)toast('Activa el sonido para escuchar a Ren.');return}
+    try{
+      const voice=voices().find(v=>v.voiceURI===selected);
+      if(!voice){if(preview)toast('Esta voz ya no está disponible.');return}
+      const u=new SpeechSynthesisUtterance(text);
+      u.lang=voice.lang;u.voice=voice;u.rate=.95;
+      active=u;
+      const finish=()=>{
+        if(active!==u)return;
+        active=null;
+        const button=$('#renPreview');
+        if(button)button.textContent='Probar voz';
+      };
+      u.onend=finish;
+      u.onerror=()=>{if(active===u&&preview)toast('No se pudo reproducir esta voz.');finish()};
+      if(preview)$('#renPreview').textContent='Detener';
+      window.speechSynthesis.speak(u);
+    }catch{stop();if(preview)toast('Prueba otra voz local.')}
+  }
+  function bind(){
+    const panel=$('#renSpeech');
+    if(!panel)return;
+    const select=$('#renSelect'),preview=$('#renPreview'),hint=$('#renHint');
+    function refresh(){
+      if(!panel.open)return;
+      const available=voices();
+      select.replaceChildren(new Option('Solo texto',''));
+      for(const v of available)select.add(new Option(v.name+' · '+v.lang,v.voiceURI));
+      select.value=available.some(v=>v.voiceURI===selected)?selected:'';
+      preview.disabled=!select.value;
+      hint.textContent=!available.length?'No hay voces locales en español disponibles. Puedes seguir con texto.':
+        !ST.sound?'El sonido está apagado. Actívalo para escuchar a Ren.':
+        'Elige una voz local para escuchar indicaciones durante la rutina.';
+    }
+    panel.ontoggle=()=>{
+      if(panel.open){
+        refresh();
+        try{window.speechSynthesis.addEventListener('voiceschanged',onVoices)}catch{}
+      }else{stop();unsubscribe()}
+    };
+    function onVoices(){if(panel.isConnected)refresh();else unsubscribe()}
+    function unsubscribe(){try{window.speechSynthesis.removeEventListener('voiceschanged',onVoices)}catch{}}
+    select.onchange=()=>{
+      stop();selected=select.value;preview.disabled=!selected;
+      try{localStorage.setItem(key,selected)}catch{toast('La voz se usará solo durante esta visita.')}
+    };
+    preview.onclick=()=>active?stop():say('Soy Ren. Hoy vamos a dar un paso a la vez.',true);
+    panel.querySelector('input').onchange=e=>{
+      ST.sound=e.target.checked;
+      if(!ST.sound)stop();
+      try{localStorage.setItem('f15-sound',ST.sound?'1':'0')}catch{}
+      refreshSoundControls();refresh();
+    };
+    return unsubscribe;
+  }
+  function guide(run,el){
+    if(!selected)return;
+    if(!run){lastStep=null;stop();return}
+    const s=run.steps[run.i];
+    if(run.paused||run.stage==='log'||run.saveFailed||document.hidden){stop();return}
+    if(s.k==='end'&&(!run.done||storageIssue)){stop();return}
+    if(lastStep===s)return;
+    lastStep=s;
+    const cue=el.querySelector('.rin .ren p')?.textContent;
+    if(!cue){stop();return}
+    const title=el.querySelector('.rin h2')?.textContent;
+    const name=s.k==='t'||s.k==='set'?[title,s.side].filter(Boolean).join('. '):'';
+    say(name?name+'. '+cue:cue);
+  }
+  addEventListener('pagehide',stop);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+  return {bind,stop,guide};
+})();
+let unbindRen;
 
 /* ---------- Arranque ---------- */
 function start(data){

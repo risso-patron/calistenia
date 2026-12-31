@@ -1,8 +1,10 @@
 """Exercise a real profile, reload in the middle and retry a failed write. Isolated context."""
 import json
+from ren_voice import check_ren_voice
 
 
 def check_program(browser, url):
+    check_ren_voice(browser, url)
     page = browser.new_page(viewport={'width': 375, 'height': 750}, is_mobile=True,
                             has_touch=True, service_workers='block', timezone_id='America/Panama',
                             reduced_motion='reduce')
