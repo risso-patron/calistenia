@@ -641,6 +641,12 @@ dialog.promotion::backdrop{background:#060716d9}
 @keyframes tieKnot{from{opacity:0;transform:scale(1.4)}to{opacity:1;transform:scale(1)}}
 @keyframes rankStamp{from{opacity:0;transform:rotate(4deg) scale(1.45)}80%{transform:rotate(-8deg) scale(.94)}to{opacity:1;transform:rotate(-8deg) scale(1)}}
 .ranks details{margin-top:8px}
+.ren-print{display:block;flex:none;aspect-ratio:1;width:100%;max-width:260px;border-radius:16px;background:#151d32 center/cover url("assets/ren.webp");box-shadow:inset 0 0 0 2px var(--edge)}
+.ren-print.costume{background-image:url("assets/ren-rangos.webp");background-size:300% 200%;background-position:var(--tile)}
+.honours .ren-print{width:clamp(52px,17vw,86px);border-radius:50%}
+.ren-archive{display:flex;align-items:center;justify-content:center;gap:20px;flex-wrap:wrap;background:var(--bg);border-radius:18px;padding:16px;margin-bottom:16px}
+.ren-archive>div{flex:1 1 218px}
+.ren-archive select{width:100%;max-width:340px;padding:8px;font:inherit;background:var(--card);color:var(--ink);min-height:44px;border:1px solid var(--line);border-radius:10px}
 .ranks summary::after{content:'+';margin-left:auto;font-size:22px}
 .ranks details[open] summary::after{content:'−'}
 .rank-summary>div{flex:1}
@@ -4212,7 +4218,8 @@ function showPromotion(award,replay=false){
     <strong>Cinturón ${rank.belt}</strong>
   </div>
   <div class="honours">
-    ${renCard(promotionWords(rank),'proud')}
+    <aside class="ren" aria-label="Sensei Ren">${renPrint(RANKS.indexOf(rank))}
+    <div><strong>Ren · ${renOutfits[RANKS.indexOf(rank)][0]}</strong><p>${esc(promotionWords(rank))}</p></div></aside>
     <ul><li><b>Escenario</b> ${place.name}</li><li><b>Vestuario</b> ${gear.join(' · ')}</li>
     <li><b>Evolución</b> Silueta de ${rank.name}</li></ul>
   </div>
@@ -4415,6 +4422,28 @@ ${portrait(mood,link)}
 <div><strong>Sensei Ren</strong><p>${esc(message)}</p></div>
 ${link?'<a href="#progreso">Ver mi rango →</a>':''}</aside>`;
 }
+const renOutfits=[
+  ['Primer amanecer','Ren con el uniforme azul del dojo'],
+  ['Bambú dorado','Ren saluda con un haori amarillo entre bambúes'],
+  ['Jade','Ren en guardia con uniforme verde junto a una cascada'],
+  ['Marea azul','Ren con armadura azul frente al mar'],
+  ['Glicinas','Ren medita con túnica violeta bajo las glicinas'],
+  ['Grullas','Ren sonríe con un kimono rojo bordado con grullas'],
+  ['Dragón del Fuji','Ren con un dragón dorado sobre su haori negro frente al Fuji']
+];
+function renPrint(i){
+  const tile=i?((i-1)%3)*50+'% '+Math.floor((i-1)/3)*100+'%':'center';
+  return `<span class="ren-print${i?' costume':''}" role="img" aria-label="${renOutfits[i][1]}" style="--edge:${RANKS[i].color};--tile:${tile}"></span>`;
+}
+function renArchive(count){
+  const current=RANKS.indexOf(dojoRank(count).rank);
+  return `<div class="ren-archive">${renPrint(current)}
+    <div><h3>Atuendos de Ren · ${current+1}/${RANKS.length}</h3>
+    <p class="small">Cada cinturón abre un retrato. Puedes volver a verlos sin gastar monedas.</p>
+    <select aria-label="Atuendo de Ren" id="renOutfit">${RANKS.map((r,i)=>
+      `<option value="${i}" ${i===current?'selected':''} ${i>current?'disabled':''}>${r.name} · ${i>current?r.min+' entrenos':renOutfits[i][0]}</option>`).join('')}</select>
+    </div></div>`;
+}
 function ranksPanel(training){
   const count=training.length;
   const mood=renMood(training,todayS());
@@ -4428,6 +4457,7 @@ function ranksPanel(training){
 ${next?`<progress aria-label="Entrenamientos para llegar a ${next.name}" value="${count}" max="${next.min}"></progress> <b>${count}/${next.min}</b>`:''}</div></div>
 <details><summary>Sellos y cinturones del dojo</summary>
 <p class="mut">Cada entrenamiento guardado cuenta, incluidos los días de movilidad. Descansar no te quita sellos. La meditación se registra aparte.</p>
+${renArchive(count)}
 <ol>${RANKS.map(r=>`<li class="${r.min<=count?'earned':''}"><span aria-hidden="true" lang="ja">${r.seal}</span><b>${r.name}</b><small>${r.min<=count?'✓ Ganado':r.min+' entrenos'}</small>${beltLabel(r)}
 ${r.min>0&&r.min<=count?`<button data-ritual="${r.min}" aria-label="Ver ceremonia de ${r.name}" aria-haspopup="dialog">Ceremonia</button>`:''}</li>`).join('')}</ol></details></section>`;
 }
@@ -5798,6 +5828,13 @@ document.addEventListener('change',e=>{
   }
   if(e.target.id==='journalJump'&&e.target.value){
     changeStampPage(journalOffset(todayS(),e.target.value),e.target.value);
+    return;
+  }
+  if(e.target.id==='renOutfit'){
+    const i=Number(e.target.value);
+    if(RANKS[i]&&RANKS[i].min<=trains().length){
+      e.target.closest('.ren-archive').querySelector('.ren-print').outerHTML=renPrint(i);
+    }
     return;
   }
   if(e.target.id==='compareRank'){
