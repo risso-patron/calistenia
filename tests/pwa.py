@@ -3,6 +3,7 @@ import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from statistics import median
 from threading import Thread
+from program_browser import check_program
 
 
 class Pages(SimpleHTTPRequestHandler):
@@ -117,6 +118,7 @@ def check_pwa(browser):
     with ThreadingHTTPServer(('127.0.0.1', 0), Pages) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         url=f'http://127.0.0.1:{server.server_port}/calistenia/?#hoy'
+        check_program(browser, url)
         check_mobile_controls(browser, url)
         check_slow_cover(browser, url)
         check_cover_fallback(browser,url)
