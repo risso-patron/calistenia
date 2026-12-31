@@ -647,6 +647,17 @@ dialog.promotion::backdrop{background:#060716d9}
 @keyframes tieEnds{from{transform:scaleY(0)}70%{transform:scaleY(1.06)}to{transform:scaleY(1)}}
 @keyframes tieKnot{from{opacity:0;transform:scale(1.4)}to{opacity:1;transform:scale(1)}}
 @keyframes rankStamp{from{opacity:0;transform:rotate(4deg) scale(1.45)}80%{transform:rotate(-8deg) scale(.94)}to{opacity:1;transform:rotate(-8deg) scale(1)}}
+.bond{margin-block:14px 24px}
+.bond>details{border:1px solid var(--line);padding:0 16px 0;background:linear-gradient(120deg,#29243b,#141b31);color:#fff8eb}
+.bond summary{gap:12px;padding-block:12px}
+.bond summary::after{content:'+';margin-left:auto;color:#ffcb94;font-size:21px}
+.bond details[open]>summary::after{content:'−'}
+.bond .portrait{width:54px;height:54px}
+.bond small{display:block;color:#ffcb94;font-weight:500}
+.bond article{max-width:62ch;padding-bottom:14px}
+.bond h3{font:normal 1.55rem Georgia,serif;margin:0}
+.bond blockquote{border-left:2px solid #ff9966;padding-left:14px;margin:12px 0;color:#ffcb94}
+.bond details details{border-top:1px solid #45405a;border-radius:0;background:transparent;padding:0}
 .ranks details{margin-top:8px}
 .ren-print{display:block;flex:none;aspect-ratio:1;width:100%;max-width:260px;border-radius:16px;background:#151d32 center/cover url("assets/ren.webp");box-shadow:inset 0 0 0 2px var(--edge)}
 .ren-print.costume{background-image:url("assets/ren-rangos.webp");background-size:300% 200%;background-position:var(--tile)}
@@ -4480,6 +4491,46 @@ function renArchive(count){
       `<option value="${i}" ${i===current?'selected':''} ${i>current?'disabled':''}>${r.name} · ${i>current?r.min+' entrenos':renOutfits[i][0]}</option>`).join('')}</select>
     </div></div>`;
 }
+const renChapters=[
+  {min:0,level:'Aprendiz',mood:'welcome',title:'La segunda taza',
+    scene:'Al abrir la puerta encuentras dos tazas de té. Ren aparta la más caliente y te acerca la otra.',
+    line:'Llegaste justo a tiempo. ¿Te sientas conmigo un momento?',
+    lesson:'Antes de empezar, elige una sola cosa a la que quieras prestar atención.'},
+  {min:3,level:'Visitante habitual',mood:'calm',title:'El tablón que canta',
+    scene:'Cruje el tercer tablón. Desde el patio, Ren te saluda sin volverse. Ya reconoce tus pasos.',
+    line:'Cuando empecé, saltaba esa tabla para que mi maestra no me oyera llegar tarde. Siempre se reía.',
+    lesson:'Si vuelves tras una pausa, empieza por algo que ya conoces.'},
+  {min:7,level:'Estudiante del dojo',mood:'focus',title:'La campana',
+    scene:'Ren hace sonar la campana del patio. Levanta un dedo. Esperan juntos hasta que el último eco se pierde entre los bambúes.',
+    line:'¿Cuándo terminó el sonido? A mí también se me escapa ese instante.',
+    lesson:'Durante el próximo descanso, escucha un sonido hasta que se apague.'},
+  {min:15,level:'Ayudante de Ren',mood:'proud',title:'La tinta derramada',
+    scene:'Una gota cae sobre el pergamino de Ren. Te ofrece el pincel. Con dos trazos conviertes la mancha en una golondrina.',
+    line:'Llevo media vida dibujando montañas. Nunca se me habría ocurrido poner un pájaro ahí.',
+    lesson:'Si hoy cambiaste tu plan, reconoce qué te permitió hacer ese ajuste.'},
+  {min:30,level:'Discípulo de confianza',mood:'proud',title:'Las llaves del dojo',
+    scene:'Antes del amanecer, Ren deja las llaves en tu mano. Alguien espera en la entrada. En la mesa hay una sola taza.',
+    line:'Hoy te toca recibir a quien llega por primera vez. ¿Recuerdas dónde guardamos la segunda taza?',
+    lesson:'Piensa en lo que te habría gustado escuchar tu primer día. Regálate esas palabras hoy.'}
+];
+function renBond(training,today){
+  const days=new Set(training.filter(r=>r.kind==='train'&&r.date<=today).map(r=>r.date)).size;
+  const unlocked=renChapters.filter(c=>c.min<=days);
+  return {days,unlocked,next:renChapters[unlocked.length]};
+}
+function renBondPanel(training,today){
+  const {days,unlocked,next}=renBond(training,today);
+  const current=unlocked[unlocked.length-1];
+  const story=c=>`<article><h3>${c.title}</h3><p>${c.scene}</p>
+    <blockquote>«${c.line}»</blockquote><strong>Enseñanza de Ren</strong><p>${c.lesson}</p></article>`;
+  return `<section class="wrap bond" aria-label="Vínculo con Ren"><details>
+    <summary>${portrait(current.mood,true)}<span>Vínculo con Ren<small>${current.level} · ${unlocked.length}/${renChapters.length}</small></span></summary>
+    ${story(current)}
+    <p class="small">${days} ${days===1?'día de práctica':'días de práctica'} · ${next?'Próximo capítulo a los '+next.min+' días.':'Colección completa.'}
+    Cada día de entrenamiento o movilidad cuenta una vez. Puedes descansar entre prácticas.</p>
+    ${unlocked.slice(0,-1).reverse().map(c=>`<details><summary>Releer · ${c.title}</summary>${story(c)}</details>`).join('')}
+  </details></section>`;
+}
 function ranksPanel(training){
   const count=training.length;
   const mood=renMood(training,todayS());
@@ -4495,7 +4546,8 @@ ${next?`<progress aria-label="Entrenamientos para llegar a ${next.name}" value="
 <p class="mut">Cada entrenamiento guardado cuenta, incluidos los días de movilidad. Descansar no te quita sellos. La meditación se registra aparte.</p>
 ${renArchive(count)}
 <ol>${RANKS.map(r=>`<li class="${r.min<=count?'earned':''}"><span aria-hidden="true" lang="ja">${r.seal}</span><b>${r.name}</b><small>${r.min<=count?'✓ Ganado':r.min+' entrenos'}</small>${beltLabel(r)}
-${r.min>0&&r.min<=count?`<button data-ritual="${r.min}" aria-label="Ver ceremonia de ${r.name}" aria-haspopup="dialog">Ceremonia</button>`:''}</li>`).join('')}</ol></details></section>`;
+${r.min>0&&r.min<=count?`<button data-ritual="${r.min}" aria-label="Ver ceremonia de ${r.name}" aria-haspopup="dialog">Ceremonia</button>`:''}</li>`).join('')}</ol></details></section>
+${renBondPanel(training,todayS())}`;
 }
 function rewardList(rewards){
   return rewards?.length?`<ul class="rewards" aria-label="Misiones y logros">${rewards.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'';

@@ -22,6 +22,14 @@ def check_program(browser, url):
     try:
         page.goto(url)
         page.wait_for_selector('[data-a=start]')
+        page.click('nav a[href="#progreso"]')
+        page.click('#tab-logros')
+        page.click('.bond > details > summary')
+        assert 'La segunda taza' in page.inner_text('.bond')
+        assert page.locator('.bond article').count() == 1
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.click('nav a[href="#hoy"]')
+        page.wait_for_selector('[data-a=start]')
         page.evaluate("""() => {
           localStorage.setItem('mi-dojo-user-profile', JSON.stringify({program:'A',testResults:{}}));
           localStorage.setItem('mi-dojo-rest-times', JSON.stringify({prep:25,sideTrans:8,between:30,rounds:45}));
