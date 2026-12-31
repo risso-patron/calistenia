@@ -655,6 +655,7 @@ dialog.promotion::backdrop{background:#060716d9}
 .bond .portrait{width:54px;height:54px}
 .bond small{display:block;color:#ffcb94;font-weight:500}
 .bond article{max-width:62ch;padding-bottom:14px}
+.bond .chapter-art{display:block;width:100%;max-width:612px;height:auto;border-radius:12px;margin:12px 0 16px}
 .bond h3{font:normal 1.55rem Georgia,serif;margin:0}
 .bond blockquote{border-left:2px solid #ff9966;padding-left:14px;margin:12px 0;color:#ffcb94}
 .bond details details{border-top:1px solid #45405a;border-radius:0;background:transparent;padding:0}
@@ -4513,6 +4514,17 @@ const renChapters=[
     line:'Hoy te toca recibir a quien llega por primera vez. ¿Recuerdas dónde guardamos la segunda taza?',
     lesson:'Piensa en lo que te habría gustado escuchar tu primer día. Regálate esas palabras hoy.'}
 ];
+function chapterArt(number){
+  const alt=[
+    'Ren te ofrece té junto a una ventana en flor.',
+    'Ren mira hacia atrás desde el patio de bambú.',
+    'Ren escucha la campana entre luciérnagas.',
+    'Ren sonríe ante una golondrina pintada con tinta.',
+    'Ren te entrega dos llaves de bronce.',
+    'Dos tazas de té frente al monte Fuji al atardecer.'
+  ][number-1];
+  return `<img class="chapter-art" src="assets/ren-historia-${number}.webp" width="612" height="408" loading="lazy" decoding="async" alt="${alt}">`;
+}
 function renBond(training,today){
   const days=new Set(training.filter(r=>r.kind==='train'&&r.date<=today).map(r=>r.date)).size;
   const unlocked=renChapters.filter(c=>c.min<=days);
@@ -4521,13 +4533,14 @@ function renBond(training,today){
 function renBondPanel(training,today){
   const {days,unlocked,next}=renBond(training,today);
   const current=unlocked[unlocked.length-1];
-  const story=c=>`<article><h3>${c.title}</h3><p>${c.scene}</p>
+  const story=c=>`<article><h3>${c.title}</h3>${chapterArt(renChapters.indexOf(c)+1)}<p>${c.scene}</p>
     <blockquote>«${c.line}»</blockquote><strong>Enseñanza de Ren</strong><p>${c.lesson}</p></article>`;
   return `<section class="wrap bond" aria-label="Vínculo con Ren"><details>
     <summary>${portrait(current.mood,true)}<span>Vínculo con Ren<small>${current.level} · ${unlocked.length}/${renChapters.length}</small></span></summary>
     ${story(current)}
     <p class="small">${days} ${days===1?'día de práctica':'días de práctica'} · ${next?'Próximo capítulo a los '+next.min+' días.':'Colección completa.'}
     Cada día de entrenamiento o movilidad cuenta una vez. Puedes descansar entre prácticas.</p>
+    ${next?'':`<details><summary>Epílogo · Té frente al Fuji</summary>${chapterArt(6)}</details>`}
     ${unlocked.slice(0,-1).reverse().map(c=>`<details><summary>Releer · ${c.title}</summary>${story(c)}</details>`).join('')}
   </details></section>`;
 }
@@ -6309,6 +6322,10 @@ const renSpeech=(()=>{
 let unbindRen;
 
 /* ---------- Arranque ---------- */
+// El relato sigue disponible si todavía no se descargó su ilustración.
+document.addEventListener('error',event=>{
+  if(event.target?.matches?.('img.chapter-art'))event.target.remove();
+},true);
 function start(data){
   if(data&&data.run){ST.run=data.run;
     if(['t','rest'].includes(step().k)||ST.run.stage==='hold'){

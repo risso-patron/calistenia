@@ -79,6 +79,18 @@ async function playAudio(request){
   }});
 }
 
+// Guardar solo ilustraciones solicitadas, sin añadir descargas a la instalación.
+const chapters=new Set(Array.from({length:6},(_,i)=>new URL('assets/ren-historia-'+(i+1)+'.webp',base).href));
+async function chapterImage(request){
+  const cache=await caches.open(shell);
+  const saved=await cache.match(request);
+  if(saved)return saved;
+  const response=await fetch(request);
+  if(response.ok&&response.headers.get('content-type')?.startsWith('image/')){
+    await cache.put(request,response.clone()).catch(()=>{});
+  }
+  return response;
+}
 self.addEventListener('fetch',event=>{
   const request=event.request;
   if(request.method!=='GET'||!request.url.startsWith(base))return;
@@ -87,6 +99,8 @@ self.addEventListener('fetch',event=>{
     event.respondWith(openPage(request));
   }else if(url.startsWith(base+'audio/')){
     event.respondWith(playAudio(request));
+  }else if(chapters.has(request.url)){
+    event.respondWith(chapterImage(request));
   }else if(assets.includes(request.url)||covers.includes(request.url)){
     event.respondWith(caches.open(shell).then(async cache=>await cache.match(request)||fetch(request)));
   }
