@@ -242,6 +242,14 @@ function createDojoCover(name){
 .salute[data-kind=rank]::before,.salute[data-kind=badge]::before{
   background:radial-gradient(circle at 50% 48%,#ffda85aa 0,#ff9d4855 9vh,#ffdc8f 9.1vh,transparent 9.3vh)}
 .rest .clock{color:var(--acc)}
+.countdown-wrapper{display:grid;place-items:center;width:clamp(92px,min(26svh,38vw),160px);margin:auto;color:var(--acc)}
+.countdown-wrapper>*{grid-area:1/1}
+.countdown-wrapper svg{width:100%;height:auto}
+.countdown-wrapper #clk{font-weight:800;font-size:clamp(22px,min(6svh,9vw),38px);font-variant-numeric:tabular-nums}
+.rest-settings .settings-grid{display:grid;gap:12px;margin-block:16px}
+.rest-settings label{display:grid;grid-template-columns:1fr 5em 1em;align-items:center;gap:6px}
+.rest-settings input{min-width:0;padding:8px;border-radius:8px}
+.rest-settings header{display:flex;justify-content:space-between;gap:12px;align-items:center}
 .rest{display:flex;align-items:center;justify-content:center;gap:clamp(8px,3vw,24px)}
 .rest-buddy{flex:none;width:clamp(64px,21vw,122px);aspect-ratio:1}
 .rest-buddy>svg{height:100%}
@@ -1071,9 +1079,12 @@ const pad=n=>String(n).padStart(2,'0');
 const dstr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const todayS=()=>dstr(new Date());
 function renderCountdownCircle(seconds,remaining){
-  const r=45,cx=50,cy=50,percent=Math.max(0,remaining/seconds),angle=percent*360,rad=angle*Math.PI/180,x1=cx+r*Math.sin(rad),y1=cy-r*Math.cos(rad),largeArc=angle>180?1:0;
-  const path=`M ${cx} ${cy-r} A ${r} ${r} 0 ${largeArc} 1 ${x1} ${y1}`;
-  return `<svg class="countdown-circle" viewBox="0 0 100 100" aria-label="Descanso ${Math.ceil(remaining)} segundos"><circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" stroke-width="2" opacity="0.2"/><path d="${path}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><text x="50" y="55" text-anchor="middle" font-size="28" font-weight="bold" fill="currentColor">${Math.ceil(remaining)}</text></svg>`;
+  const offset=100*(1-Math.max(0,Math.min(1,remaining/seconds)));
+  return `<div class="countdown-wrapper">
+    <svg aria-hidden="true" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3">
+      <circle cx="50" cy="50" r="46" opacity=".18"/>
+      <circle class="countdown-circle" cx="50" cy="50" r="46" transform="rotate(-90 50 50)" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${offset}"/>
+    </svg><span id="clk">${fmt(remaining)}</span></div>`;
 }
 const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+pad(s%60)};
 
@@ -2494,6 +2505,7 @@ function coinStatus(result){
   const notice=typeof document!=='undefined'&&document.getElementById('coinNotice');
   if(notice){notice.hidden=!coinIssue;document.getElementById('coinMessage').textContent=coinIssue;
     const recovery=document.getElementById('coinRecovery');recovery.hidden=!coinRecovery;recovery.value=coinRecovery;
+    refreshCoinPanels();
     const balance=document.getElementById('coinBalance');if(balance)balance.textContent=coinBalance+' Dojo Coins';}
   return result;
 }
@@ -2825,10 +2837,6 @@ function recordPractice(record,onBadge,coinSource){
     }
   });
   if(record.kind==='train'){
-    if(checkIfSessionAtTop(record.exercises||[])){
-      recordTopRepsSession();
-      if(notifyLevelUp())rewards.push('🌟 Nivel up · Variante más difícil próxima semana');
-    }
     const count=trains().length,place=PLACES.find(p=>p.rank.min===count);
     if(place)rewards.push('Nueva evolución · '+place.rank.name,'Nuevo escenario en Progreso · '+place.name);
   }
@@ -2840,12 +2848,6 @@ function recordPractice(record,onBadge,coinSource){
   if(xp.level>base.level)rewards.push('Nivel de experiencia '+xp.level);
   for(const item of xpGear){
     if(base.total<item.xp&&item.xp<=xp.total)rewards.push('Vestuario desbloqueado · '+gearName(item));
-  }
-  if(record.kind==='train'){
-    localStorage.setItem('mi-dojo-last-train',new Date().toISOString());
-    postTrainNudge();
-    recoveryDayNudge();
-    overtrainingAlert();
   }
   return rewards;
 }
@@ -3122,7 +3124,7 @@ addEventListener('pageshow',syncLandscape);
 function beep(f=880,d=.12,v=.25){if(!ST.sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume().catch(()=>toast('No se pudo activar el sonido'));const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
 function playRestEndSound(){
   if(ST.sound)beep(990,.35);
-  if(navigator.vibrate)navigator.vibrate([50,30,50]);
+  try{navigator.vibrate?.([50,30,50])}catch{}
 }
 const chime=()=>{beep(660,.6,.2);setTimeout(()=>beep(880,.6,.18),250);setTimeout(()=>beep(990,.9,.15),500)};
 let wake=null,wakeWanted=false,wakePending=false;
@@ -3149,21 +3151,24 @@ document.addEventListener('visibilitychange',()=>{
 /* ---------- Construcción del entreno ---------- */
 function timed(list,ph){const out=[];list.forEach(([m,s])=>{if(MOB[m].s){out.push({k:'t',m,secs:s,side:'Lado izquierdo',ph});out.push({k:'t',m,secs:s,side:'Lado derecho',ph})}else out.push({k:'t',m,secs:s,ph})});return out}
 // Preferencias de esta visita. El borrador conserva la elección de la sesión iniciada.
-let preparation={minutes:0,feeling:'normal',restTimes:{prep:15,sideTrans:8,between:60,rounds:45}};
+const defaultRest={prep:15,sideTrans:8,between:20,rounds:45};
+let preparation={minutes:0,feeling:'normal',restTimes:{...defaultRest}};
+function validRest(times){
+  return isObject(times)&&Object.keys(defaultRest).every(k=>Number.isInteger(times[k])&&times[k]>=5&&times[k]<=120);
+}
 function validPreparation(p){
-  return isObject(p)&&[0,5,10,15].includes(p.minutes)&&['normal','low','wrists'].includes(p.feeling)&&(!p.restTimes||(isObject(p.restTimes)&&p.restTimes.prep>=5&&p.restTimes.between>=5));
+  return isObject(p)&&[0,5,10,15].includes(p.minutes)&&['normal','low','wrists'].includes(p.feeling)&&
+    (p.restTimes===undefined||validRest(p.restTimes));
 }
 function loadRestTimes(){
   try{
-    const raw=localStorage.getItem('mi-dojo-rest-times');
-    if(raw){
-      const times=JSON.parse(raw);
-      preparation.restTimes={...preparation.restTimes,...times};
-    }
+    const times=JSON.parse(localStorage.getItem('mi-dojo-rest-times'));
+    if(validRest(times))preparation.restTimes=times;
   }catch{}
 }
-function saveRestTimes(){
-  try{localStorage.setItem('mi-dojo-rest-times',JSON.stringify(preparation.restTimes))}catch{}
+function restFor(options){
+  const times=options?.restTimes||defaultRest;
+  return options?.feeling==='low'&&times.between===defaultRest.between?{...times,between:30}:times;
 }
 function renderRestTimesModal(){
   const rt=preparation.restTimes;
@@ -3171,19 +3176,24 @@ function renderRestTimesModal(){
   dialog.className='rest-settings';
   dialog.innerHTML=`<header><h2>Tiempos de descanso</h2><form method="dialog"><button>Cerrar</button></form></header>
   <div class="settings-grid">
-    <label>Preparación inicial<input type="number" min="5" max="120" step="5" value="${rt.prep}" data-field="prep" class="rest-input"> s</label>
-    <label>Cambio de lado<input type="number" min="5" max="120" step="5" value="${rt.sideTrans}" data-field="sideTrans" class="rest-input"> s</label>
-    <label>Entre ejercicios<input type="number" min="5" max="120" step="5" value="${rt.between}" data-field="between" class="rest-input"> s</label>
-    <label>Entre rondas<input type="number" min="5" max="120" step="5" value="${rt.rounds}" data-field="rounds" class="rest-input"> s</label>
+    <label>Preparación inicial<input type="number" min="5" max="120" step="1" value="${rt.prep}" data-field="prep" class="rest-input"> s</label>
+    <label>Cambio de lado<input type="number" min="5" max="120" step="1" value="${rt.sideTrans}" data-field="sideTrans" class="rest-input"> s</label>
+    <label>Entre ejercicios<input type="number" min="5" max="120" step="1" value="${rt.between}" data-field="between" class="rest-input"> s</label>
+    <label>Entre rondas<input type="number" min="5" max="120" step="1" value="${rt.rounds}" data-field="rounds" class="rest-input"> s</label>
   </div>
   <footer><button class="prim" data-a="saveRestTimes">Guardar</button></footer>`;
-  for(const input of dialog.querySelectorAll('.rest-input')){
-    input.onchange=()=>{
-      const val=Number(input.value);
-      if(val>=5)preparation.restTimes[input.dataset.field]=val;
-    };
-  }
-  dialog.querySelector('[data-a="saveRestTimes"]').onclick=()=>{saveRestTimes();dialog.close();toast('Tiempos de descanso guardados')};
+  dialog.onclose=()=>dialog.remove();
+  dialog.querySelector('[data-a="saveRestTimes"]').onclick=()=>{
+    const times=Object.fromEntries(Array.from(dialog.querySelectorAll('.rest-input'),i=>[i.dataset.field,Number(i.value)]));
+    if(!validRest(times)){toast('Elige entre 5 y 120 segundos enteros.');return}
+    preparation.restTimes=times;
+    let message='Tiempos de descanso guardados';
+    try{localStorage.setItem('mi-dojo-rest-times',JSON.stringify(times))}
+    catch{message='Los cambios solo durarán durante esta visita.'}
+    dialog.close();
+    render();
+    toast(message);
+  };
   return dialog;
 }
 loadRestTimes();
@@ -3602,7 +3612,7 @@ function buildSteps(day,lv,options){
   // Si hay programa configurado, usa el nuevo sistema
   if(userProfile.program){
     checkIfS12();
-    const rt=preparation.restTimes;
+    const rt=restFor(options);
     const circuit=getProgramCircuit();
     const state=getWeekProgressionState();
     let st=timed(sessionPlan(day,options).warm||[[null,180]],'Calentamiento');
@@ -3629,7 +3639,7 @@ function buildSteps(day,lv,options){
   if(plan.mob)st=Array.from({length:plan.blocks||1},(_,i)=>
     timed(plan.mob,plan.blocks>1?`Movilidad · ${i+1} de ${plan.blocks}`:'Movilidad')).flat();
   else{
-    const rt=preparation.restTimes;
+    const rt=restFor(options);
     st=timed(plan.warm,'Calentamiento');st.push({k:'rest',secs:rt.prep,lab:'Prepárate'});
     for(let r=1;r<=plan.rounds;r++)D.tr.forEach((tr,j)=>{
       const L=TR[tr].lv[lv[tr]-1];
@@ -3659,12 +3669,17 @@ async function exportData(){
   if(coins?.ok&&coins.value)data.coins=coins.value;
   else if(!coins||!coins.ok){try{const raw=localStorage.getItem('f15-coins-v1');if(raw!==null)data.coinsRecoveryRaw=raw}catch{data.coinsBackupIncomplete=true}}
   if(coinUnjournaled.size)data.coinsUnjournaled=[...coinUnjournaled.values()];
-  if(outfits[pupil]?.cosmetics)data.cosmetics=outfits[pupil].cosmetics;
+  // La copia deriva la propiedad de compras validadas, nunca del personaje en pantalla.
+  const owned=ownedItems(data.coins?.state);
+  if(Object.keys(owned).length)data.cosmetics=owned;
   try{
     const raw=await CoinsStorage.create().read();
     if(raw!==undefined)data.coinsRecoveryIDB=raw;
   }catch{data.coinsBackupIncomplete=true}
   return JSON.stringify(data);
+}
+function ownedItems(state){
+  return Object.fromEntries((state?.ledger||[]).filter(e=>e.type==='purchase').map(e=>[e.itemId,true]));
 }
 function backupNotice(text){
   const incomplete=JSON.parse(text).coinsBackupIncomplete;
@@ -3694,7 +3709,6 @@ function importData(txt){
   const saved=added.length||storageIssue==='write'?saveLocal():!storageIssue;
   if(saved)added.forEach(sendRemote);
   if(own(result,'coins'))coinRestore(result.coins,txt);
-  if(own(result,'cosmetics')&&!outfits[pupil]?.cosmetics){outfits[pupil]={...outfits[pupil],cosmetics:result.cosmetics};try{localStorage.setItem('mi-dojo-outfit-'+pupil,JSON.stringify(outfits[pupil]))}catch{}}
   render();
   let msg=saved&&added.length===1?"Se importó 1 registro.":saved?`Importadas ${added.length} sesiones nuevas.`:`Añadidas ${added.length} sesiones en memoria; no guardadas en el dispositivo.`;
   if(invalid)msg+=` ${invalid} registros no válidos omitidos.`;
@@ -3769,6 +3783,8 @@ function paintClock(run){
   const value=fmt(run.rem/1000);
   if(run.steps[run.i].k==='rest'){
     document.querySelector('#run .rest-buddy')?.classList.toggle('soon',endingRest(run));
+    const ring=document.querySelector('#run .countdown-circle');
+    if(ring?.setAttribute)ring.setAttribute('stroke-dashoffset',100*(1-Math.max(0,Math.min(1,run.rem/(run.steps[run.i].secs*1000)))));
   }
   for(const el of document.querySelectorAll('#run #clk,#run .rtop time')){
     if(el.textContent!==value)el.textContent=value;
@@ -4032,7 +4048,7 @@ function renderRun(){
     act=`<button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button data-a="skip">Saltar</button>`;
   }else if(s.k==='rest'){
     const nx=peek();
-    body=`<div class="rest">${restCompanion(run)}<div><p class="tgt">${s.lab}</p><div class="countdown-wrapper" id="clk">${renderCountdownCircle(s.secs, run.rem/1000)}</div></div></div>${trainingGuide(s,run)}${nx?`<div class="nxt">${fig(demoOf(nx),'','',keyOf(nx))}<div><span class="small mut">Siguiente</span><b style="display:block">${nameOf(nx)}</b>${nx.k==='set'?`<span class="small">${tgt(Lof(nx))}</span>`:''}</div></div>`:''}`;
+    body=`<div class="rest">${restCompanion(run)}<div><p class="tgt">${s.lab}</p>${renderCountdownCircle(s.secs, run.rem/1000)}</div></div>${trainingGuide(s,run)}${nx?`<div class="nxt">${fig(demoOf(nx),'','',keyOf(nx))}<div><span class="small mut">Siguiente</span><b style="display:block">${nameOf(nx)}</b>${nx.k==='set'?`<span class="small">${tgt(Lof(nx))}</span>`:''}</div></div>`:''}`;
     act=`<button data-a="add">+15 s</button><button data-a="pause">${run.paused?'Seguir':'Pausa'}</button><button class="prim" data-a="skip">Empezar ya</button>`;
   }else if(s.k==='set'){
     const T=TR[s.tr],L=Lof(s);
@@ -4299,6 +4315,12 @@ function finishRun(){
   if(!storageIssue)clearDraft();
   preparation={...preparation,minutes:0,feeling:'normal'};ST.over=null;run.done={mins,msgs,rewards,count,salute};renderRun();
   showPromotion(award);
+  // Estos avisos son opcionales. Ningún fallo de almacenamiento puede bloquear el cierre.
+  try{
+    localStorage.setItem('mi-dojo-last-train',new Date().toISOString());
+    postTrainNudge();
+    overtrainingAlert();
+  }catch{}
   return true;
 }
 function retryHistory(){
@@ -4645,7 +4667,7 @@ function sessionSummary(plan,steps){
   const structure=plan.mob?(blocks?`${blocks} ${blocks===1?'bloque':'bloques'} de movilidad y respiración`:'9 movimientos guiados para recuperar'):
     `Calentamiento, 3 ejercicios × ${rounds} ${rounds===1?'ronda':'rondas'} y vuelta a la calma`;
   const note=preparation.feeling==='wrists'?'Movilidad sin banda ni apoyo de manos. Se registra como día D y cuenta en la rotación. Si duele, detente.':
-    preparation.feeling==='low'?(plan.mob?'Un solo bloque suave.':'Descansos de 30 s entre ejercicios.'):
+    preparation.feeling==='low'?(plan.mob?'Un solo bloque suave.':`Descansos de ${restFor(preparation).between} s entre ejercicios.`):
     preparation.minutes&&!plan.mob?'La duración depende de tu ritmo.':'';
   return `≈ ${length} min · ${structure}${note?`<br><small>${note}</small>`:''}`;
 }
@@ -4673,29 +4695,21 @@ function prepareTodayPanel(key){
       panel.innerHTML=content;
     }
   }else if(key==='shop'){
-    const coinsRaw=localStorage.getItem('f15-coins-v1');
-    if(!coinsRaw)return panel.innerHTML='<p>Sin monedas guardadas</p>';
-    try{
-      const envelope=JSON.parse(coinsRaw);
-      panel.innerHTML=renderShop(envelope.state);
-    }catch(e){
-      panel.innerHTML='<p>Error al cargar tienda</p>';
-    }
+    const state=coinStore?.exportState().value?.state;
+    panel.innerHTML=state?renderShop(state):'<p>Monedas no disponibles en este navegador.</p>';
   }else if(key==='missions'){
-    const coinsRaw=localStorage.getItem('f15-coins-v1');
-    if(coinsRaw){
-      try{
-        const envelope=JSON.parse(coinsRaw);
-        panel.innerHTML=renderDailyMission(envelope.state);
-      }catch(e){
-        panel.innerHTML='<p>Error al cargar misiones</p>';
-      }
-    }else{
-      panel.innerHTML='<p>Sin misiones disponibles</p>';
-    }
+    panel.innerHTML=dailyMissions()+weeklyPanel()+'<div class="wrap" id="coinMissions"></div>';
+    refreshCoinPanels();
   }else{
     panel.innerHTML=todayStats();
   }
+}
+function refreshCoinPanels(){
+  const panel=$('#coinMissions'),shop=$('#todayShop');
+  if(!panel&&!shop?.firstElementChild)return;
+  const state=coinStore?.exportState().value?.state;
+  if(panel)panel.innerHTML=state?renderDailyMission(state):'';
+  if(shop?.firstElementChild&&state)shop.innerHTML=renderShop(state);
 }
 function showTodayPanel(key){
   prepareTodayPanel(key);
@@ -4707,9 +4721,9 @@ function showTodayPanel(key){
   }
 }
 function renderShop(state){
-  if(!state || !CoinsEconomy) return '';
+  if(!state||typeof CoinsEconomy==='undefined')return '';
   const balance=CoinsEconomy.getBalance(state).balance || 0;
-  const items=CoinsEconomy.CATALOG || [];
+  const items=CoinsEconomy.CATALOG,owned=ownedItems(state);
   return `<div class="shop-panel">
     <h2>Tienda del Dojo</h2>
     <p>Saldo: <strong>${balance} monedas</strong></p>
@@ -4721,7 +4735,7 @@ function renderShop(state){
             <span class="rarity rarity-${esc(item.rarity)}">${esc(item.rarity)}</span>
           </div>
           <p class="item-price"><span data-price="${item.price}">${item.price}</span> monedas</p>
-          <button class="shop-buy" data-a="buy" data-item-id="${esc(item.id)}" data-item-name="${esc(item.name)}" data-item-price="${item.price}" ${balance < item.price ? 'disabled' : ''}>Comprar</button>
+          <button class="shop-buy" data-a="buy" data-item-id="${esc(item.id)}" data-item-name="${esc(item.name)}" data-item-price="${item.price}" ${owned[item.id]||balance<item.price?'disabled':''}>${owned[item.id]?'Adquirido':'Comprar'}</button>
         </div>
       `).join('')}
     </div>
@@ -5058,7 +5072,7 @@ function colorControls(look){
     </div></fieldset>`).join('');
 }
 function renderCosmeticsSection(){
-  const purchased=outfits[pupil]?.cosmetics||{};
+  const purchased={...ownedItems(coinStore?.exportState().value?.state),...outfits[pupil]?.cosmetics};
   const owned=Object.entries(purchased).filter(([k,v])=>k!=='equipped'&&v===true);
   if(!owned.length)return '';
   const equipped=purchased.equipped||null;
@@ -5256,7 +5270,7 @@ function openWardrobe(previewId){
   };
   save.onclick=()=>{
     if(save.disabled)return;
-    outfits[pupil]={gi:draft.gi.id,band:draft.band.id,look:cleanLook(look)};
+    outfits[pupil]={...outfits[pupil],gi:draft.gi.id,band:draft.band.id,look:cleanLook(look)};
     let message='Vestuario actualizado.';
     try{localStorage.setItem(outfitKey(),JSON.stringify(outfits[pupil]))}
     catch{message='El cambio solo durará esta sesión.'}
@@ -5833,7 +5847,7 @@ function refreshMissions(){
   const panel=$('.missions');
   if(panel&&panel.dataset.date!==todayS())panel.outerHTML=dailyMissions();
   const weekly=$('.weekly');
-  if(weekly&&weekly.dataset.date!==todayS())weekly.outerHTML=weeklyPanel();
+  if(weekly&&weekly.dataset.date!==todayS()){weekly.outerHTML=weeklyPanel();refreshCoinPanels()}
   const report=$('.ren-report');
   if(report&&report.dataset.date!==todayS())report.outerHTML=renReport();
   const book=$('.stamp-book');
@@ -6136,7 +6150,7 @@ document.addEventListener('click',e=>{
             const outfitKey='mi-dojo-outfit-'+pupil;
             try{localStorage.setItem(outfitKey,JSON.stringify(outfits[pupil]))}catch{}
             toast('Sensei Ren · Elegante elección');
-            prepareTodayPanel('shop');showTodayPanel('shop');
+            coinStatus(result);
           }catch(e){
             toast(`Error: ${e.message}`);
           }
