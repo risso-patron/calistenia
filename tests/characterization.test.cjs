@@ -1381,3 +1381,32 @@ test('el gesto de ánimo sigue al reloj incluso al pausar o añadir tiempo',()=>
     assert.match(markup,/recovery.*ready/);
   }
 });
+
+test('Ren cuenta fechas de práctica de la semana y da prioridad al cuidado',()=>{
+  const {run}=context();
+  const coach=(dates,feeling='normal',day='A',pain='no')=>{
+    const records=dates.map(date=>({...train(),date,pain}));
+    return run(`renCoach(${JSON.stringify(records)},'2026-12-19','${day}','${feeling}')`);
+  };
+  const days=['2026-12-13','2026-12-14','2026-12-14','2026-12-18'];
+  assert.match(coach(days)[0],/2 días/);
+  assert.match(coach([...days,date])[0],/3 días/);
+  assert.equal(coach(days,'normal','D')[1],'calm');
+  assert.match(coach(days,'low')[0],/descansar hoy/);
+  assert.match(coach(days,'wrists')[0],/muñecas/);
+  assert.match(coach([date],'low','A','leve')[0],/molestia/);
+  assert.match(coach(['2026-12-12'])[0],/verte de nuevo/);
+  assert.match(coach(['2026-12-13'])[0],/primer paso/);
+  assert.match(run("renFinish(2,'no','low')"),/ritmo más suave/);
+  assert.match(run("renFinish(5,'dolor','low')"),/cuidarte/);
+});
+
+test('Ren mantiene las indicaciones de pausa y cambio de lado con poca energía',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('function trainingAdvice('),html.indexOf('function trainingGuide(')),c);
+  const rest=(lab,feeling,paused=false)=>c.trainingAdvice({k:'rest',lab},{options:{feeling},paused})[0];
+  assert.match(rest('Descanso','low',true),/Seguir/);
+  assert.match(rest('Cambia de lado','low'),/otro lado/);
+  assert.match(rest('Descanso','low'),/pausar/);
+  assert.match(rest('Descanso entre rondas','normal'),/Ronda completa/);
+});
