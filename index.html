@@ -84,7 +84,8 @@ body:has(.hero,.landscape){color-scheme:dark;--bg:#0b1021;--ink:#fff8eb;--card:#
 
 .hero{background:#0b1021;color:#fff8eb}
 .hg{display:grid;grid-template-columns:40% 60%;align-items:center}
-.hg>picture{display:contents}
+/* La portada ocupa una sola celda, aunque incluya varias fuentes de imagen. */
+.hg>picture{display:block}
 .training{padding:36px 0;z-index:1}
 .hero .k{font-weight:800;margin:0 0 12px;letter-spacing:.13em;text-transform:uppercase;color:#ff8960;font-size:14px}
 .hero h1{font-size:clamp(32px,4vw,54px);text-wrap:balance;letter-spacing:-.035em}
@@ -103,6 +104,7 @@ body:has(.hero,.landscape){color-scheme:dark;--bg:#0b1021;--ink:#fff8eb;--card:#
 .dawn{display:block;width:112%;margin-left:-12%;height:auto;mask-image:linear-gradient(90deg,transparent,#000 31%,#000 93%,transparent),linear-gradient(#000 89%,transparent);mask-composite:intersect}
 @media(max-width:760px){
  .hg{display:flex;flex-direction:column-reverse}
+ .hg>picture{display:flex;justify-content:center;width:100%;flex:none}
  .training{width:100%;padding:12px 0 4px}
  .dawn{width:calc(100% + 40px);max-width:580px;flex:none;margin:0;mask-image:linear-gradient(#000 83%,transparent)}
  .hero .meta{margin:10px 0 16px;font-size:16px}

@@ -2,6 +2,7 @@
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from program_browser import check_program
+from cover_browser import check_cover
 from playwright.sync_api import sync_playwright
 
 class Pages(SimpleHTTPRequestHandler):
@@ -13,6 +14,7 @@ with sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Pages) as serv
     url=f'http://127.0.0.1:{server.server_port}/calistenia/'
     browser=pw.webkit.launch()
     try:
+        check_cover(browser, url)
         check_program(browser, url)
         device=pw.devices['iPhone SE']
         for restricted in (False,True):
