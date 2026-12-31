@@ -45,3 +45,14 @@ test('cada capítulo llega a su umbral y se pueden releer los anteriores',()=>{
     assert.match(html,/La segunda taza/);
   }
 });
+
+test('cada historia muestra su ilustración y el epílogo espera al día 30',()=>{
+  for(const n of [0,3,7,15,29,30]){
+    const html=renBondPanel(Array.from({length:n},(_,i)=>practice(i+1)),'2026-02-01');
+    const ids=[...html.matchAll(/src="assets\/ren-historia-(\d).webp"/g)].map(m=>Number(m[1]));
+    const expected=[0,3,7,15,30,30].filter(t=>t<=n).map((_,i)=>i+1);
+    assert.deepEqual(ids.sort(),expected);
+    for(const id of ids)assert.ok(require('node:fs').existsSync('assets/ren-historia-'+id+'.webp'));
+    assert.equal(html.includes('Epílogo'),n===30);
+  }
+});

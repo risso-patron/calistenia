@@ -27,6 +27,8 @@ def check_program(browser, url):
         page.click('.bond > details > summary')
         assert 'La segunda taza' in page.inner_text('.bond')
         assert page.locator('.bond article').count() == 1
+        page.locator('.chapter-art').scroll_into_view_if_needed()
+        page.wait_for_function("document.querySelector('.chapter-art')?.naturalWidth === 612")
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.click('nav a[href="#hoy"]')
         page.wait_for_selector('[data-a=start]')
