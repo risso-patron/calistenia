@@ -20,3 +20,28 @@ test('los seis ascensos desbloquean los retratos de Ren sin adelantar el siguien
   });
   assert.equal(positions.size,6);
 });
+
+const {renBond,renBondPanel}=vm.runInNewContext(
+  part('const renChapters=','function ranksPanel(')+';({renBond,renBondPanel})',{portrait:()=>''});
+const practice=n=>({kind:'train',day:'D',date:'2026-01-'+String(n).padStart(2,'0')});
+test('el vínculo cuenta días distintos, sin racha ni cambios en los registros',()=>{
+  const history=[practice(1),{...practice(1),day:'A'},practice(5),practice(30),
+    {...practice(3),kind:'med'},{...practice(4),kind:'adj'}];
+  const before=JSON.stringify(history);
+  assert.equal(renBond(history,'2026-01-29').days,2);
+  assert.equal(renBond(history,'2026-01-30').days,3);
+  assert.equal(renBond(history,'2027-02-10').days,3);
+  assert.equal(JSON.stringify(history),before);
+});
+test('cada capítulo llega a su umbral y se pueden releer los anteriores',()=>{
+  for(let n=0;n<=31;n++){
+    const history=Array.from({length:n},(_,i)=>practice(i+1));
+    const html=renBondPanel(history,'2026-02-01');
+    const total=[0,3,7,15,30].filter(t=>t<=n).length;
+    assert.equal((html.match(/<article>/g)||[]).length,total);
+    assert.equal((html.match(/Releer ·/g)||[]).length,total-1);
+    assert.equal(html.includes('Las llaves del dojo'),n>=30);
+    assert.equal(html.includes('Colección completa'),n>=30);
+    assert.match(html,/La segunda taza/);
+  }
+});
